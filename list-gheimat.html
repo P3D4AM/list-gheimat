@@ -1250,9 +1250,21 @@ body.printonly .print-hint{position:fixed;bottom:14px;left:50%;transform:transla
     if (max && s.length > max) s = s.slice(0, max);
     return s;
   }
+  /* تبدیل ارقام فارسی/عربی به لاتین (مستقل از DOM) */
+  var FA_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
+  var AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+  function enDigitsLocal(v) {
+    return String(v)
+      .replace(/[۰-۹]/g, function (d) { return String(FA_DIGITS.indexOf(d)); })
+      .replace(/[٠-٩]/g, function (d) { return String(AR_DIGITS.indexOf(d)); });
+  }
   function num(v, min, max, fallback) {
-    var n = Number(v);
-    if (typeof v === 'number' || (typeof v === 'string' && /^\s*[\d.,،\s]+\s*$/.test(v))) n = Number(String(v).replace(/[,،\s]/g, ''));
+    var n;
+    if (typeof v === 'number') n = v;
+    else if (typeof v === 'string') {
+      var s = enDigitsLocal(v).replace(/[,،٬\s]/g, '');
+      n = s === '' ? NaN : Number(s);
+    } else n = Number(v);
     if (!isFinite(n)) return fallback;
     if (n < min) n = min;
     if (n > max) n = max;
@@ -1498,7 +1510,7 @@ body.printonly .print-hint{position:fixed;bottom:14px;left:50%;transform:transla
     var out = {};
     if (isObj(raw)) {
       Object.keys(raw).forEach(function (k) {
-        if (typeof k === 'string' && k.length <= MAX.id && raw[k]) out[k] = true;
+        if (typeof k === 'string' && k.length > 0 && k.length <= MAX.id && raw[k]) out[k] = true;
       });
     }
     return out;

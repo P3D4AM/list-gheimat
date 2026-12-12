@@ -816,11 +816,15 @@ function cdIso(v){
   if(DT_OFFSET.test(s)) return s;
   return null;
 }
-function num0(v){ var n=Number(v); return isFinite(n)&&n>=0?n:0; }
+function num0(v){
+  var s=String(v).replace(/[۰-۹]/g,function(d){return '۰۱۲۳۴۵۶۷۸۹'.indexOf(d);})
+    .replace(/[٠-٩]/g,function(d){return '٠١٢٣٤٥٦٧٨٩'.indexOf(d);});
+  var n=Number(s); return isFinite(n)&&n>=0?n:0;
+}
 function sanitizeBought(o){
   var r={};
   if(o&&typeof o==='object') Object.keys(o).forEach(function(k){
-    if(typeof k==='string'&&k.length<=64&&o[k]) r[k]=true;
+    if(typeof k==='string'&&k.length>0&&k.length<=64&&o[k]) r[k]=true;
   });
   return r;
 }
@@ -873,6 +877,15 @@ try{ /* مهاجرت از نسخهٔ قبل (اندیس‌های عددی) */
     localStorage.removeItem('yalda-bought-1405');
     localStorage.setItem(BK, JSON.stringify(bought)); }
 }catch(e){}
+/* هرس کلیدهای بی‌ربط: علامت خرید فقط برای آیتم‌های موجود معنا دارد
+   (خودترمیمی: علامت‌های آیتم‌های حذف‌شده یا آلوده پاک می‌شوند) */
+(function pruneBought(){
+  var dirty=false;
+  Object.keys(bought).forEach(function(k){
+    if(!D.items.some(function(it){ return it.id===k; })){ delete bought[k]; dirty=true; }
+  });
+  if(dirty) persistBought();
+})();
 function persistBought(){ try{ localStorage.setItem(BK, JSON.stringify(bought)); }catch(e){} }
 
 /* ---------- اعمال متن‌ها ---------- */
@@ -1034,8 +1047,8 @@ $('#itemRows').addEventListener('input', function(e){
   var idx=$all('#itemRows .irow').indexOf(row);
   if(idx<0) return;
   var it=D.items[idx];
-  if(f==='p'){ it.p=Number(e.target.value)||0; }
-  else if(f==='old'){ it.old=(e.target.value===''||isNaN(Number(e.target.value)))?'':Number(e.target.value); }
+  if(f==='p'){ it.p=num0(e.target.value); }
+  else if(f==='old'){ it.old=(e.target.value==='')?'':num0(e.target.value); }
   else{ it[f]=e.target.value; }
   save(); renderItems();
 });
