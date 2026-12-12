@@ -142,6 +142,26 @@ func (s *Store) CreateBackup() (name string, mf *Manifest, err error) {
 	return zipName, m, nil
 }
 
+/* CreateBackupTo — همان پشتیبان کامل، در حافظه (تست/ابزار) */
+func (s *Store) CreateBackupTo(buf *bytes.Buffer) error {
+	name, _, err := s.CreateBackup()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(filepath.Join(s.root, "backups", name)) }()
+	return zipFileTo(filepath.Join(s.root, "backups", name), buf)
+}
+
+func zipFileTo(path string, buf *bytes.Buffer) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	_, err = io.Copy(buf, f)
+	return err
+}
+
 func fileManifest(path string) (ManifestFile, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -190,14 +210,62 @@ type RestoreResult struct {
 	Notes      []string `json:"notes,omitempty"`
 }
 
-/* RestoreBackup — اصل: «هیچ‌چیز تا موفقیت کامل اعتبارسنجی، جایگزین نمی‌شود». */
+/*
+RestoreBackup — اصل: «هیچ‌چیز تا موفقیت کامل اعتبارسنجی، جایگزین نمی‌شود».
+
+	حالت عادی: دیتابیس فعلی سالم → پشتیبان خودکار از وضعیت فعلی → تعویض اتمیک.
+*/
 func (s *Store) RestoreBackup(zipBytes []byte) (*RestoreResult, error) {
+	plan, err := prepareRestore(s.root, zipBytes)
+	if err != nil {
+		return nil, err
+	}
+	defer plan.cleanup()
+	preName, _, preErr := s.CreateBackup()
+	if preErr != nil {
+		return nil, fmt.Errorf("ساخت پشتیبان پیش از بازیابی ناموفق (عملیات متوقف شد): %w", preErr)
+	}
+	s.Close() /* ویندوز: فایل باز قابل جابه‌جایی نیست — قبل از تعویض بسته می‌شود */
+	res, cerr := plan.commit(false)
+	if cerr == nil && res != nil {
+		/* پشتیبان پیش از بازیابی → نامشان ارائهٔ نقششان مشخص شود */
+		_ = os.Rename(filepath.Join(s.root, "backups", preName),
+			filepath.Join(s.root, "backups", "pre-restore-"+preName))
+		res.PreRestore = preName
+	}
+	_ = s.reopen() /* اتصال تازه: یا دیتابیس بازیابی‌شده یا همان قبلی بعد از بازگشت */
+	return res, cerr
+}
+
+/*
+RestoreRescue — بازیابی نجات وقتی دیتابیس فعلی خراب/غیرقابل‌بازکردن است.
+
+	پشتیبانِ «پیش از بازیابی» ممکن نیست (دیتابیس خراب است)؛ در عوض، درخت دادهٔ
+	قبلی به backups/pre-restore-rescue-… منتقل می‌شود تا هیچ‌چیز حذف نشود.
+*/
+func RestoreRescue(root string, zipBytes []byte) (*RestoreResult, error) {
+	plan, err := prepareRestore(root, zipBytes)
+	if err != nil {
+		return nil, err
+	}
+	defer plan.cleanup()
+	return plan.commit(true)
+}
+
+/* restorePlan — نتیجهٔ مرحلهٔ اعتبارسنجی: همهٔ اعضای ZIP سالم و استیج شده‌اند. */
+type restorePlan struct {
+	root    string
+	mf      *Manifest
+	entries map[string][]byte
+	stage   string
+}
+
+func prepareRestore(root string, zipBytes []byte) (*restorePlan, error) {
 	_, mf, entries, err := parseBackup(zipBytes)
 	if err != nil {
 		return nil, err
 	}
-
-	/* ۱) hash همهٔ اعضا */
+	/* hash و اندازهٔ همهٔ اعضا */
 	for path, data := range entries {
 		var mfFile *ManifestFile
 		if path == mf.DB.Path {
@@ -226,19 +294,13 @@ func (s *Store) RestoreBackup(zipBytes []byte) (*RestoreResult, error) {
 		}
 	}
 
-	/* ۲) بکاپ خودکار از وضعیت فعلی (پیش از تعویض) */
-	preName, preCount, preErr := s.CreateBackup()
-	if preErr != nil {
-		return nil, fmt.Errorf("ساخت پشتیبان پیش از بازیابی ناموفق (عملیات متوقف شد): %w", preErr)
-	}
-
-	/* ۳) استیجینگ در پوشهٔ موقت داخل Data */
-	stage := filepath.Join(s.root, ".restore-staging")
+	/* استیجینگ در پوشهٔ موقت داخل Data */
+	stage := filepath.Join(root, ".restore-staging")
 	_ = os.RemoveAll(stage)
 	if err := os.MkdirAll(stage, 0o755); err != nil {
 		return nil, err
 	}
-	defer os.RemoveAll(stage)
+	plan := &restorePlan{root: root, mf: mf, entries: entries, stage: stage}
 	for path, data := range entries {
 		dest := filepath.Join(stage, filepath.FromSlash(path))
 		/* ضد zip-slip: مقصد باید داخل استیج بماند (parseBackup هم مسیرها را چک کرده) */
@@ -253,26 +315,30 @@ func (s *Store) RestoreBackup(zipBytes []byte) (*RestoreResult, error) {
 		}
 	}
 
-	/* ۴) تعویض اتمیک دیتابیس + درخت فایل‌ها (با بازگشت در صورت خطا) */
-	s.Close() // اتصال فعلی بسته می‌شود تا فایل قابل جابه‌جایی باشد
-
+	/* سلامت دیتابیس بازیابی‌شده — قبل از هر تعویضی */
 	stagedDB := filepath.Join(stage, filepath.FromSlash(mf.DB.Path))
 	if err := verifySQLite(stagedDB); err != nil {
-		s.reopen()
 		return nil, fmt.Errorf("دیتابیس بازیابی‌شده معتبر نیست: %w", err)
 	}
+	return plan, nil
+}
 
-	oldDir := filepath.Join(s.root, ".restore-old")
+func (p *restorePlan) cleanup() { _ = os.RemoveAll(p.stage) }
+
+/* commit — تعویض اتمیک درخت‌ها، بازکردی اتصال تازه، راستی‌آزمایی شمارش‌ها. */
+func (p *restorePlan) commit(rescue bool) (*RestoreResult, error) {
+	root := p.root
+	oldDir := filepath.Join(root, ".restore-old")
 	_ = os.RemoveAll(oldDir)
 	swapPlan := []struct{ src, dst string }{
-		{filepath.Join(s.root, "database"), filepath.Join(oldDir, "database")},
-		{filepath.Join(s.root, "images"), filepath.Join(oldDir, "images")},
-		{filepath.Join(s.root, "documents"), filepath.Join(oldDir, "documents")},
+		{filepath.Join(root, "database"), filepath.Join(oldDir, "database")},
+		{filepath.Join(root, "images"), filepath.Join(oldDir, "images")},
+		{filepath.Join(root, "documents"), filepath.Join(oldDir, "documents")},
 	}
 	moved := 0
-	var rollbackErr error
+	var swapErr error
 	defer func() {
-		if rollbackErr != nil {
+		if swapErr != nil {
 			for i := moved - 1; i >= 0; i-- {
 				_ = os.Rename(swapPlan[i].dst, swapPlan[i].src)
 			}
@@ -281,63 +347,75 @@ func (s *Store) RestoreBackup(zipBytes []byte) (*RestoreResult, error) {
 	for _, mv := range swapPlan {
 		if _, err := os.Stat(mv.src); err == nil {
 			if err := os.MkdirAll(filepath.Dir(mv.dst), 0o755); err != nil {
-				rollbackErr = err
+				swapErr = err
 				break
 			}
 			if err := os.Rename(mv.src, mv.dst); err != nil {
-				rollbackErr = err
+				swapErr = err
 				break
 			}
 			moved++
 		}
 	}
-	if rollbackErr == nil {
-		if err := os.Rename(filepath.Join(stage, "database"), filepath.Join(s.root, "database")); err != nil {
-			rollbackErr = err
+	if swapErr == nil {
+		if err := os.Rename(filepath.Join(p.stage, "database"), filepath.Join(root, "database")); err != nil {
+			swapErr = err
 		} else {
 			for _, tree := range []string{"images", "documents"} {
-				src := filepath.Join(stage, tree)
+				src := filepath.Join(p.stage, tree)
 				if _, err := os.Stat(src); err == nil {
-					if err := copyTree(src, filepath.Join(s.root, tree)); err != nil {
-						rollbackErr = err
+					if err := copyTree(src, filepath.Join(root, tree)); err != nil {
+						swapErr = err
 						break
 					}
 				}
 			}
 		}
 	}
-	if rollbackErr != nil {
-		s.reopen()
-		return nil, fmt.Errorf("تعویض ناموفق (وضعیت قبلی حفظ شد): %w", rollbackErr)
+	if swapErr != nil {
+		return nil, fmt.Errorf("تعویض ناموفق (وضعیت قبلی حفظ شد): %w", swapErr)
 	}
 
-	/* ۵) بازگشایی + راستی‌آزمایی شمارش‌ها */
-	if err := s.reopen(); err != nil {
-		/* تلاش برای بازگشت کامل وضعیت قبلی */
-		rollbackErr2 := s.fullRollback(oldDir)
-		if rollbackErr2 != nil {
-			return nil, fmt.Errorf("بازگشایی دیتابیس جدید ناموفق و بازگشت هم ناموفق (%v / %v) — پشتیبان قبل از بازیابی: %s", err, rollbackErr2, preName)
+	/* بازکردی دیتابیس تازه + راستی‌آزمایی شمارش‌ها */
+	st2, oerr := openStore(root, nil)
+	if oerr != nil {
+		/* بازگشت کامل وضعیت قبلی */
+		for _, tree := range []string{"database", "images", "documents"} {
+			_ = os.RemoveAll(filepath.Join(root, tree))
+			_ = os.Rename(filepath.Join(oldDir, tree), filepath.Join(root, tree))
 		}
-		return nil, fmt.Errorf("دیتابیس بازیابی‌شده باز نمی‌شود؛ وضعیت قبلی برگردانده شد. پشتیبان قبلی: %s", preName)
+		if rescue {
+			return nil, fmt.Errorf("دیتابیس بازیابی‌شده باز نمی‌شود؛ درخت قبلی برگردانده شد: %v", oerr)
+		}
+		return nil, fmt.Errorf("دیتابیس بازیابی‌شده باز نمی‌شود؛ وضعیت قبلی برگردانده شد (%v). پشتیبان پیش از بازیابی در Data/backups هست", oerr)
 	}
-	newCounts, err := s.Counts()
+	newCounts, err := st2.Counts()
 	if err != nil {
+		st2.Close()
 		return nil, err
 	}
 	res := &RestoreResult{
 		Products: newCounts.Products, Categories: newCounts.Categories,
-		Images: len(mf.Files), Files: len(mf.Files),
-		PreRestore: preName,
+		Images: len(p.mf.Files), Files: len(p.mf.Files),
+		PreRestore: "—",
 	}
-	if newCounts.Products != mf.Counts.Products || newCounts.Categories != mf.Counts.Categories {
+	if newCounts.Products != p.mf.Counts.Products || newCounts.Categories != p.mf.Counts.Categories {
 		res.Notes = append(res.Notes, fmt.Sprintf("هشدار: شمارش رکوردها با manifest فرق دارد (منیفست: %d/%d، واقعی: %d/%d)",
-			mf.Counts.Products, mf.Counts.Categories, newCounts.Products, newCounts.Categories))
+			p.mf.Counts.Products, p.mf.Counts.Categories, newCounts.Products, newCounts.Categories))
 	}
-	/* موفق: نسخهٔ قدیمی پاک شود */
-	_ = os.RemoveAll(oldDir)
-	_ = os.Rename(filepath.Join(s.root, "backups", preName), filepath.Join(s.root, "backups", "pre-restore-"+preName))
-	_ = s.SetMeta("last_restore_at", time.Now().UTC().Format(time.RFC3339))
-	_ = preCount
+	_ = st2.SetMeta("last_restore_at", time.Now().UTC().Format(time.RFC3339))
+	st2.Close()
+	if rescue {
+		rescueDir := filepath.Join(root, "backups", "pre-restore-rescue-"+time.Now().Format("20060102-150405"))
+		if err := os.Rename(oldDir, rescueDir); err == nil {
+			res.PreRestore = "backups/" + filepath.Base(rescueDir)
+			res.Notes = append(res.Notes, "درخت دادهٔ قبلی (خراب) به‌جای حذف نگه‌داری شد")
+		} else {
+			_ = os.RemoveAll(oldDir)
+		}
+	} else {
+		_ = os.RemoveAll(oldDir)
+	}
 	return res, nil
 }
 
@@ -355,15 +433,6 @@ func (s *Store) reopen() error {
 	}
 	s.db = db
 	return s.migrate(nil)
-}
-
-func (s *Store) fullRollback(oldDir string) error {
-	_ = s.db.Close()
-	for _, tree := range []string{"database", "images", "documents"} {
-		_ = os.RemoveAll(filepath.Join(s.root, tree))
-		_ = os.Rename(filepath.Join(oldDir, tree), filepath.Join(s.root, tree))
-	}
-	return s.reopen()
 }
 
 /* parseBackup — خواندن ZIP، اعتبارسنجی manifest و امنیت مسیرها */
@@ -608,14 +677,16 @@ func CLIRestore(root, zipPath string, lg *log.Logger) (*RestoreResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	st, err := openStore(root, lg)
-	if err != nil {
-		return nil, fmt.Errorf("دیتابیس فعلی باز نمی‌شود (%v)؛ بازیابی مستقیم روی فایل انجام می‌شود", err)
+	/* حالت عادی: دیتابیس فعلی سالم → پشتیبان خودکار + بازیابی */
+	if st, serr := openStore(root, lg); serr == nil {
+		res, rerr := st.RestoreBackup(data)
+		st.Close()
+		return res, rerr
 	}
-	defer st.Close()
-	res, err := st.RestoreBackup(data)
-	if err != nil {
-		return nil, err
+	/* بازیابی نجات: دیتابیس فعلی خراب/غیرقابل‌بازکردن —
+	   تنها مسیر پیشنهادی هنگام STARTUP-ERROR */
+	if lg != nil {
+		lg.Printf("دیتابیس فعلی باز نمی‌شود — بازیابی نجات (بدون پشتیبان پیش از بازیابی)")
 	}
-	return res, nil
+	return RestoreRescue(root, data)
 }

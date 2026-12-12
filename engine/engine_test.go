@@ -516,6 +516,57 @@ func TestBackupRestoreRoundTrip(t *testing.T) {
 	}
 }
 
+/*
+	بازیابی نجات: دیتابیس فعلی خراب → RestoreRescue باید کار کند
+
+(مسیر پیشنهادی STARTUP-ERROR: ListGheimat.exe --restore …)
+*/
+func TestRestoreRescueOnCorruptDB(t *testing.T) {
+	s, root := newTestStore(t)
+	if _, err := s.SaveState(sampleState(2), ValidateReport{}); err != nil {
+		t.Fatal(err)
+	}
+	/* پشتیبان سالم */
+	var zipBytes bytes.Buffer
+	if err := s.CreateBackupTo(&zipBytes); err != nil {
+		t.Fatal(err)
+	}
+	/* خراب‌کردن دیتابیس + بستن */
+	s.Close()
+	if err := os.WriteFile(dbPath(root), []byte("CORRUPT - NOT A DATABASE"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	/* بازیابی معمول غیرممکن؛ نجات باید انجام شود */
+	res, err := RestoreRescue(root, zipBytes.Bytes())
+	if err != nil {
+		t.Fatalf("بازیابی نجات ناموفق: %v", err)
+	}
+	if res.Products != 2 {
+		t.Fatalf("بعد از نجات باید ۲ محصول باشد: %+v", res)
+	}
+	/* درخت قبلی حذف نشده و نگه‌داری شده */
+	found := false
+	entries, _ := os.ReadDir(filepath.Join(root, "backups"))
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), "pre-restore-rescue-") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("درخت دادهٔ قبلی باید به‌جای حذف نگه‌داری شود")
+	}
+	/* دیتابیس تازه سالم است */
+	s2, err := openStore(root, testLogger)
+	if err != nil {
+		t.Fatalf("بازکردی پس از نجات: %v", err)
+	}
+	defer s2.Close()
+	c, _ := s2.Counts()
+	if c.Products != 2 {
+		t.Fatalf("شمارش پس از نجات: %+v", c)
+	}
+}
+
 func TestRestoreRejectsCorruptZip(t *testing.T) {
 	s, _ := newTestStore(t)
 	if _, err := s.SaveState(sampleState(1), ValidateReport{}); err != nil {
@@ -778,6 +829,62 @@ func TestServerStatePutGet(t *testing.T) {
 	/* dedup: دو عکس محصول هم‌محتوا → ۱ فایل + ۱ لوگو = ۲ */
 	if c.Files != 2 {
 		t.Fatalf("فایل‌ها: %+v", c)
+	}
+}
+
+/*
+	Data تازه: GET /api/state باید state=null بدهد (مثل localStorage خالی)
+
+تا UI جریان اولین اجرا (مهاجرت/seed) را طی کند؛ بعد از اولین PUT، state همیشه برمی‌گردد.
+*/
+func TestFreshDataStateNullThenAlive(t *testing.T) {
+	app, srv := newTestApp(t)
+	/* پیش‌فرض meta روی Data تازه: demoDismissed=false (غایب‌بودن سطر ≠ true) */
+	fresh, lerr := app.Store.LoadState()
+	if lerr != nil {
+		t.Fatal(lerr)
+	}
+	if fresh.Meta.DemoDismissed {
+		t.Fatal("پیش‌فرض demoDismissed روی Data تازه نباید true باشد")
+	}
+	/* قبل از هر ذخیره‌ای */
+	resp, err := http.Get(srv.URL + "/api/state")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out struct {
+		State *State `json:"state"`
+	}
+	json.NewDecoder(resp.Body).Decode(&out)
+	resp.Body.Close()
+	if out.State != nil {
+		t.Fatalf("روی Data تازه state باید null باشد: %+v", out.State)
+	}
+	/* اولین ذخیره */
+	st := sampleState(1)
+	b, _ := json.Marshal(map[string]interface{}{"state": st})
+	req, _ := http.NewRequest("PUT", srv.URL+"/api/state", bytes.NewReader(b))
+	req.Header.Set("Origin", srv.URL)
+	resp2, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp2.Body.Close()
+	if resp2.StatusCode != 200 {
+		t.Fatalf("PUT اول: %d", resp2.StatusCode)
+	}
+	/* حالا state برمی‌گردد — حتی اگر بعداً کاربر «شروع از صفر» کند */
+	resp3, _ := http.Get(srv.URL + "/api/state")
+	var out2 struct {
+		State *State `json:"state"`
+	}
+	json.NewDecoder(resp3.Body).Decode(&out2)
+	resp3.Body.Close()
+	if out2.State == nil {
+		t.Fatal("بعد از ذخیره، state نباید null باشد")
+	}
+	if len(out2.State.Products) != 1 {
+		t.Fatalf("محصول ذخیره‌شده برنگشت: %+v", out2.State.Products)
 	}
 }
 

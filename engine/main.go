@@ -75,6 +75,7 @@ func (a *App) Logf(format string, args ...interface{}) {
 }
 
 func main() {
+	attachParentConsole() /* ویندوز: اگر از cmd اجرا شده، خروجی متن قابل دیدن باشد */
 	var (
 		portFlag   = flag.Int("port", 0, "پورت شنود (۰ = انتخاب خودکار)")
 		dataFlag   = flag.String("data", "", "پوشهٔ Data (پیش‌فرض: کنار فایل اجرایی)")
@@ -107,15 +108,18 @@ func main() {
 
 	// حالت بازیابی خط فرمان (دادهٔ خراب → بدون UI بازیابی کنید)
 	if *restoreFlg != "" {
-		st, err := openStore(root, app.logg)
-		if err == nil {
-			st.Close()
-		}
-		res, err := CLIRestore(root, *restoreFlg, app.logg)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "بازیابی ناموفق:", err)
+		res, rerr := CLIRestore(root, *restoreFlg, app.logg)
+		/* نتیجه همیشه در فایل هم نوشته می‌شود (حالت GUI ویندوز کنسول ندارد) */
+		resultPath := filepath.Join(root, "RESTORE-RESULT.txt")
+		if rerr != nil {
+			_ = os.WriteFile(resultPath, []byte("ListGheimat Engine "+EngineVersion+"\n\nبازیابی ناموفق:\n"+rerr.Error()+"\n"), 0o644)
+			fmt.Fprintln(os.Stderr, "بازیابی ناموفق:", rerr)
+			fmt.Fprintln(os.Stderr, "(نتیجه در فایل RESTORE-RESULT.txt هم نوشته شد)")
 			os.Exit(1)
 		}
+		_ = os.WriteFile(resultPath, []byte(fmt.Sprintf(
+			"ListGheimat Engine %s\n\nبازیابی موفق.\nمحصولات: %d — دسته‌ها: %d — فایل‌های عکس: %d\nپشتیبان پیش از بازیابی: %s\n",
+			EngineVersion, res.Products, res.Categories, res.Files, res.PreRestore)), 0o644)
 		fmt.Println("بازیابی موفق:", res)
 		return
 	}
@@ -134,7 +138,7 @@ func main() {
 		app.Logf("خطای دیتابیس: %v", err)
 		writeStartupError(root, "پایگاه دادهٔ SQLite قابل بازکردن نیست (خرابی یا عدم دسترسی).\n"+
 			"داده‌های شما حذف نشده‌اند. بازیابی از پشتیبان:\n"+
-			"  ListGheimat.exe --restore <فایل-pشتیبان.zip>\n"+
+			"  ListGheimat.exe --restore <فایل-پشتیبان.zip>\n"+
 			"جزئیات: "+err.Error())
 		fmt.Fprintln(os.Stderr, "پایگاه داده باز نمی‌شود؛ فایل STARTUP-ERROR.txt را ببینید.")
 		os.Exit(2)
@@ -330,10 +334,13 @@ func openBrowser(url string, lg *log.Logger) {
 	}
 }
 
-/* خطای راه‌اندازی: هم در لاگ/کنسول و هم به‌صورت فایل قابل‌خواندن کنار Data */
+/* خطای راه‌اندازی: هم در لاگ/کنسول و هم به‌صورت فایل قابل‌خواندن کنار فایل اجرایی */
 func fatalStartup(err error) {
 	fmt.Fprintln(os.Stderr, "خطای راه‌اندازی:", err)
-	_ = os.WriteFile("/tmp/listgheimat-startup-error.txt", []byte(err.Error()), 0o644)
+	if exe, e := os.Executable(); e == nil {
+		_ = os.WriteFile(filepath.Join(filepath.Dir(exe), "STARTUP-ERROR.txt"),
+			[]byte("ListGheimat Engine "+EngineVersion+"\n\n"+err.Error()+"\n"), 0o644)
+	}
 	os.Exit(3)
 }
 

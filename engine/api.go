@@ -22,6 +22,12 @@ const maxBodyBytes = 64 * 1024 * 1024 // سقف بدنهٔ state (عکس‌ها�
 func (a *App) handleState(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
+		/* Data واقعاً تازه (هیچ state ذخیره‌نشده) → مثل localStorage خالی:
+		   state=null تا UI جریان اولین اجرا (پیشنهاد مهاجرت → seed) را طی کند. */
+		if init, _, _ := a.Store.GetMeta("state_initialized"); init != "1" {
+			writeJSON(w, 200, map[string]interface{}{"state": nil})
+			return
+		}
 		st, err := a.Store.LoadState()
 		if err != nil {
 			a.Logf("LoadState: %v", err)
@@ -157,6 +163,15 @@ func (a *App) handleMigrate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "دادهٔ مرورگر ساختار معتبری ندارد")
 		return
 	}
+	/* پشتیبان موقت: snapshot خامِ دقیقاً همان چیزی که مرورگر فرستاد،
+	   قبل از هر تغییری در Data — برای بازگشت اضطراری. */
+	snapName := "pre-migration-" + time.Now().UTC().Format("20060102-150405") + ".json"
+	snapPath := filepath.Join(a.Root, "backups", snapName)
+	if werr := os.WriteFile(snapPath, body, 0o644); werr != nil {
+		a.Logf("هشدار: پشتیبان موقت مهاجرت نوشته نشد: %v", werr)
+	} else {
+		a.Logf("پشتیبان موقت مهاجرت: %s", snapName)
+	}
 	res, err := a.Store.SaveState(&st, rep)
 	if err != nil {
 		a.Logf("مهاجرت: %v", err)
@@ -168,7 +183,7 @@ func (a *App) handleMigrate(w http.ResponseWriter, r *http.Request) {
 	_ = a.Store.SetMeta("migration_at", time.Now().UTC().Format(time.RFC3339))
 	a.Logf("مهاجرت LocalStorage انجام شد: %+v", res)
 	writeJSON(w, 200, map[string]interface{}{
-		"ok": true, "imported": res, "dropped": rep.Dropped,
+		"ok": true, "imported": res, "dropped": rep.Dropped, "snapshot": snapName,
 	})
 }
 

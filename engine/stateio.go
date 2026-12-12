@@ -203,6 +203,13 @@ func (s *Store) SaveState(st *State, rep ValidateReport) (SaveResult, error) {
                 ON CONFLICT(key) DO UPDATE SET value=excluded.value`, AppVersion); err != nil {
 		return res, err
 	}
+	/* «این Data حداقل یک بار state ذخیره کرده» — الا GET /api/state
+	   روی دیتابیس تازه، state خالیِ معتبر برمی‌گرداند و UI هرگز
+	   جریان اولین اجرا (مهاجرت/seed) را طی نمی‌کند. */
+	if _, err = tx.Exec(`INSERT INTO meta(key,value) VALUES('state_initialized','1')
+                ON CONFLICT(key) DO UPDATE SET value='1'`); err != nil {
+		return res, err
+	}
 
 	if err = tx.Commit(); err != nil {
 		return res, err
@@ -232,7 +239,7 @@ func (s *Store) LoadState() (*State, error) {
 	set := Settings{Currency: "toman", Season: "auto", Layout: "cards", Style: "modern",
 		DocTitle: "لیست قیمت محصولات", Mobile: true}
 	var seeded string
-	var demoDismissed interface{}
+	var demo string
 	s.db.QueryRow("SELECT value FROM settings WHERE key='currency'").Scan(&set.Currency)
 	s.db.QueryRow("SELECT value FROM settings WHERE key='season'").Scan(&set.Season)
 	s.db.QueryRow("SELECT value FROM settings WHERE key='layout'").Scan(&set.Layout)
@@ -242,10 +249,11 @@ func (s *Store) LoadState() (*State, error) {
 	_ = s.db.QueryRow("SELECT value FROM settings WHERE key='mobile'").Scan(&mob)
 	set.Mobile = mob == "1" || mob == "true"
 	_ = s.db.QueryRow("SELECT value FROM settings WHERE key='meta.seeded'").Scan(&seeded)
-	_ = s.db.QueryRow("SELECT value FROM settings WHERE key='meta.demoDismissed'").Scan(&demoDismissed)
-	demo, _ := demoDismissed.(string)
+	s.db.QueryRow("SELECT value FROM settings WHERE key='meta.demoDismissed'").Scan(&demo)
 	st.Settings = set
-	st.Meta = StateMeta{Seeded: seeded, DemoDismissed: demo != "0" && demo != "false"}
+	/* غایب‌بودن سطر یعنی «هیچ‌وقت تعیین تکلیف نشده» → false (نه true)؛
+	   والا هر بار که دیتابیس تازه شود seed دمو پنهان می‌شد. */
+	st.Meta = StateMeta{Seeded: seeded, DemoDismissed: demo == "1" || demo == "true"}
 
 	/* دسته‌ها */
 	rows, err := s.db.Query("SELECT id,name FROM categories ORDER BY sort_order")
