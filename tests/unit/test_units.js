@@ -126,6 +126,25 @@ ok(!V.isImage('data:image/png;base64,' + 'A'.repeat(6e6)), 'طول بیش از �
 ok(V.imgSrc('data:image/gif;base64,R0lGODlh') === 'data:image/gif;base64,R0lGODlh', 'imgSrc مقدار سالم را پاس می‌دهد');
 ok(V.imgSrc('" onerror=x') === '', 'imgSrc مقدار مخرب را خالی می‌کند');
 
+/* فایل موتور Portable (فاز ۲): آدرس نسبی امن پذیرفته؛ traversal/کوتیشن/بزرگی رد می‌شود */
+console.log('\n== ۴-ب) آدرس فایل موتور (/files/) ==');
+ok(V.isImage('/files/images/products/ab12cd3.jpg'), 'آدرس نسبی ساده مجاز');
+ok(V.isImage('/files/images/company/logo-x9.png'), 'زیرپوشهٔ company مجاز');
+ok(V.isImage('/files/documents/descriptions/a1b2.txt'), 'documents مجاز');
+ok(!V.isImage('/files/images/../database/list-gheimat.db'), 'تراورس .. ممنوع');
+ok(!V.isImage('/files/../../etc/passwd'), 'تراورس مطلق ممنوع');
+ok(!V.isImage('/files/images/x%2e%2e.jpg'), 'پارامتر/انکود ممنوع');
+ok(!V.isImage('/files/images/x?y=1'), 'کوئری‌استرینگ ممنوع');
+ok(!V.isImage('/files/images/x"onerror=1.jpg'), 'کوتیشن ممنوع');
+ok(!V.isImage('/Files/images/x.jpg'), 'حالت-بزرگ ممنوع (تولید موتور فقط کوچک می‌سازد)');
+ok(!V.isImage('/files/scripts/x.js'), 'پوشهٔ غیرمجاز ممنوع');
+ok(!V.isImage('/files/images/' + 'a'.repeat(400) + '.jpg'), 'طول بیش از حد رد می‌شود');
+ok(V.imgSrc('/files/images/products/ab12cd3.jpg') === '/files/images/products/ab12cd3.jpg', 'imgSrc مقدار سالم را پاس می‌دهد');
+/* در validateState هم تصویر فایل موتور مثل Data URL رفتار می‌شود */
+const stEngine = V.validateState({ company: { name: 'ک', logo: '/files/images/company/lg1.png' }, products: [{ id: 'p1', name: 'س', catId: null, photo: '/files/images/products/x1.jpg' }], categories: [] });
+ok(stEngine.ok && stEngine.state.company.logo === '/files/images/company/lg1.png', 'لوگوی فایل موتور در validateState حفظ شد');
+ok(stEngine.ok && stEngine.state.products[0].photo === '/files/images/products/x1.jpg', 'عکس فایل موتور در validateState حفظ شد');
+
 console.log('\n== ۵) امنیت URL (پروتکل) ==');
 ok(V.safeUrl('https://github.com/x') === 'https://github.com/x', 'https مجاز');
 ok(V.safeUrl('http://example.com') === 'http://example.com', 'http مجاز');

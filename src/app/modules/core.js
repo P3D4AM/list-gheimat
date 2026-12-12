@@ -1,10 +1,12 @@
 /* ------------------------------------------------------------------
  * Core — وضعیت برنامه، ذخیره‌سازی، آیکون‌ها، پردازش تصویر
+ * ذخیره‌سازی واقعی در modules/storage.js (LGStore): دو حالت LocalStorage
+ * (تک‌فایل مستقل) و موتور محلی (SQLite + پوشهٔ Data) — فاز ۲ Portable.
  * ------------------------------------------------------------------ */
 'use strict';
 var U = window.PriceUtils;
 var VAL = window.PriceValidate;
-var STORE_KEY = 'pricelist_fa_v1';
+var Store = window.LGStore;
 
 /* ---------------- آیکون‌های SVG ---------------- */
 var ICON_PATHS = {
@@ -71,32 +73,37 @@ function blankState() {
 var state = null;
 var saveTimer = null;
 
-/* اعتبارسنجی کامل ساختاری (whitelist + نوع + محدوده + تصاویر Data URL)؛
-   دادهٔ ناقص/آلوده پاک‌سازی می‌شود نه این‌که کل اطلاعات کاربر دور ریخته شود. */
-function loadState() {
+/* اعتبارسنجی کامل ساختاری (whitelist + نوع + محدوده + تصاویر Data URL/فایل موتور)؛
+   دادهٔ ناقص/آلوده پاک‌سازی می‌شود نه این‌که کل اطلاعات کاربر دور ریخته شود.
+   async: در حالت engine، state از موتور (SQLite) خوانده می‌شود. */
+async function loadState() {
   try {
-    var raw = localStorage.getItem(STORE_KEY);
-    if (!raw) return null;
-    var obj = JSON.parse(raw);
-    var res = VAL.validateState(obj);
-    if (!res.ok) return null;
-    if (res.report.dropped > 0) {
-      try { console.warn('دادهٔ ذخیره‌شده دارای ' + res.report.dropped + ' مورد نامعتبر بود که حذف شد.'); } catch (e) { }
-    }
-    return res.state;
-  } catch (e) { return null; }
+    return await Store.load();
+  } catch (e) {
+    console.error('خطای خواندن دادهٔ ذخیره‌شده:', e);
+    return null;
+  }
 }
 function persist() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(function () {
-    try {
-      localStorage.setItem(STORE_KEY, JSON.stringify(state));
+    Store.save(state).then(function () {
       setSaveState('ذخیره شد', true);
-    } catch (e) {
+    }).catch(function (e) {
       setSaveState('خطای ذخیره', false);
-      toast('حجم داده‌ها بیش از ظرفیت مرورگر است. عکس‌ها را کمتر/کوچکتر کنید یا از «پشتیبان‌گیری فایل» استفاده کنید.', 'err', 6000);
-    }
+      if (e && e.quota) {
+        toast('حجم داده‌ها بیش از ظرفیت مرورگر است. عکس‌ها را کمتر/کوچکتر کنید یا از «پشتیبان‌گیری فایل» استفاده کنید.', 'err', 6000);
+      } else {
+        toast('ذخیره‌سازی ناموفق بود؛ ۳ ثانیه بعد دوباره تلاش می‌شود. اگر تکرار شد، فایل اجرایی را باز کرده و از پشتیبان بازیابی کنید.', 'err', 7000);
+        scheduleSaveRetry();
+      }
+    });
   }, 350);
+}
+var saveRetryTimer = null;
+function scheduleSaveRetry() {
+  if (saveRetryTimer) return;
+  saveRetryTimer = setTimeout(function () { saveRetryTimer = null; persist(); }, 3000);
 }
 var saveStateTimer = null;
 function setSaveState(txt, ok) {

@@ -526,6 +526,53 @@ function bindMisc() {
   qa('.tab-btn').forEach(function (b) { b.addEventListener('click', function () { switchTab(b.dataset.tab); }); });
 }
 
+/* ---------- کارت داده‌های پرتابل (فاز ۲ — فقط حالت engine) ---------- */
+function bindPortableCard() {
+  var zb = $('zipBackup'), zr = $('zipRestoreBtn'), zf = $('zipRestoreFile'), lw = $('legacyWipe');
+  if (!zb) return;
+  zb.addEventListener('click', async function () {
+    if (!state.products.length) { toast('ابتدا حداقل یک محصول اضافه کنید.', 'err'); return; }
+    showOverlay('در حال ساخت پشتیبان کامل…');
+    try {
+      var r = await Store.backupZip();
+      toast('پشتیبان کامل ساخته شد و در پوشهٔ Data/backups ذخیره شد: ' + r.name, 'ok', 6000);
+      try {
+        var resp = await fetch('api/backups/' + encodeURIComponent(r.name));
+        if (resp.ok) downloadBlob(await resp.blob(), 'application/zip', r.name);
+      } catch (e) { }
+      refreshPortableStatus();
+    } catch (e) { toast('ساخت پشتیبان ناموفق: ' + (e && e.message ? e.message : 'خطا'), 'err', 6000); }
+    hideOverlay();
+  });
+  zr.addEventListener('click', function () { zf.click(); });
+  zf.addEventListener('change', function () {
+    var f = this.files[0]; this.value = '';
+    if (!f) return;
+    confirmDialog('بازیابی کامل',
+      'کل اطلاعات فعلی با محتوای فایل ZIP جایگزین می‌شود. قبل از جایگزینی، از اطلاعات فعلی به‌صورت خودکار بکاپ گرفته می‌شود و در صورت خطا همه‌چیز به حالت قبل برمی‌گردد. ادامه می‌دهید؟',
+      async function () {
+        showOverlay('در حال اعتبارسنجی و بازیابی…');
+        try {
+          var r = await Store.restoreZip(f);
+          state = await loadState();
+          renderAll();
+          toast('بازیابی کامل شد: ' + U.faDigits(r.products) + ' محصول و ' + U.faDigits(r.images) + ' عکس — نسخهٔ قبل در Data/backups هست', 'ok', 7000);
+          refreshPortableStatus();
+        } catch (e) {
+          toast('بازیابی ناموفق: ' + (e && e.message ? e.message : 'خطا') + ' — اطلاعات فعلی دست‌نخورده است.', 'err', 8000);
+        }
+        hideOverlay();
+      });
+  });
+  lw.addEventListener('click', function () {
+    confirmDialog('حذف نسخهٔ مرورگری',
+      'داده‌های قدیمی مرورگر (پیش از مهاجرت) حذف شود؟ اطلاعات اصلی شما در پوشهٔ Data سالم می‌ماند.',
+      function () {
+        if (Store.wipeLegacy()) { lw.hidden = true; toast('نسخهٔ مرورگری حذف شد'); }
+      });
+  });
+}
+
 /* ---------- تم روشن/تیرهٔ خود برنامه ---------- */
 var DARK_KEY = 'pricelist_dark_v1';
 function applyDarkMode(on) {
@@ -550,12 +597,74 @@ function renderAll() {
   renderDemoManage();
 }
 
+/* ---------- مهاجرت دادهٔ مرورگر → موتور (فاز ۲ — فقط حالت engine) ---------- */
+/* پیشنهاد مهاجرت پیش از seed؛ نسخهٔ مرورگری تا تصمیم کاربر دست‌نخورده می‌ماند */
+function offerMigration() {
+  var legacy = Store.legacyRaw();
+  if (!legacy || !legacy.parsed) return Promise.resolve(false);
+  var res = VAL.validateState(legacy.parsed);
+  if (!res.ok || !res.state) return Promise.resolve(false);
+  var nImgs = (res.state.company.logo ? 1 : 0) + res.state.products.filter(function (p) { return p.photo; }).length;
+  var msg = 'در این مرورگر اطلاعات قدیمی شما پیدا شد: ' + U.faDigits(res.state.products.length) + ' محصول، ' +
+    U.faDigits(res.state.categories.length) + ' دسته و ' + U.faDigits(nImgs) + ' عکس.\n' +
+    'به پایگاه دادهٔ پوشهٔ Data (SQLite) منتقل شود؟\n\n' +
+    'نسخهٔ مرورگری تا پایان مهاجرت دست‌نخورده می‌ماند و بعداً هم می‌توانید از دکمهٔ «حذف نسخهٔ مرورگری» پاکش کنید.';
+  return new Promise(function (resolve) {
+    confirmDialog('انتقال اطلاعات از مرورگر', msg, function () {
+      Store.migrateLegacy(legacy.parsed).then(function (r) {
+        var extra = (r.imported && r.imported.dropped) ? ' — ' + U.faDigits(r.imported.dropped) + ' مورد نامعتبر حذف شد' : '';
+        toast('مهاجرت انجام شد: ' + U.faDigits(r.imported.products) + ' محصول و ' + U.faDigits(r.imported.images) + ' عکس به پایگاه دادهٔ Data منتقل شد' + extra, 'ok', 6000);
+        resolve(true);
+      }).catch(function (e) {
+        toast('مهاجرت ناموفق بود: ' + (e && e.message ? e.message : 'خطا') + ' — نسخهٔ مرورگری دست‌نخورده است.', 'err', 8000);
+        resolve(false);
+      });
+    }, 'منتقل کن');
+  });
+}
+
+/* نمایش عناصر مخصوص موتور محلی + وضعیت کارت پرتابل */
+function applyEngineMode() {
+  ['modeBadge', 'portableCard', 'helpEngine'].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (el) el.hidden = false;
+  });
+  refreshPortableStatus();
+}
+function refreshPortableStatus() {
+  if (Store.mode !== 'engine') return;
+  Store.migrationStatus().then(function (s) {
+    var el = document.getElementById('portableStatus');
+    if (!el || !s) return;
+    var c = s.counts || {};
+    var txt = U.faDigits(c.products || 0) + ' محصول، ' + U.faDigits(c.categories || 0) + ' دسته، ' + U.faDigits(c.files || 0) + ' فایل عکس — آخرین پشتیبان: ' + (s.lastBackup ? s.lastBackup : '—');
+    el.textContent = txt;
+    /* دکمهٔ «حذف نسخهٔ مرورگری»: فقط وقتی مهاجرت انجام شده و هنوز دادهٔ
+       قدیمی در localStorage هست (موتور localStorage مرورگر را نمی‌بیند —
+       چک سمت کلاینت). */
+    var lw = document.getElementById('legacyWipe');
+    if (lw) lw.hidden = !(s.done && Store.legacyRaw());
+  }).catch(function () { });
+}
+
 /* ---------- راه‌اندازی ---------- */
 (async function init() {
-  state = loadState();
+  /* تشخیص حالت ذخیره‌سازی: موتور محلی (Portable) یا LocalStorage (تک‌فایل مستقل) */
+  try { await Store.detect(); }
+  catch (e) {
+    document.body.innerHTML = '<div dir="rtl" style="font-family:Vazirmatn,Tahoma,sans-serif;max-width:600px;margin:60px auto;padding:26px;border:1px solid #fca5a5;border-radius:14px;background:#fef2f2;color:#7f1d1d;line-height:2.2;font-size:14px"><h2 style="font-size:17px;margin:0 0 10px">موتور محلی در دسترس نیست</h2><p style="margin:0">' + (e && e.message ? String(e.message) : 'خطای نامشخص') + '</p></div>';
+    throw e;
+  }
+  state = await loadState();
   if (!state) {
-    state = await seedDemo();
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { }
+    if (Store.mode === 'engine') {
+      var migrated = await offerMigration();
+      if (migrated) state = await loadState();
+    }
+    if (!state) {
+      state = await seedDemo();
+      try { await Store.save(state); } catch (e) { }
+    }
   }
   /* پارامترهای URL برای تولید نمونه: ?print=1&season=spring&style=lux */
   var params = new URLSearchParams(location.search);
@@ -571,7 +680,7 @@ function renderAll() {
       '<div class="print-hint">برای ذخیرهٔ PDF: Ctrl+P را بزنید و مقصد «Save as PDF» را انتخاب کنید</div>');
   }
 
-  bindCompanyForm(); bindCats(); bindProducts(); bindProductModal(); bindPreview(); bindMisc();
+  bindCompanyForm(); bindCats(); bindProducts(); bindProductModal(); bindPreview(); bindMisc(); bindPortableCard();
 
   /* تم روشن/تیرهٔ برنامه (بار اول از تنظیمات سیستم) */
   var savedDark = null;
@@ -593,4 +702,5 @@ function renderAll() {
   renderAll();
   switchTab('company');
   document.title = 'لیست قیمت‌ساز';
+  if (Store.mode === 'engine') { applyEngineMode(); Store.startHeartbeat(); }
 })();

@@ -3,5 +3,7 @@
 .webroot/
 engine/bin/
 engine/ui_embed/
+engine/engine
+engine/engine.exe
 dist/
 __pycache__/

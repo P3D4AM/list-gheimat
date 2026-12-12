@@ -714,6 +714,12 @@ body.printonly .print-hint{position:fixed;bottom:14px;left:50%;transform:transla
   .export-actions{margin-inline-start:0}
 }
 
+/* ---------- حالت موتور محلی (Portable — فاز ۲) ---------- */
+/* [hidden] روی عناصری که کلاس display دارند باید برنده شود */
+.engine-only[hidden]{display:none !important}
+#modeBadge{color:#059669}
+#portableStatus{font-size:12.5px;color:#4b5563;line-height:2}
+
 </style>
 </head>
 <body>
@@ -724,7 +730,8 @@ body.printonly .print-hint{position:fixed;bottom:14px;left:50%;transform:transla
     <div class="brand">
       <span class="logo-mark" id="brandMark"></span>
       <span>لیست قیمت‌ساز</span>
-      <span class="ver">نسخهٔ ۱٫۰</span>
+      <span class="ver">نسخهٔ ۱٫۲۰</span>
+      <span class="ver" id="modeBadge" hidden title="ذخیره‌سازی در پوشهٔ Data (SQLite) — جابه‌جایی کل پوشه، اطلاعات را هم جابه‌جا می‌کند">· پرتابل</span>
     </div>
     <div class="save-state" id="saveState"><span></span></div>
     <div class="topbar-actions">
@@ -841,6 +848,21 @@ body.printonly .print-hint{position:fixed;bottom:14px;left:50%;transform:transla
           <div class="demo-btns">
             <button class="btn btn-outline" id="demoSeed" title="جایگزینی اطلاعات فعلی با داده‌های نمونه"><i data-icon="restore"></i> بازگرداندن دادهٔ نمونه</button>
             <button class="btn btn-danger" id="demoZero" title="پاک‌کردن همهٔ اطلاعات برای شروع از صفر"><i data-icon="trash"></i> شروع از صفر</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- کارت داده‌های پرتابل — فقط در حالت موتور محلی نمایش داده می‌شود (فاز ۲) -->
+      <div class="card engine-only" id="portableCard" hidden>
+        <h3><i data-icon="shield"></i> داده‌های پرتابل</h3>
+        <div class="sub">در این نسخه، اطلاعات در پوشهٔ <b>Data</b> کنار برنامه (پایگاه دادهٔ SQLite + فایل‌های عکس) ذخیره می‌شود؛ با جابه‌جایی کل پوشهٔ برنامه، همهٔ اطلاعات هم همراه آن می‌آید. پشتیبان کامل (ZIP) شامل دیتابیس، عکس‌ها و تنظیمات است و می‌توانید آن را روی هر سیستم دیگری بازیابی کنید.</div>
+        <div class="demo-manage">
+          <div class="demo-status" id="portableStatus">—</div>
+          <div class="demo-btns">
+            <button class="btn btn-outline" id="zipBackup" title="ساخت فایل ZIP شامل دیتابیس + همهٔ عکس‌ها و تنظیمات"><i data-icon="save"></i> پشتیبان کامل (ZIP)</button>
+            <button class="btn btn-outline" id="zipRestoreBtn" title="بازیابی کل اطلاعات از فایل ZIP"><i data-icon="restore"></i> بازیابی کامل</button>
+            <input type="file" id="zipRestoreFile" accept=".zip,application/zip" style="display:none">
+            <button class="btn btn-danger" id="legacyWipe" title="حذف داده‌های قدیمی مرورگر — فقط بعد از اطمینان از مهاجرت موفق" hidden><i data-icon="trash"></i> حذف نسخهٔ مرورگری</button>
           </div>
         </div>
       </div>
@@ -1020,6 +1042,9 @@ body.printonly .print-hint{position:fixed;bottom:14px;left:50%;transform:transla
         این برنامه یک فایل مستقل است و بدون اینترنت کار می‌کند. اطلاعات در همین مرورگر ذخیره می‌شود؛ برای انتقال به سیستم دیگر از <b>پشتیبان‌گیری</b> (دریافت و بازیابی فایل JSON) استفاده کنید.
         دکمهٔ <b>«تیره»</b> در نوار بالا، حالت شب برنامه را روشن/خاموش می‌کند (روی خروجی‌ها اثری ندارد). در پایین تب «شرکت و تنظیمات» هم بخش <b>«داده‌های نمونه و شروع از صفر»</b> هست؛ از آنجا می‌توانید داده‌های نمونه را پاک کنید یا هر وقت خواستید دوباره برگردانید.
         مرورگرهای پیشنهادی: Chrome ،Edge یا Firefox جدید.
+      </div>
+      <div class="help-note engine-only" id="helpEngine" hidden>
+        <b>نسخهٔ پرتابل:</b> اطلاعات شما در پوشهٔ Data کنار برنامه (پایگاه دادهٔ SQLite و فایل‌های عکس) ذخیره می‌شود، نه در مرورگر. برای انتقال به فلش یا سیستم دیگر، کل پوشهٔ برنامه را کپی کنید یا از <b>«پشتیبان کامل (ZIP)»</b> در تب «شرکت و تنظیمات» فایل پشتیبان بگیرید. اگر قبلاً از نسخهٔ مرورگری استفاده می‌کردید، داده‌های آن به‌صورت خودکار پیشنهاد مهاجرت داده می‌شود و تا تأیید شما دست‌نخورده می‌ماند.
       </div>
     </div>
   </div>
@@ -1228,6 +1253,12 @@ body.printonly .print-hint{position:fixed;bottom:14px;left:50%;transform:transla
   var SVG_B64_RE = /^data:image\/svg\+xml;base64,[A-Za-z0-9+\/=\s]+$/;
   var SVG_UTF8_RE = /^data:image\/svg\+xml;charset=utf-8,[!-~]+$/; /* فقط کاراکترهای چاپی URI-safe */
 
+  /* فایل موتور Portable (فاز ۲): آدرس نسبی که موتور محلی می‌سازد.
+     فقط مسیرهای images/documents با نام‌های امن [a-z0-9-_] —
+     بدون «..»، بدون نقطهٔ آغازین، بدون پارامتر/fragment (ضد Path Traversal). */
+  var ENGINE_FILE_RE = /^\/files\/(images|documents)\/[a-z0-9][a-z0-9_\-]*(\.[a-z0-9]{1,8})?(\/[a-z0-9][a-z0-9_\-]*(\.[a-z0-9]{1,8})?)*$/;
+  var ENGINE_FILE_MAX = 300;
+
   /* پروتکل‌های مجاز لینک (موجه نیستیم؛ بقیهٔ schemeها رد می‌شوند) */
   var URL_OK_RE = /^(https?:\/\/|mailto:|tel:)/i;
   var URL_REL_OK_RE = /^(#|\/|\.\.?\/)/;
@@ -1280,13 +1311,16 @@ body.printonly .print-hint{position:fixed;bottom:14px;left:50%;transform:transla
   }
 
   /* ---------------- تصاویر ---------------- */
-  /* فقط Data URL تصویری با MIME مجاز؛ طول محدود؛ بدون امکان خروج از صفت src */
+  /* فقط Data URL تصویری با MIME مجاز یا آدرس فایل موتور با شکل امن؛ طول محدود؛ بدون امکان خروج از صفت src */
   function isImage(v) {
     if (typeof v !== 'string' || !v) return false;
     if (v.length > MAX.imgDataUrl) return false;
     if (IMG_RE.test(v) || SVG_B64_RE.test(v) || SVG_UTF8_RE.test(v)) {
       /* svg در <img> اسکریپت اجرا نمی‌کند؛ b64/URI-encode هم قابل خروج از صفت نیست */
       return true;
+    }
+    if (v.charAt(0) === '/' && v.length <= ENGINE_FILE_MAX && ENGINE_FILE_RE.test(v)) {
+      return true;   /* آدرس نسبی هم‌مبدأ موتور محلی؛ در حالت LocalStorage هرگز رخ نمی‌دهد */
     }
     return false;
   }
@@ -1534,6 +1568,176 @@ body.printonly .print-hint{position:fixed;bottom:14px;left:50%;transform:transla
 })(typeof window !== 'undefined' ? window : globalThis);
 
 
+/* ------------------------------------------------------------------
+ * Storage — لایهٔ ذخیره‌سازی دوحالتی (هستهٔ معماری Portable — فاز ۲)
+ *
+ * دو حالت پشتیبانی می‌شود:
+ *   'local'  — ذخیره در LocalStorage مرورگر (تک‌فایل HTML مستقل؛ مثل قبل)
+ *   'engine' — ذخیره از طریق موتور محلی (SQLite + پوشهٔ Data)
+ *
+ * حالت Build با توکن standalone هنگام ساخت تعیین می‌شود:
+ *   standalone → هرگز probe شبکه‌ای انجام نمی‌شود؛ رفتار دقیقاً مثل قبل.
+ *   engine     → /api/health بررسی می‌شود؛ بدون موتور، برنامه باز نمی‌شود
+ *                (داده در پوشهٔ Data سالم می‌ماند و LocalStorage دست نمی‌خورد).
+ *
+ * نکتهٔ امنیتی: دادهٔ ورودی از هر مسیری (localStorage یا پاسخ موتور)
+ * هرگز «مطمئن» فرض نمی‌شود؛ خروجی این لایه باز هم از validateState عبور
+ * می‌کند (دفاع در عمق — سمت موتور هم اعتبارسنجی مستقل انجام می‌دهد).
+ * ------------------------------------------------------------------ */
+'use strict';
+
+var LG_STORE_KEY = 'pricelist_fa_v1';      // دادهٔ state (حالت محلی)
+var LG_DARK_KEY = 'pricelist_dark_v1';      // تم روشن/تیره (تنظیم ظاهری مرورگر — در هر دو حالت محلی)
+var LG_MIGRATED_KEY = 'pricelist_fa_v1_migrated';  // نشان مهاجرت (فقط برای حذف دستی)
+
+var LGStore = (function (g) {
+  var MODE = 'standalone';   /* 'standalone' | 'engine' — در Build جایگزین می‌شود */
+  var st = {
+    mode: 'local',              /* بعد از detect: 'local' | 'engine' */
+    ready: false,               /* detect تمام شده؟ */
+    engineInfo: null,           /* پاسخ /api/health در حالت engine */
+    STORE_KEY: LG_STORE_KEY,
+    DARK_KEY: LG_DARK_KEY,
+    MIGRATED_KEY: LG_MIGRATED_KEY,
+  };
+
+  /* ---------- ابزار HTTP (فقط حالت engine) ---------- */
+  function api(method, path, body) {
+    return fetch(path, {
+      method: method,
+      headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }).then(function (r) {
+      if (!r.ok) return r.text().then(function (t) {
+        var msg = '';
+        try { msg = (JSON.parse(t) || {}).error || t; } catch (e) { msg = t; }
+        throw new Error('HTTP ' + r.status + (msg ? ': ' + String(msg).slice(0, 200) : ''));
+      });
+      return r.json();
+    });
+  }
+
+  /* ---------- تشخیص حالت ---------- */
+  /* standalone: بدون هیچ درخواست شبکه‌ای → 'local' (رفتار قدبی، بایت‌به‌بایت).
+     engine: health-check؛ در صورت نبود موتور → خطای مها (داده در خطر نیست). */
+  st.detect = function () {
+    if (MODE !== 'engine') { st.mode = 'local'; st.ready = true; return Promise.resolve('local'); }
+    return api('GET', 'api/health').then(function (info) {
+      st.mode = 'engine';
+      st.engineInfo = info || {};
+      st.ready = true;
+      return 'engine';
+    }).catch(function (e) {
+      st.ready = true;
+      throw new Error('موتور محلی پاسخ نمی‌دهد (' + (e && e.message ? e.message : 'خطای شبکه') + '). ' +
+        'داده‌های شما در پوشهٔ Data محفوظ است؛ فایل اجرایی ListGheimat را دوباره باز کنید.');
+    });
+  };
+
+  /* ---------- خواندن state ---------- */
+  /* خروجی: state تاییدشده یا null (بدون دادهٔ قبلی) */
+  st.load = function () {
+    if (st.mode === 'engine') {
+      return api('GET', 'api/state').then(function (res) {
+        if (!res || !res.state) return null;
+        var out = VAL.validateState(res.state);
+        return out.ok ? out.state : null;   /* دفاع در عمق: موتور هم اعتبارسنجی کرده */
+      });
+    }
+    /* حالت محلی — منطق دقیقاً همان نسخهٔ قبل */
+    return new Promise(function (resolve) {
+      var out = null;
+      try {
+        var raw = g.localStorage ? g.localStorage.getItem(LG_STORE_KEY) : null;
+        if (raw) {
+          var res = VAL.validateState(JSON.parse(raw));
+          if (res.ok) {
+            if (res.report.dropped > 0) {
+              try { console.warn('دادهٔ ذخیره‌شده دارای ' + res.report.dropped + ' مورد نامعتبر بود که حذف شد.'); } catch (e) { }
+            }
+            out = res.state;
+          }
+        }
+      } catch (e) { out = null; }
+      resolve(out);
+    });
+  };
+
+  /* ---------- نوشتن state ---------- */
+  /* خطا با پرچم err.quota=true → پیام مخصوص ظرفیت مرورگر (مثل نسخهٔ قبل) */
+  st.save = function (state) {
+    if (st.mode === 'engine') {
+      return api('PUT', 'api/state', { state: state }).then(function () { return true; });
+    }
+    return new Promise(function (resolve, reject) {
+      try {
+        g.localStorage.setItem(LG_STORE_KEY, JSON.stringify(state));
+        resolve(true);
+      } catch (e) {
+        e.quota = true;
+        reject(e);
+      }
+    });
+  };
+
+  /* ---------- دادهٔ قدیمی مرورگر (مهاجرت — فقط حالت engine) ---------- */
+  st.legacyRaw = function () {
+    try {
+      var raw = g.localStorage ? g.localStorage.getItem(LG_STORE_KEY) : null;
+      return raw ? { raw: raw, parsed: JSON.parse(raw) } : null;
+    } catch (e) { return null; }
+  };
+  st.migrationStatus = function () { return api('GET', 'api/migration/status'); };
+  st.migrateLegacy = function (rawState) { return api('POST', 'api/migrate', { state: rawState }); };
+  /* حذف نسخهٔ مرورگری — فقط با تصمیم صریح کاربر و بعد از مهاجرت موفق */
+  st.wipeLegacy = function () {
+    try {
+      g.localStorage.removeItem(LG_STORE_KEY);
+      return true;
+    } catch (e) { return false; }
+  };
+
+  /* ---------- بکاپ کامل ZIP (فقط حالت engine) ---------- */
+  st.backupZip = function () { return api('POST', 'api/backup', {}); };
+  st.restoreZip = function (file) {
+    return fetch('api/restore', { method: 'POST', body: file })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status); return j; }); });
+  };
+  /* بکاپ JSON کامل (عکس‌ها درون‌سازی‌شده) — در حالت engine موتور می‌سازد؛
+     در حالت محلی همان خروجی قدیم (عکس‌ها از قبل Data URL هستند) */
+  st.exportStateJson = function (state) {
+    if (st.mode === 'engine') {
+      return fetch('api/export/json').then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      });
+    }
+    return Promise.resolve({ app: 'pricelist-fa', v: 1, exportedAt: new Date().toISOString(), state: state });
+  };
+
+  /* ---------- نبض موتور ---------- */
+  /* UI هر ۵ ثانیه نبض می‌فرستد؛ موتور بعد از قطع نبض و اتمام مهلت، خودش را
+     می‌بندد (بستن آخرین تب برنامه = خروج تمیز موتور). */
+  st.startHeartbeat = function () {
+    if (st.mode !== 'engine') return;
+    var beat = function () {
+      try {
+        if (navigator.sendBeacon) navigator.sendBeacon('api/heartbeat', '');
+        else fetch('api/heartbeat', { method: 'POST', body: '' }).catch(function () { });
+      } catch (e) { }
+    };
+    beat();
+    setInterval(beat, 5000);
+    g.addEventListener('pagehide', beat);
+  };
+
+  return st;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+/* نام‌های قدبی برای سازگاری با بقیهٔ ماژول‌ها */
+var STORE_KEY = LG_STORE_KEY;
+
+
 /* دارایی‌های دادهٔ نمونه — عکس محصولات (تولیدشده، بدون حق کپی‌برداری تجاری) */
 window.DEMO_ASSETS = {
 alex: "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAoHBwgHBgoICAgLCgoLDhgQDg0NDh0VFhEYIx8lJCIfIiEmKzcvJik0KSEiMEExNDk7Pj4+JS5ESUM8SDc9Pjv/2wBDAQoLCw4NDhwQEBw7KCIoOzs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozv/wgARCAHCAlgDASIAAhEBAxEB/8QAGwABAQACAwEAAAAAAAAAAAAAAAEDBQIEBgf/xAAYAQEBAQEBAAAAAAAAAAAAAAAAAQIDBP/aAAwDAQACEAMQAAAB9GUiwCCiLAAAAKACAAoAAAAAAAAAAAICgAAAAAABSLAAAoAAAAAAJQAAgqCoKQAAnW7vVOWXqdsAWCoAKgoCCpQAAAAAAAAAAAAAAsAAAAAAAAAgAAKHIz6va6My93o90oAAAAAAAAAAAAAAAAAAAABSLAAAAAAAAAAAABy40z+c3/mjv97V7IzCAoAAAAAAAAAAAAAAUiwAAAKIoiiKIoiiKIoiiKIoiiLABYOPm/QeXTYbbze2Ns6mQzuHNSwAAAAFIogACiKIsBSKIoiiKIoigAAAAAAAAAAAABKJQ63kN7renPs8vQdffHR8N5x3z0PD0dmvN30nLO/MvU9bPTQ7ny/pc62wxsBQAASgAAAAAAAAAAAAAAAAAAAAAAABw56WzT7XU971eTcdboZOnLszr24z3rYq716uOXu6fNrufbtbzrdPyevaZdLuJrYcsHYJQAAAAAAAAAAAAAAAAAAAWAAAAAAADD5zb9Xry2vY89js9Ph87yN9w01rZ4enE7OPHi1jXZupt+fW9Z3eXTP3eGVeWbBnAAAAAAAAAAAAAAKAAAAAAAAAAAAADHrNuTSdf0+M803fnqyzyPcs9Dx22FNX19z1Kx3F28am263eMebDlXlnw5wAAAAAAAAAAAAAAolCKJQAAAAlCKEolBKIoMelT1Fak7/nefDefFd30nTX3LXbHGprdhrTo4O/hM/O8THmwdNNn2vP+hIpYolACKIoShKJQAlBKEoAALAAAAogAAAAAAAPOXDs9Z9B5r0vijoY+7odSXDwl+g7/wAn6fGrre/0Dhw4dg58OXEweb2up3nd7/Qb/NCUAAAAAAAAAAAACgAAAAAAAAAAAAA020vQTd9LHyXN5vaa1PJ4eWPc9f6jzm/xrl0e30zrd7od848bxNB083S3j0foPOejzqUlAAAAAAAAAAAAAKIoiiKIoiiKIoiiUIoiiKJizeYTtcXnV7+/03fubotz0umfM5s3A9JvtDvOW71Ox1VwbDX984Y50U0el2GHc7+z1HZPbZddscUFKIoiiKIoiiKIoiiAFIoAAAAAAAAAAAAAaXdadNVtOh681HQ32p3Onrtvr9TVce7U2e512x5b4dXsdZcXf6nTTqablm6Yw9jr5Vy9jv8Aps3rdkzoAAAAAAAAAAAAAoiiKIoiiKIoiiKIoiiKIsOGg3vnDVbTr9Ppz3vLz+OvS4fPYpfR5/II9xn8JzPadXyA9Bp8nDUmTl62XyPOa+PW+g8/6HOoJSoiqiiKIoiiKIoiiLAAAoAAAAAAAAAALAADr+Z9J5lOxp9757pizc6ysHDJxswy4pc2ScjDLgNjx6naO163yfrMa8b0e/0D13oPP+glCUAAAAAAAAAAAAAoiiKIoihKIoiiKAAEoijp+Y9L5lNr5n1HlumcuDtdGMqctTFx58ZceTjzjjhz4NTn2up25e36zynq83x2v2GCvT7/AEHoM2KliiKIoiiKIoiiKIoiiKIoigoiiKIoiiKIoiiKIoSiKIo6HmfS+aNx5X1XlenPsa7t4i8pdMfDJwy4c+HJbgzSydrlxO/6fU7bnvyXDnw3j0G/0O/xuKliiKIoiiKIoiiKIoiiKIoigAAAAUiiKIoiiKIoiiKNd5r0fnE9ZovSaA6/DGq4+9v7PG4/Z6k87i9ZlPD8/bw8539zZZFl8jw4YemPV77Rb7nqKWKIoiiAAKIoiiKIsACiKAAAAAAAAAAAAANFp91pE9noN/59ehZlOXo9DvjH472XkTg5U7u21e0jOKmDPrU8qc9z1m90W9zQlAAAAAAAAAAAAAFIoiiLAoiwKJQAAAiwWU0mi9H5pPbed9DoV1mfByO5v/Oeijj5r0vma44uzxM216HejPZSaLe+Y1NZOTWfW73Rb3GgUABKJQAAlAAlAIoiiKAAAAAAAAAAAAAOj5P1nkz2fT7nUOfPjzhYLAWQx9fNhM948ieS9d4/WZxs3n0+80m757BQAAAAAAAAAAAAAAAAABRKIoiiAKIADX+U9R5g9r0+70zlz4coqCoAMOHNhM1lHm/Sa2zQS8euPVbrS7vluKWKIoiiKIoihKIoSiLAAAAgqCkKlCCoKgqCoKgqCoKg1uj9cOHU7XWLZYIKgqDFhzYTNZSCvHcNjq+mPYbnVbTnqoWkKAAAAlBCoKgqQ5OI5OMObgOSUEKAAAAAAAAAAAa1O91/NdjU3rS85du1eSNg6ORe0x5DFhy4DPep0zbYfN6/Wdtr8N1PSbHxWSX6Hk1W1xoQqCpDk4jk4DnOMObhDm4DnOA5sY5scMjHDKxDsgAAAAAAAAAAAA83ptx5/rz7HHp8a7rp847V6uKtjx6HJOzxwjJ1+Qx3JSOXKXhzy4JcW2816TGvcTHJcsxQzMAzMEM8wwzsEM8wjNMIzMIyzGMk4Dm4jklCjtAEKAQqCoFgqCoKgqQ5OIt4jl4H2XkU46H1vnjue9+d/RVyeU9LiNN0LgTV+20vbOz1c8ryvZ62dOjy7vTXtdrU92On3dfsj2HHpDuOpTsutTsMFMzFyMjhyLVJeXI4XnyXHclMdyUx3JTHedODIOYAAAEoiiKIoiji5Di5Qk5DisNR19341PafONxojN9C8Ls19Hg0OE3PU1mFO71utxMmO8jD7jxu2PTfPvU+VMjadg122mQvLlmMHLs5Dqcu7zOly7vI6fLt06vPsVevyz0wXMMVyjGyDg5ji5DjaI5AAAAAAAAAAAACAUOXXEwcA48Q4YgxYQw8AakOt6MruZiM2UMnMOdFtCgoKAAACAAAAA//xAAxEAABBAECAwcDBAMBAQAAAAACAAEDBBEFEhMUUBAVITEyMzQgIiMkMEBgQUJDJXD/2gAIAQEAAQUC/wDmjvhHMcbRyNKH9Ibwe990YfbN/SMfdM+64fg/9HH1Ji3XC8Wby/ow+pQv9zOg9H9GbzyoX+1nUXt/0d38I3+1nUHtf0cvTxBBhsRqC5A0fN13TTwut4v/AEUnwxYzHQkMHoGy5E1yJrkTXJysuXsMsWxXFuCubtsuftMqVp7I9duy4GvHxp9hY+4nLwfctyyspiZMbKabhxF4KhFwo+uETAMpu71XGuL2GxxE8mVuW5b1u8SNs722TSbyrx8WZ5uEPOobbO7PnrV2XLh98jHhObZ4uW4g7ilF2AgXE8SIVvUkjsLvhAHLV3fMIs7vFHw2FvHrEsnCjIdzwtFEBfcmjbHAB3etCnqQY5KF3KlEnoAnpI/VVj3yyFvdmUEe1mTefWLPjJwjTxGuG6wsky4si5iZc3OuclXOyKS4ZA6f9NAzYGIMuX2RJvV1gwGQS0+LPIMyKMY3wsGvyrEyxMtsqdiROqsJb88QwZAOGl9pN6utMOUdYTXd8S1SuMDO7sqjmdp9PdPRkXKTsi5iJ3OWZ9qiHLqT20Pn1puzjxLWCE43F1Rb9d2OpRZ0MIrCBsMpPb/yBiUnWDkGIIpjt3VdNOTCuNEimrqzgGozvYqJ1K6k8IWbMnZJ7duxsWm+rrFsgKzpIsVhW5Py95O488Kml4j8Z+BpRYpovIvEpH/JC3h2THsh8XfTfV1jVg+/Rg21EchGZ6ZFEMgML7U7YWmn+EXRr/pI/wB4eAdl4uzTfV1jVBzUpBw6XmNetHVE5VfgaUBRevTx/CHkab1l5p+y2+bK031dYNmIZrDiobgTi5ZW/wAbUzRg5OyHxKh8YEaH1f7J+yx8opRFaUW7rEkgxC01txrahxilLlbLkidWK/jsZnFlQ+MCNN5j6k/ZbLE2VVtFVaHVpcxSNLH1WJjsW7Mqn+07LgRp1I6MfFmWn/FFGmQepE6knGNSvvMY8oYVhmVD4nVYR4dd8nK2kR8W5GIRolI6dYWnfEZGmUfqVq5tLaRvtZkPllRQSzqCLgw9VsFgazs1jCmhaaN6EqKlOpKc65OdcpYVOI4a6NMxJo3ZW7PAAR7CdD5adEBl1YvTaJT+mLUJwDvU13su9o0WpQOmvV012smt11zMCKxCudrCpdQcl/sgA5T4bCS0zz6tJ6bD/fYjbkm8n7X7W7HQpvJQhxZo4wiGc9h7ppVpnn1aXym9y42NMb07m7X+l0ybyVT5asFsPEsi0zz6tMpPc1Bsae7boynrFT4ETxlDgkWU+4UwEtpMiTntffKXZU+Wp3JjeMnfS/Pq06P16p8J8OH4Hh4MW14mY0W5E8zLiSoZTJyW4mX5y7KnzFPv38MWLTPPq06L16t8R9uzAvXYK+XGN5UQkScZl+pTPNkl+RbJi7KfzFOLkYwiy0zq9hP69X+L4bRtPy/6dFwiNEO5iidcOZCMrOSdjXBMuyg2baP3Vpfl1awv+mr/ABm8t3hsjTiDkiFjRRC64KECFyTJvJafFtiR+6tL8urWU3uWYQmB9OiXda7qkXdk67usp6FlPTssuXnZOBsnZ0EUroKdglHpzM/YfuLS/T1ay7Zb3TV2aeFm1Owy75JlBqwTTIiYR70pptRqLnqyacJVlN9BSCzhK5npfo6tN8xvdNXebZNPqzLndSZV7s52Ebs0fH0p1nSHWzSXVKOmJ/RMWyGR4hOM5CLS/R1afHNN7pq7FYkQxaqy/wDYFQy6m8yJ9od5QrnqDrmdKdVDolJ9F4sQnIwyBxnLS/b6tY+V/wBDV6tzCHT7S5PUmUMWpBMi3MHPagyfUZk+pQqnagmkTdt4vzEcnEjAmk0v2+rWA/MXrLyuVBtLud13XZZQU70c6LdsY9YFc1qwrvHUGVa3NYL6LL5tflcgiYH0v2urWFJ6y9BebfXl0b/Sb5k7NL9nq1hS+t/Q/m37BfSXgfZpfx+rWPOT1n6X82/YL6bYbLPZpfx+rWfU/jNIn/ZL6b0e6Ds0v43VrcZk1etKdk/J/wBkvpwzp22O60v4nWDT/sl9V4Nlh3WnAQU+sH+0X0yTRwtZujOMMhQSx6wh1OqSjkCUOqzX4YVJqVgjbUJF3iu8RXPxLnoFzldNZgdNID9hLOE9mAEep1xUl6eRf5/z2MK01nal+/lZWVlZWVlZWVlZ/l6jYPjbVtZbwZcWNb41kFhlh1h1tW1k6cVtTBh/JM+ezGGebC0945Z+3KysrKysrKysrKysrKysrKysrKz/AD9SqSyy7jFeJLDrhliOCWVnhlFY7MutxLeS3EsusrK9SYGFCp2PatIYebysrKysrctyysrKysrKysrKys9FntceWfUbJgOc6fVC5LHGEIZWsxvmmUU9bUeDGFYSnsPp1RPplVTabEMVf80swRxIZXFcYidj8AdTA0c1Yttnet63ret63LctyysrKys/t4WP5tmbgV6dR7T2dN4UbuQKgfCurKkAZYz0mRifSplDUmrphlWcLjiylBhsQVJLCmqHAhBhd/xyDNGykPiSUh3zZWf28LCwsLCwsLCwsLH8/U2zT0om5ZHhUxeS5lObJ5mRWEVhFYTzunld1l06qMw1ZQaaJbeIuVyo6gsh8G+jCwtq2ratq2ratq2rCwsLCwsdCkBpI3afT55dUMwf7lWcq5czM6eWVOZp3JPuTsS2utrra6cHxTvDHHPqMTRt9xRRbB2phTC6aN00aaNcNcNbFsW1bVtW1YWFhYWOkcMHRRxrYK2ssMsMtrJxZOLJxZOzLDLDKy2J/wDMQCwMyZkzJv5n/8QAJhEAAgEDAwMEAwAAAAAAAAAAAAEREBJQAiBAAyExEyJBYDBRcP/aAAgBAwEBPwH+m6mPU0eoz1WLqdyV+xc9nU1d4Hqb8kEMcrsdJfIlHP1PuXEo9pbpLEaVgYIRai1FqwdxOD+RkbmLDLnNk4VogjZPPZLJJLiaJUXNfkikEVVFzX5oxUQxUXNZIxbFRc6EQWlpaRVYZYR4Z4Z/RZJ3TSeYyCPwRg4+vf/EACMRAAICAQUBAAIDAAAAAAAAAAABERICECExQFAgIkFgYXD/2gAIAQIBAT8B/wAojxcULcqVHiR/Rkl30pMcdikcaQJJ7me2w3PfwWxQqz8icy2Rm/Blkssy7LsbnwIEUK+H+jEn6xHz4qH3kpKkfUd7FwWRK+I0nupbFUVRUqVIGyR93HgnSSyGSZc6Pu48aIejEZc6Pu48ECGtGQPR92SzLMsyxYl6vxn4mPOj8THR+IvHXeqyGR81II7mJJJP234Mkksl/wAd/8QAQBAAAQIDAwgIBAUDAwUAAAAAAQACAxEhEBIxIjIzQVBRcYEEEyBhgpGSoVJgYnIjMEKxwTSi8AUUQERwg+Hi/9oACAEBAAY/Av8AtpgSdwRc6Abo13gg4T4H5JHemw/jcApanfJM0xvwtLkDuPyQLIzt0h8lxTvfYPkl33GwfJPM2D5IKqda1+SkYkjwWmYqRWepUc3z+RnP1IFzmNO66s+H6Sv0e6wb6lmD1LMPmFhFH+cVnRvdaWJzBWl8wsWHwp14AObu291YxOKAlRleaxClu7WCqETQuwbxXBVznVdt0vdgEXnOcaBXfdUqqz7Gqygktd5dwoP5VcxlSr2LiVmqVw7b6oasVf1No1cVRSuN4qd2m5UYAsskcLMl0+IskM44KmAwUjnYu4rvvWfUVPXv2yXeSAvSLznHUg1sRsgJCqoQeaq0Hkqwm+S0TVme61+aznrSHyWk9k6s9QKvnCH7lS1Nx4ruUyu/bTQTKlFRZqzPZYLOd6itI/1LSuWf/av0HkqsZ5ogNuk/qvYLJHcAgxufq470GBdwRNg2zde0OHeqMlwesYg/8ikekRm81TpjuYC/qm84a00E+Er/AKc81oYZ4RF/THk5V6NF8loonpXXRG3A3CaMTVg3gu82OsG3KrBNuhYlQ2X3Sc6WKpEKz1nLFXHGikp2Hb+lb5pt0g8FgoH3jsYIuU99psLAatx2zeeZBM1MbWVjYe+pVZ+S/wDlZRbzCvsodRCZEdna+wG/EZLhaV1bM7WdyftlzY0S6GgXVGe2rWi6LIrsbgkpOYFmLcur3Jo7zaAm/SJonfa525EkzJxT9sw37xJF3xONhZDbeiRCaL8SI4v7mGSpUWgWhP8AJC1jPFZE2ze+F01CH0qhWTVxxcVRGIBJ497Wm3kj3u7B7gBY/bJaWX56lKN0dzYfn+yyaEara+VrLSufYicf4sibYm48FfkZdxAKMGKAHfugWceVlKK9edO1vO0odiLL4rL7SHF2LVKJDD/toUHtwO1nRIhm1uCuhBzTJyDS2/EcJNH89pvE2lC3KdJOO901QTVbG8TtbcXVXErrHRS7kod1oGWO0OJtNpZDqd6m49j8NlPiOCbDnOW14d40nZdJI1g7lTpPnDWmhnwlZ0P3WDPUtGPUgxza9yzSsD5I091irrTOI727Li9odLCe2JIICd7iqw2qsH+5VhP9lg8clnH0rS+y0zPNaaH6lpmepaUHhVSgs8TlecZuOuy5DEyiDUgysibZZE13z+cxhwJV1jboUQ/WVk0CibZhcbMR+ZD42PMp5ZVaBRNsFQhwV2cl1dxnWXZYIC9XeptdTdYJIT/ZYhVlZgsltkPjZEuiZvlTivkom2CmcQpEy71cBbxkqRaq819N1mQsCVmlSINlAtYsh/5qsiXMb5X4j67gom2Cm8VlYKkJ9yWdJZ7leY4AbrMkrJrzWBWWDKzJVTKyHz/ayIAZZZValRNsj7llCYVxrXCHJYuQIobM6SyHDzWcPNZUpcbMlZTrB3NJsifef3sibY5ofdZKQktH7q9drxsqqOu8lpVnz7JiHF+HCx/3n97H7Y5q5EEwqPeFSP5tVIzPIrOhnmsGHxLRe4WgeqwYnpVWO9KwPkqQnnwrR3fuMlOK699Itf8Acf3sfx2vLuXOxpgw7++iyujexWV0b3TYfVOaXGWNhc6gFStIR4Vpx7r+pb5r8OKHcHLHs1ONVINon8drxftaudjf9seK0c/CFldEB8CY1/Q7sznBuFji6rZVVejPHNZsVq0sUJx6PFL3S19l7twWU0uchkyYn8drxPtb/K52N6iJcljVUjA81g0+SaI0EXJ5RsLpTkMFl9AYsroI5KvRXBEdGYWulr7Ib8TlSHNyvPMhuT+O13b+rH8rnY2UW5JZPS/cqnSvdNMSK1zJ5VbCWibpUCyuhz8BWX0AelZf+nt/zki2F0YQnSxHZa3c1SY3mpvfXcncdr397JIoIAuLZLJ6TLwrJ6X+6a53SpsBqLxsN3OlSazJ8gq9Hn4FldE/sKcH9H6sAYy7MTuMkZUCniU7jtgpvD8nHtPO9xtPHbBTeH57h9R/e0/cdsFD8925+VaeJ2wO8/8AAv64deVvM7XvME+5NJY5rQZkkf8AAkcCiw4tMrOZ+Sb2p4nY28COPyROI8NXVth+JyERtSN6/Fhc2rOLeIV9jrw37WlO+7cFkyaBqkqw2e60Q9a0TvUFmRPJYuHgK0w5qkaH6lR7T4rarKjMHNZN557gpA9WPpxU9e/sTKbPWSdq9Tek2XnZNYrE+SzlnBYha7MB5LAdidlLJlYJrXsvE6iZD/3tbrYYvCUiBirmElrNk5ImHDLwNyyobx4bcVnFYrHsb7aClhc85V3J2u9/VtM8JtqOausa2Ez6VICaIiRJXf0jEoMhtDWiyHF1ZpTQWtLmiREkGsa0PJ1JkMazXgsw+pfrHiT3Q3PvATAKuGlFWJXcqSUpyQZk07qmwgYKER8W1nxNwRyrrG4lF8J5dLEFEsMiRqUI/VK0seJtK/Ditl3qsSGsiKwE4mSyuk+yrFJWci6Hm4hHq4YI3mgX4sOU9epTCvb1nIuV/U3ax7nBObrD7DLBQmj4p/lwgPhTobsCLcVWqkNrOY7BwkpjDfqci0BrJ65qTUXNxNmCwWCwWCw7AhxcBg5EQTece7BXWredt5jfJZjfJZoWAWCwWAWAWAWAWFmCpSwSaNgf/8QALBAAAgECBAUEAgMBAQAAAAAAAAERITEQQVFxUGGBkbGhwdHwMOEgQGDxcP/aAAgBAQABPyH/AM0yDKwKZbgFVonuL/Eyg3v2OZfdGWSx/iEpcDjsQjnPG7ov8Sc9QTLNoiPKNKPVf4ewJkurSRvYr2/8PYLCBmpVxp/w+iB9iB8Iq6/+IbsGV1VOpCq16xHXkd2FYd4uD6BXS2UVbVIej/wamt2zK8WobFSltOOVzPToe48hv2D1fq+B69svwO26fzGT2D+BlF9BoD6sjSej8Gf6RXsIJ5qcjT49AOzeRD0knymzydhom+0ZAgzrKOs4m83iN5CcwvTkVfsCOgZJeUl9RilZ7Wi47bYZYnKYnMyRMUtur1MvxtsJIql5JuiVsRMrS3QqU1Q9KJ5FKlaTmg9tbu5m9u4tPvd5IlIUNrQWr1iFUcmJhk3k+NQdmrfkiog9Iu82R2srqVgksuUsa0TyKolNVyM2QR7qmxrUqUFhTCbvyEIk1wKPXBIGKPJz6CkoyE1ICp3T5DUNuZGxSSuJRSQWs7U4yi4OyasY1ph94ykN4SlApBp3qbBV6hh5Gp8IdDolOqKriDqifC6qDE4W2f3GiJVlqaZvq/BQSbS7IhquWVa5hDba2LVicwuxIq7r/Bb4ysRpm0TefWxB8GZmXQaLoJrTs2jLJ2CGy+og9yH7EGV7oOeWnc3+TWWzIQXQi54D2Wh4RX6Wo2r36D19i5I0BoK6Q7vjUZGDkgxJycxEJtQ9EJbXmjP2a9xps4OXdKP+rR8SB5j9tiNj3ECzdGHaUnHzHPaKoHlq6jYn/iLWj0HuO745M7YtZDfl7EIyTTmBtRXUaqANUK+9E7ehDt17D1Eu4tVO6VCFMuZyUsPv3HdlnjaQhtJSxNcejJCWc0ky7t/BqwXuQtThC62J/H8juJhFusuMuEQ9RBuXmu3XBza3SSdUrLv4EVDbSNRPqE7CeSR8KqhXjVTmazwehQYmso+RQ8hlh4/lDXbYfofkWNtcZp7KHNZVWO6aBj519sItKUclPuQDNpXTaG/N3KuqBVBzKmx9CKiY43gyZWTe8qXMPBT9TCi1c0Q3JZS2rPQrjMetn6f9NfHu1MJuV1oU3ZAkRS6D1gsxqIrKQi3fkkQ1C/cKjyQSByHhRXm23Siw9AuM7MuixkTS31qTWVVUaGSwLOMguF+aiV5CFhaEcu8+Rw9C/wAg0iK2KEfcn3JPTrjKUiJV7Mglj0ONZDJUvVx9zgdRQQxqui1D2FEoRzHleR6D0G7AqocsEjTsl6Ckty9ETWiLcYiMWjViDGeqT90aY2sRScRta1I4OJj5IVeRrlXM8yZlmauR1iWI0PX+Qw9Bxr3mZDDY2Qq4+g6iLqGmZaMTgjX/AICT6HO64qrlZ4IZKtEMTkqMq2MrVskEhkVW4skpsoHgnRlCsLW+k4Wpi7IjYopSyzZHrowSu4EZ55ISMJJIafsV4qrorbqG3cgkrwIiGJCTQjlKsVGxqYVYgv38/wCE29jIXpleRCcPy7zdjy87jwX0Dyo9h3F/C56viropKbMDeQrM6jR5DJWKQzIyB9OYnbcK9zMs7B6p9chazspQdW25J3Ym/wBIzZmObqg7mK2UinsJwqy01IKu+FQk6F1Y32xoW6cXeGJBYcxzVisskN31aF+r+hLYbNj6a+o1k7saYt2+B/3gm27Q/VQ7jlphBKX0sNNsxeNhzkbRbl7tyyo8PG4u8dRJCRbQjp9RbwPBRoSwQKsQxLU1CcXEFbk57inqmlHUkUPkfJ43F6VHkbhn5LQ22738DWCF/DGereHhGStnbk1N3Nm4R4vF3oqjh9mWLczzYxxYVhL6yU0K9oUOpEp1YWi3cDMTMG1K7JyRywUKoS8QLWCsKbnr3h4NblFzIBpuzdTweLtHYfUEhOngFozd9A6H3ETGeXryLUfBTWaakClRVoyO/YZRmPA24c+hRsjV0KpJOrzPWvywVlUe6Iaq71DxeL+3CUbPwanri4vahJFPoNCtphWCBKCtaizU3RoKBfhqs4HVS45Gak5siEk3J9Dmw1Ka6sq/VHmXF/YVPuehGfqK1JCZSydBKcx8hqcuUROEUrLzzGYhKMxFbsyoPQYGHVQSGXvJYln2I/hl6hcXp7F8D2pKeWIgq2dGKgFhQiZpJ5ENNBCat6GShqmlcF+AxinHonzh9rqw9WuL3dDwhnzJeIJ0duY1dz68x5g3UNVusL2Gi20UR1bO9z2JUjsF1lgO7DvzBr2hhJ6iAoLosmj3eCufX6uMkw8qpJQlG3zhgWG3ecCH2Em1F1/A7cBHB1wZxDk0QneQ43ZG6QT7ejJSi3rQJm6s+pYPBXQ9uszhuyixnfGC6GLrUsbfOB5Ks40n1F/nJ+bkTnSJsp82CsYHaRMo8V/2Pm5mX6N/BR/e1TC7CuK2OrjY3KKAkoyGdDSSofV5cXVNRuFnb5wqHlM4USJO9K/KJB1nDwgShd8Iyd2OGZN7ZfBlx0Hgh/0eLNdcxyqK4rY8gjsq/A6pGuxF/oGR9Hbi8YUncub1FsK5Iru72eD5W++v4LdrjS3bB4FTSZvDgzT3b4GPZoVdwtCqtBFmM3NXd/omF55SEV86T6e3F+kHY38lO8X3IUuB6NKRJudT5NL9VFqrxErSHhlOppTkfJaZw6nszUQ1gwRZJ8qiuK2M80O1Dax0dcR9T9uL3rb8eBcx3GNVbfUQrY8z364+r+3F7umH9M/FLRCtgroSSukerH6DlxdvQVkkI0X4paIVsZRkQ8P184PjGmhtiiaK9SwuF+C0QrY0Jc+T56YM+9z4vPVTVLlP2IVi0XC/BYIWLRaZRD2G3Qn6DFh/SeM2FwvwWCF/CRhRdSo/bCUL1y4SHf8AqSSSSSSSST/dsQ/xljy8BO76Fvu6pNbIYAtFkZMSc32ZdN9iAk2yfjkkkkkkkkkkkkkkkn+5MLA6PUW3vokjVHVPkln0v0FmdNvuJ109L8MTL7oE/J2Nexd10HobIXtUV6MaXEt3Ao9AspD5JQLuxw09KruIqaW12ctmrCJIFoEf2oCdG8ZJJJJJJJJJJJJ4MABCForhUqNhBVC5seu7LAEnzTJLd80OkzRfcPNkaZ9oQWRshXq+7OSn0J7YIbVTcCNYgdcwhFqLdmQLsAjkJJJ/qgAAEkk/3EyltgQNeUzWaqh3/dJrIqrKuxvaIbWYPWVbEkWbuf8AYObOcOcIQElSkJSFE6Cqo5Klu0Q5m5mCUfPp/T+f8kn+MEEf1Z/jOD0qj2DQH50KIWsbksk2iUiQq1EWqoJG8eXVj5GaEifPLNMyoqymGkS1OPZmGcnZxmwG9TbBNNjqRrkozYvqvKqqSsKhS6poiaZJpcd8yBnOPJcmOyQg11N/5JuSTjBBBBBGJBH9qRDBTQS1bohvuyoVW9EMWisp1jVQSCxD1IgPNH2dCcChisNMaHoFaa7DFl3YkeRi0sXdR7FIQerjUEp7HIZMoOrqg6SSliVbqMNR5SSQlVcJJfRFSVVCdloh9Dz+eWJJJJP8YEsCwV+AAgggj+25pZh7DiV1PVKCjo7EWgbjY0wDbKowhmLHMG6jNRzMzIbsyaRaTi+9WJomFs8mJ1lmVoJtHoNJfrQiUhJLJCEISJCcTiKKKK/COIIIIIII/qQR/JOczA1VrKKHMh7iGjN9Cek1K+KomMjTsauwzdjViTMahguWLSKwlYmzVmU00Y0itCckuaojhpfgTDcq2LkGaDWRoRuCiuQXLgX4cxBBBBBHAYTyM0zoErdoP9If8Yen7D03Yf6Y/Rj9GP0Y0TsPQQtAIckSRkNuFcyKBKyQjRCNEI0Qi0EloJC/s//aAAwDAQACAAMAAAAQ40+y2+++s8++88sMM8888888+888888884088wAAAAAAIAAMMME88M08sM8MAMIAAAAAAAAAAAAAMkMMMMMMMMOOOAQYgAAMAMMMMMMMMsMMMMMMMM408888888888sIEQUCAAAAU888888888840888wwwwwwwwwwww0sM7eHMEAE884w88ww04wwwwwwAAAAAAAAAAAAAQkNCdzCZf88gAAQAAAAAAAAAAMMAAAAEMMMAAAAUnUv8AUnV9GIAAAAAAAAAAADDPPPPPPLPPPPPPPK8ygLo84VAFPPPPPPPPPPPPPDDDDDDDDDDDDDCJY8HR2KvZEBDDDDDDDDDDDDDMIMIBDDDLPELEMAwzyCDGBD28NLDPMGGJAKEHDPNDPPMPPPPLPLHOh4AduPGNLDPPPPPPPPPLDPPDDDDDDDDDDDDDDGwJxLsFOOxKABDDDDDDDDCDDMMMMMMMMMIMMMM5B07ayLAduP8AzDDDDDDDDDzjAwwwwwwwwwwwwyGVTxnMTtMIGgwwwwwwwwwwwwzDDDDDDDDDDDDSjUCaMcMTQtmzLDDDDDDDDQzzAxxwwzzyywwQwyn/ABxNhOh1+NMMMM8MMMM8sMMMwwwwwQwwwAAQwJC3yqr1M1EZwwwwwwwwwwwwwwwgww84wwwwYwwIfP03EaEc3988w0gwwwwwwwwwMMMMIwAAAAQwQVT2BsaaqYQ7wwAwsMAAAAEMAAAAAMMMMMMMMMMFEQw8oCETYNMMMMMMMMMMMMMM4ww0w0wgAAA0ohUEOUgGyEFLAAAQgAAgAIAwwwAAAAQ0gE888oAAoSuaGeKnf/8APPPONPPONOAADPPPPPOEMMPMPPMCLjjuvvh4G8MMMMMMEMENPPPDDBOPPHPLDDPDPCAjjjtopMN/NMMMMONPMNKBDCBMMMMMMMMBANO8eO7MDOqSMEtONKDFLMGKJJDMMMMMMMMMMMMMDcNtC8STxIrmHCLNJOPAEHBCMMBABDDLCAABDKA+6KI54Bwq03abXeWZeWMNOPMPPLDHPPLDMJGJM19JPacb/wAMcn3FF2yjzBRBywBzzzzwABzzzwCAAEGEH2EN0MOFyBzwAAADzzwDz//EACIRAAMAAQQDAQADAAAAAAAAAAABETEQIUBQIEFRYWBwcf/aAAgBAwEBPxD+p2yoq6SAq/0m4xBaG4hOTaQdt89ohqRBjWHW9EiNPQK7yDn4hHwp6Gm9H4jb6FrGF0ERHw/I/DWkklF0Dc2G4r5rcE6uakMSEKY8X3hhzZvdGJTcXg92Ycy7zSBQ22LHhVSi5rm9iyhaNwbMQlzWaYissrS22UIYc6j6NQTNDcSo1DERhzHpPRgNa2JYYc3MgajJLI2vonBuiRDyYc1pPOlJBBAlWkZh0jwejDpMC7Cx0mOix0iVaLHStRixzG4SQVeFQ1G2xNzEd1IQ3NzcUEqJF0EIiIgiJ/HP/8QAIREBAAIBBAMBAQEAAAAAAAAAAQARMRAhQFBBUWEgcHH/2gAIAQIBAT8Q/k4XLepT0m3cBAEuMoGxLeYAc+5UNawA2SkoqIbE0QzYlznh5S3uUYYB8ygzA/MWt8vQbz6T7T7w0ZFb0AkuC2p/qP3+QtqJTXNWcrgnEbzHP4G186vatDMW9o5/ComXMCxZUeKBAEc/itpSPLvxoI30PtHOgWwBGKNuaTu0GVZX3KwBK9tGXOh+oNxAwggzC2g+JlzkPkMyhd/jKuplzq/ogqIuID6YL2gCO2GJlzRGJ9NavLxbQQ2mXSG7PMy6UreZdJlpl0ip0c9KrLjnmAuNBLxLSnUFgvMAESx5aKlZWFpZNptNo3cUMxXHQXLS3ufSWS4dIdKRxwf/xAAqEAADAAEBBgUFAQEAAAAAAAAAAREhMRBBUWFxsSCBkaHBMEDR4fBQ8f/aAAgBAQABPxD/AAr9Cl2376E8M+zhCEIQhCf4M8cJ4Z4MGCEIQhCEIQhCEJ4XoljBDL9dFzFVEuhLjBeZa0R+sa242QnghCEIQhNkIQhCEIQwYIQhjwTZDH1qXw0pS7KXxonRWbZrRV8toac8h5rPsIhiJClzWV7UvgpfDdlKX6d+xhNmTJkhCeCbIQn0c+BiOJwT0VXDNfx6C1GV5UPaIQaoflcjUc8E+jCEM7ITZkztjJthkm2EIQhPAil+lSl+sl6TYaW6l8lW+whFapHK8ft4qUpfsaV/5jRvMzLqcRvYL9ku3qGp5V/o37S7GjBQz4I5jTsSd8ig5Ne720vguyl8d+lS/UpCEIQhCEITZCEIQnhhCbIQhg0XfBiB4s9zFRrOae7ITwwhCEITbCEIT6EJthCE8EIT75akut7D11OKJtvoR7ogI1BkVw30O9Ce6PYQ/Ke9KPk4hdDp/wAodWqKuJf9qEIQgllDD4ibZ7lvEdsStqlq1cJc3V6ipAslXxQ21vZNqt1+IfmF8zHu2X3cV0/gdVElV6/4CzZnPDXSeb2pNXNxHcrDbZwvdBsrNKptiTimxrxmPcjV0eGmvFNsIQhPBCE+y3/cLVHImXi6eb9kxFJV5Iny1Pm0SlxZSb8mfQ3jVi9SEXeUlD1EnESPeJGFxB627gjSHToHoaTCVrFLCJviuS1fJMZXUZb3N1br8xLcgpvdhd/GvuV4L9hdt8TfI5zpu6vQnZrinwjkl7I0yqkk3Wt8632Hp3RTldWZpLJuIOVuETgLnEvEdtwNSWnTIxOtOquvUwMqeE2689BxVnQn0Qklv4N6PgB4JUqun8TJ8iBjclnl8jnovoEte25DE3RNT9/VpS+C/wCPd1ap7/iW9WuAtVlnVP40hbPGJ46CqwMUNXgptLmx5Rl8GghiRmDc6s0qwXW7mdI2LncfAEudQ2c7OMk2vM1kXssd+AmolaTTwyAzNujPQlfkXr2hb/uJdW89WxUGjszoWnRMrbnL3419xIVbdwMFFarw3t8F/wAK9nw9ScFwXJe/+JCbJthPrOClqvf6L5fJMVmp5FVb3xlnNoZjJIhJeuWMkpc06kqvDKuBlDKyyO+wraqpJrccaC6liV5LPDDMhg98ruMCmi1cvDKGpEMV3y9yTWRbN+aE2ZtytX0CJAIxpNXi6E6cwprrycNXR5a9RLV4kvG+dFougtFy/kCI9NOCHo1yLTgt3k71jYOOyfSn0p/horjuuTwrxho4NjzGTT4DpwS5q/gZdnQs1M6/gTF7Sx8iX9yO9EvjyfeHyf8AtCAlNGk/VBu/hLqRmU0g8NpanLOZBtW3G9EMCmXwgvSR45tFwvOraze2IKbgnEYjqRr1Rirg2N6T/wAby8N5HkeX1MvcHYrx5MdW5p2ZpjQMJW3IvNGKo2Y4SNHF/Bt0o1/VjoXWnQ72Dbr/ABmrPcoGvfkKJ7D3RG4yhsZblZne93JXIlQbTVEPVzavzHqqMxy3BDFuMlcnYe+Z3Xjvgn0r459a/YqRbx1ril++xSUjzIMMt6oP9qjJM0b/ACh0RPjt03GNHg867mrb6u+BQ25OnsNEI4v8hxdMq8NLjx8xWWoiTTluRZZbhCSWD2q7D3TEz8Px/tJUWtLoMTEklW3uGxKr+tSV+TCWl5Gqp6sPWD/oKMi4CJPglExUyC18EssdEyjalwW4WtTO8bH9HsDeoxdtRPiNib48v8G/aXwKm73q23JLexYyGr4HG292ckJRJHoHNAmcm1C9Gmr0IPB6v4GaVVE3J6tCXd0+ke5pruLaJDelExGnXUpJyIPTax6a9nuIkWMeIGZoFqe0nNtJz7uCzwFrK5c23W3Xlve/ub4YQn2GNkWyEXgVUdJCyETfceQoqmzzTbXkhohyZOFeq0e/tIPAWYeRrHlfqY/hhJumfVOb0bd69zliBDRBjpxXuccBdcF2GbwoaC5FIJm3hPUcQ/Ezd3jrf9ugtfw+TbCIniwYMGDGzBPHDHgi+hDBgxsxtxsiMGDHA8tsITVao5tV7ewq6lbyhezGOdKWWGOuQkpqYTIrzOCVkxtT0RBOj1Kk1o29vb3EgzxPor6EUt0T9KYw3B9j6WOkfkNvy2f2eZCfTxtx9fH0YjBCeKIiMeCEFoVVuuTVu6Fu4y6lk7jVzBOqq68xJUgbhqJclyQi0y8mJp3hpNN64uupTD0eUS9xwYm6cYcMjAMoau4ndI/rmBYq4LYpn7C7lU27Nh7sSIxshPBPFPozwwhNkJsngm2IxshCIwQhNsIsATw53BG1k8rhCwJph46i4XRHqWiamGuw4yo9y1ZRFEo9NScLW94Z7hZgZmFwrzWx15PcNEZRk+n3MbxZiDjHTHpAbthfNnU3Ska0hCGCE2TwQhCeCeGEJshCEIQhCEIQhCEJshCEIQhCEGl1dTHmWiW8i306D017dE2nN2Rms6EIl0EXkyVJUg8JnOdir0GFuXlPiVil1Ir+gp0kRtWHBYwug9KhcWJNJIlyHb5aPeYjKM1yR6yCGYmmNCDyPhhew5urii7TNcjVa0fLehaez0IeWW9hOa2JLIONNcU1shCEIQhCEIQhCEIQhCEIQn3aVFzHIX0a+QVuUVfHzLQNtRPBKLWianuO2bhFeXBSd9DN00hG9XMEVFPTFt2g5KMfLfvHhmD58nyZ9B7F9HLgtXQSyLqCk2pU9MGbe11aISj9ML1OV2ktTlFJXr/1fdGGngdl1p7QVFVLhVuCzgichSblnA2lp9CkwTerQkQ3EKqkOKqewSsY+GNjyHuRqYCJb1LeCW9+y5lGlrNQfJJuZqKyYzoNVdSLexObG8tn5tfKmKKra1ExttpcM/dzZCbYTbCEIQhCbIQhCEIMms9FTBmZqRzPYd3SptFppLlmGSa3oPyFDraqaTwJ6nkj4URuF/BGK35G+4mJadG67hF/wfOGGcckWSWi+qPI+zEjn9OokRTuNTtRfrpTVeri9jL7w0HBouSSVfQWqXnxzBNJHGDq6fQX7LCLtZVdNHqJRJLCWEluIQhCEIQhCE2QhCEJshCEIQn3fWeBjK003xUGb3B9v/RGokndObTT9xe3X84Tv/74hpz+9NUah1iPsG2f6jSjk9MROxdRd0Kcr+uIim3Fb/3ih1OAz2Q4XWJpJc1+XoNEpX62xOC0y3O4ni25Dd5NviMVS8t4z2fz/wBV7IKsocpGcYo2Gd5slPf3DekMMMqJIFcX6ipZLnhCZNM1lKw3FFG3PQQzjs1NxbVvmx4nFI5vixaHuxLq2osrrPn97NkIQhCEIQhCEIQhCbIQhCDQdSjV6oll+yw2o9w2jb4JR50aY0xNkls6DfNexbOz0twyGLSSpO8weVXrK6IXnY+ZCEIQmyEJshCEIQhCEIQhCEJ9pCeKCIWN7MpVjgcrH8g9iQZmi6wkwEDKSJKNfPiagvHVXJchC0WKVYZ3jWCMBuxtNwlU3raaIRGSfFhZleY77mpjUJSJ5cFlrgMfV4FuXBWaUSmS1RaUpSymYl5OZnkSwhJ5Hv8A58IQhCbYELddocrwWlpKIVjjB5ClS183nf5ixeYCXoTIVyWtu4z7jRGCvobkNbRTWzwwbuOpIypDrzj1RqYvpDVTp+hjrkJPqxJkxSTcXsmLcMTqmpxy6UkouRebF9Ttf3sITwQhCEITZCEIZ+g8WsfGM3n3/wBvFg4LCsyZZ15HI4CLCPDV2iVIk03iPk4IK1LMrxkaFCnWSE55icSLJ1z6iW9+ivZkhbLJGkth0VNwspcki5jWvZZEzAZJJt7xbymwLVFmFtdPK0sDlWQ7cFeguv8AibJshCE+jNk2z7/yPLY03XrhWHO3IsTw7TG0xErdqOq0EcEBVFvZapMwDTqNMaFXUu6abHoESjppJ1Q0lmVcvzQtYP43iK21Wcj8obwhyULelnzERpXAmb8DUJcFBsXDrzSTuLVdT+vxbE/g3Ihk8vD5bc7PLwZPL/FdVmYmOLU7mHSdmboT5NVCfcfhlThgpUWuD+REVRGnbSa5FF1sGFvkOZ6EzvPDNy11WJK/Tqtm/VbGkaOy8ZBLWVpPzNvpBarqZP2In825fewhCEIQhCEIQhCEIQhCEIQhaacPyI2lWX3kMQPcRmZaNNGGC9E5r1SZkVOi+xU/qjhT+qtzP9oLmkbznmoO6PY2e8n8aK/k5+Bo0nvgvwC2v4nuEVN0f6ZW/YZTy2LlMy1ySVMSJJJYSSkNDqZO4u2CZuTsiDRCEIQhCEIQhCEIQhCEIQhCbITbCEJ9Ly+hI5vOAnZ2Yr+TQb3mKxomR0TCfXJpga1/7BTJnBHcJDoTVTaVROcyilrFnRCrY/z0F+D+Nk5Gm3q/cRrpatCcXGepCZibm1vWlVFaUvKq3R/Ijxtrl/gX0PZfThNk+lGT6N+1tsUjXZw+MM1N1/AN/wAxImRwq3DoMgVVxHZoUxBv/SyIbUsfE1ot/I3G6ulYJ1TfUbznO+DNqOTJ7se9LxZ8xveaxParSi5Szu2WkPZM+5Ci92izyJEVJYEZVWwx13s/i5P9eBqPjuHo08h+D+gb3mMV5IFvR1LdzMUzgMLR9CmvYRBBzEXVubHqgTrOk3F10HTn72ldzvacnxaNP09+CwWxurMrVTNksy7LSHsnjyo1xQ29wlAklr7sRDey9/F5fsfwcvvD+7wwMzQJJY3TPqNy5I9eaNF40ZMHLarODWRdYkloklfIritaX5wgQVTBzzB3hN+xYtgciQsJ+ZwmWrj8sSXXWj3cwCL34+4oZx/warNJNbuprNAeyOvDn6/iX1EY9S3ranHRGCQurZ9T3bt96nghCbIQmybJsjIQhCE2ocnTNVPTKXcO0Jxaj3jEfYcfM0iO6pp9DOdQR2CSw/y6UQ802cfwTOxGS6tRwOrlYJ8si35noyerFzgavmqj5HR83iVKozq2umy0tmhlzCDy13omg3E5G/MY3dly9FRaz+J9JNkfghNk+ypfsEJV6/uIlj3vWjV3FOyEwFwLZSmOCNNMCUsJ6MaeTSs4a0aWxKtLi4WT9pXxsYuXj2/9YjSqs+Yyxc9wkX/EQuJpF4noaxrW2eO4NDdYO67Bi5PtBf8ADVjZF3G+t8OQwvZCYGgW2l2bjUNa8E5YsDr6Pou01X9Vf6G/xIUy3IvYTM3e3FDT6sXE0/Q1Dd8FgO6Tq2wvpAeBzVfH72UpSlL4LsuylKi7KXZSlRRMem3D3hLeIVXfVysV1baQ96jFq7NKXwbjWNSNK22KIviyj9mx/wDeYFS+aj89gvVO95SlKUpS8i8ilKUpSlKUpSlKiopS/Qv2lpoiDRsvguzWNS6D4LsQ1LCA90kn2bz2DcraUG7TnSeCmdtKUu2lKUpfpAdMpSlKUpSlKUv1+6FyJReNmkT06D42NoUU56j0ky/QYG2rutnSqyvN+ReY8krvLd1WTGFORfyepKuvclPNVDUVtaFtONeHBgpSl+kAWWXs39j6XZSlL43bLGb003PQvdlHcdVF5G3l+UGlbmbvghLl3l91GZJ/RoPXN+aHtT/smY7+Z6h1PJLuz3aL2YmlyXQ6IJ9gjNPNVdxkFLdZ6KsoaQsmPyOx5CCxzfTySIbLKMuobyJRORo3ub5fITtEqIb5AcbVWSXAfmUv1QP2eoY6thjqHzbHUPYXn4L4fPZS8i8vqq97bctavhjQtfAea8VkMO0bnMviXVhO6F0HwLVnrHcTNZ0fyYvZP+R7U/VXuP6nr+I7RFdiOQX9byjr66i2EknJQUhm206K2uj4iJtoWsEzcSyIbMbt7PSko36FdVbUJo23WXxphdRIlFElokMvwR1kkknWPnOsfPsvnHzkjPWPYPwImUpSlKeeylKil20uylWylKUplBwWSszes7hvY5ycLN6dVRQ8xZbVgn1PNF6MqxqL3FIJRRpZ6G5s4X4KTjUfBoSmjV5M0J9GJ6eoH+bg2au9BMeWfU4iT6EN/qL2ii1TWBayN8hA0ynqLbzyvZXlw5kknB1pjbNSHrDfZNC6jTiNeJPEa8SeI04jTiPnHznWdZ17EcTqOo6yiyisyRkEwgtqlKUvhpSlKUpS7FKUuwmt7i3swIflSiW5nFzZS/xBZtwP8EhF2jxJ+QjOmPE4rTkS46vlvNPkj3723q2+LK4vUcQbuktVydU36DItytpFosajvUZEuM0o7bNK4vUZsuhwMu+SSY8c6A/JqDpX3Qoi2gCscSe4hGrG6kbs8qR7lo7brnC6jRmOasW1E3luGrOtwG/TleF6nAHxT0YkqO1wyLPLKGIRp+Tw/Zs0QahpxOsfMdZ1Ge8viVsWJiyhViTEEUVyi5TpEEEV9PfDSlKUpSlG9hVBqN8Eer9huGKkYVg8aZbelRGN5mLVkWayaFDsPaW1Qxvi5hyu43Wx2Eomae5p5TGFfLNwqfgrZd5abn7CFVEYlcK9FyUKDiKQhB6pEOa2gfcToUbvWPXyIJRKEcFer5JDNfR9McEm/k4xKeDHQn8krQNppeP5MA3U9g66RJj0FEheZs74G6ieVb9DPeUWJ+ImEwmxMQkxMNE40TbFcoiiigtpW3QhCE2Qm2EIQhNk2TZCEIMTa2pfdTVfm0PiVhd8Yb2foXAJthp71vFarKF0m0vYSK21M3Np+iFrODXULcaJ2By/MzY/qVo5vr6mrsMy9WlRHK1pb2lPNtiZTKt+4OacY9LvFmcRwxvFwH0pAvvxuRDRhshJLyQ20Y9wuANbjgBg3gcg5ByBcguQXKLkFyC2xfUwQhCEIiEIQhCE2kINEY0P6NEpxx8Oe8TrbXd21YaP0aehZhyeU9ckp1yyfEtFaeQoNVb3NTS6iVrZ0UPgwfDMa19Ef8ANa+gNr1C4nYzmYeTS4Dwl0cKuAWVNzW4a8unRqU0Va3JbxQcWvLqe4V38g2+XJE3gbixozDgb1TG8GS3EtgLkOSLkFynQJeAkF9HYQhCEF9NbF9JjHqRcBQJo09U0QesO+Bo4en4hR4X0UdfgH6SP0sfqA/RBm9gSfAEfxj9KKvgGQwraSJuakHUaJ55jGb0cVWYvaP0Y/Rjg3ocI9BF0Qi4ISXBEXASWxCX2D2//2Q==",
@@ -1561,11 +1765,13 @@ rfmn: "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAoHBwgHBgoICAgLCg
 
 /* ------------------------------------------------------------------
  * Core — وضعیت برنامه، ذخیره‌سازی، آیکون‌ها، پردازش تصویر
+ * ذخیره‌سازی واقعی در modules/storage.js (LGStore): دو حالت LocalStorage
+ * (تک‌فایل مستقل) و موتور محلی (SQLite + پوشهٔ Data) — فاز ۲ Portable.
  * ------------------------------------------------------------------ */
 'use strict';
 var U = window.PriceUtils;
 var VAL = window.PriceValidate;
-var STORE_KEY = 'pricelist_fa_v1';
+var Store = window.LGStore;
 
 /* ---------------- آیکون‌های SVG ---------------- */
 var ICON_PATHS = {
@@ -1632,32 +1838,37 @@ function blankState() {
 var state = null;
 var saveTimer = null;
 
-/* اعتبارسنجی کامل ساختاری (whitelist + نوع + محدوده + تصاویر Data URL)؛
-   دادهٔ ناقص/آلوده پاک‌سازی می‌شود نه این‌که کل اطلاعات کاربر دور ریخته شود. */
-function loadState() {
+/* اعتبارسنجی کامل ساختاری (whitelist + نوع + محدوده + تصاویر Data URL/فایل موتور)؛
+   دادهٔ ناقص/آلوده پاک‌سازی می‌شود نه این‌که کل اطلاعات کاربر دور ریخته شود.
+   async: در حالت engine، state از موتور (SQLite) خوانده می‌شود. */
+async function loadState() {
   try {
-    var raw = localStorage.getItem(STORE_KEY);
-    if (!raw) return null;
-    var obj = JSON.parse(raw);
-    var res = VAL.validateState(obj);
-    if (!res.ok) return null;
-    if (res.report.dropped > 0) {
-      try { console.warn('دادهٔ ذخیره‌شده دارای ' + res.report.dropped + ' مورد نامعتبر بود که حذف شد.'); } catch (e) { }
-    }
-    return res.state;
-  } catch (e) { return null; }
+    return await Store.load();
+  } catch (e) {
+    console.error('خطای خواندن دادهٔ ذخیره‌شده:', e);
+    return null;
+  }
 }
 function persist() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(function () {
-    try {
-      localStorage.setItem(STORE_KEY, JSON.stringify(state));
+    Store.save(state).then(function () {
       setSaveState('ذخیره شد', true);
-    } catch (e) {
+    }).catch(function (e) {
       setSaveState('خطای ذخیره', false);
-      toast('حجم داده‌ها بیش از ظرفیت مرورگر است. عکس‌ها را کمتر/کوچکتر کنید یا از «پشتیبان‌گیری فایل» استفاده کنید.', 'err', 6000);
-    }
+      if (e && e.quota) {
+        toast('حجم داده‌ها بیش از ظرفیت مرورگر است. عکس‌ها را کمتر/کوچکتر کنید یا از «پشتیبان‌گیری فایل» استفاده کنید.', 'err', 6000);
+      } else {
+        toast('ذخیره‌سازی ناموفق بود؛ ۳ ثانیه بعد دوباره تلاش می‌شود. اگر تکرار شد، فایل اجرایی را باز کرده و از پشتیبان بازیابی کنید.', 'err', 7000);
+        scheduleSaveRetry();
+      }
+    });
   }, 350);
+}
+var saveRetryTimer = null;
+function scheduleSaveRetry() {
+  if (saveRetryTimer) return;
+  saveRetryTimer = setTimeout(function () { saveRetryTimer = null; persist(); }, 3000);
 }
 var saveStateTimer = null;
 function setSaveState(txt, ok) {
@@ -3323,6 +3534,37 @@ function exportXLSX() {
   }
 }
 
+/* ---------------- نرمال‌سازی تصاویر برای خروجی‌ها (فاز ۲) ----------------
+   خروجی PPTX به بایت‌های واقعی عکس نیاز دارد؛ در حالت engine عکس‌ها آدرس فایل‌اند.
+   همهٔ آدرس‌های /files/ به Data URL تبدیل می‌شوند (در حالت محلی کار اضافه‌ای نیست). */
+function fetchAsDataUrl(u) {
+  return fetch(u).then(function (r) {
+    if (!r.ok) throw new Error('خواندن فایل عکس ناموفق: ' + u);
+    return r.blob();
+  }).then(function (b) {
+    return new Promise(function (res, rej) {
+      var fr = new FileReader();
+      fr.onload = function () { res(fr.result); };
+      fr.onerror = function () { rej(new Error('read')); };
+      fr.readAsDataURL(b);
+    });
+  });
+}
+async function stateForExport() {
+  var st = JSON.parse(JSON.stringify(state));
+  var tasks = [];
+  if (st.company && /^\/files\//.test(st.company.logo || '')) {
+    tasks.push(fetchAsDataUrl(st.company.logo).then(function (d) { st.company.logo = d; }));
+  }
+  (st.products || []).forEach(function (p) {
+    if (p && /^\/files\//.test(p.photo || '')) {
+      tasks.push(fetchAsDataUrl(p.photo).then(function (d) { p.photo = d; }));
+    }
+  });
+  await Promise.all(tasks);
+  return st;
+}
+
 /* ---------------- PowerPoint ---------------- */
 async function exportPPTX() {
   if (!state.products.length) { toast('ابتدا حداقل یک محصول اضافه کنید.', 'err'); return; }
@@ -3330,11 +3572,12 @@ async function exportPPTX() {
     showOverlay('در حال ساخت PowerPoint…');
     var t = U.THEMES[activeSeason()];
     var cur = state.settings.currency;
+    var st2 = await stateForExport();
     var pptx = new PptxGenJS();
-    PptxBuilder.build(pptx, state, {
+    PptxBuilder.build(pptx, st2, {
       theme: t, style: activeStyle(), currency: cur, currencyLabel: U.CURRENCIES[cur].label,
       seasonLabel: U.STYLES[activeStyle()].name + ' ' + t.name + ' ' + U.faDigits(U.jalaliYear()),
-      dateStr: U.jalaliLong(), company: state.company,
+      dateStr: U.jalaliLong(), company: st2.company,
       layout: state.settings.layout === 'table' ? 'table' : 'cards',
       mobile: state.settings.mobile !== false,
       docTitle: state.settings.docTitle,
@@ -3351,8 +3594,10 @@ async function exportPPTX() {
 }
 
 /* ---------------- پشتیبان‌گیری ---------------- */
-function backupJSON() {
-  var payload = { app: 'pricelist-fa', v: 1, exportedAt: new Date().toISOString(), state: state };
+/* در حالت engine، موتور نسخهٔ کامل با عکس‌های درون‌سازی‌شده می‌سازد؛
+   در حالت محلی همان خروجی قدبی (عکس‌ها از قبل Data URL هستند). */
+async function backupJSON() {
+  var payload = await Store.exportStateJson(state);
   var fname = 'پشتیبان-لیست-قیمت-' + U.jalaliShort().replace(/\//g, '-') + '.json';
   downloadBlob(JSON.stringify(payload, null, 1), 'application/json', fname);
   toast('فایل پشتیبان دانلود شد');
@@ -3393,12 +3638,13 @@ function restoreJSON(file) {
 }
 
 /* ---------------- دیالوگ تأیید ---------------- */
-function confirmDialog(title, msg, onOk) {
+function confirmDialog(title, msg, onOk, okLabel) {
   var bd = document.getElementById('confirmBack');
   bd.querySelector('.m-title').textContent = title;
   bd.querySelector('.m-msg').textContent = msg;
-  bd.classList.add('open');
   var ok = bd.querySelector('.btn-ok'), cancel = bd.querySelector('.btn-cancel');
+  if (okLabel) ok.textContent = okLabel; else ok.textContent = 'بله، انجام بده';
+  bd.classList.add('open');
   var close = function () { bd.classList.remove('open'); ok.onclick = null; cancel.onclick = null; };
   ok.onclick = function () { close(); onOk(); };
   cancel.onclick = close;
@@ -3933,6 +4179,53 @@ function bindMisc() {
   qa('.tab-btn').forEach(function (b) { b.addEventListener('click', function () { switchTab(b.dataset.tab); }); });
 }
 
+/* ---------- کارت داده‌های پرتابل (فاز ۲ — فقط حالت engine) ---------- */
+function bindPortableCard() {
+  var zb = $('zipBackup'), zr = $('zipRestoreBtn'), zf = $('zipRestoreFile'), lw = $('legacyWipe');
+  if (!zb) return;
+  zb.addEventListener('click', async function () {
+    if (!state.products.length) { toast('ابتدا حداقل یک محصول اضافه کنید.', 'err'); return; }
+    showOverlay('در حال ساخت پشتیبان کامل…');
+    try {
+      var r = await Store.backupZip();
+      toast('پشتیبان کامل ساخته شد و در پوشهٔ Data/backups ذخیره شد: ' + r.name, 'ok', 6000);
+      try {
+        var resp = await fetch('api/backups/' + encodeURIComponent(r.name));
+        if (resp.ok) downloadBlob(await resp.blob(), 'application/zip', r.name);
+      } catch (e) { }
+      refreshPortableStatus();
+    } catch (e) { toast('ساخت پشتیبان ناموفق: ' + (e && e.message ? e.message : 'خطا'), 'err', 6000); }
+    hideOverlay();
+  });
+  zr.addEventListener('click', function () { zf.click(); });
+  zf.addEventListener('change', function () {
+    var f = this.files[0]; this.value = '';
+    if (!f) return;
+    confirmDialog('بازیابی کامل',
+      'کل اطلاعات فعلی با محتوای فایل ZIP جایگزین می‌شود. قبل از جایگزینی، از اطلاعات فعلی به‌صورت خودکار بکاپ گرفته می‌شود و در صورت خطا همه‌چیز به حالت قبل برمی‌گردد. ادامه می‌دهید؟',
+      async function () {
+        showOverlay('در حال اعتبارسنجی و بازیابی…');
+        try {
+          var r = await Store.restoreZip(f);
+          state = await loadState();
+          renderAll();
+          toast('بازیابی کامل شد: ' + U.faDigits(r.products) + ' محصول و ' + U.faDigits(r.images) + ' عکس — نسخهٔ قبل در Data/backups هست', 'ok', 7000);
+          refreshPortableStatus();
+        } catch (e) {
+          toast('بازیابی ناموفق: ' + (e && e.message ? e.message : 'خطا') + ' — اطلاعات فعلی دست‌نخورده است.', 'err', 8000);
+        }
+        hideOverlay();
+      });
+  });
+  lw.addEventListener('click', function () {
+    confirmDialog('حذف نسخهٔ مرورگری',
+      'داده‌های قدیمی مرورگر (پیش از مهاجرت) حذف شود؟ اطلاعات اصلی شما در پوشهٔ Data سالم می‌ماند.',
+      function () {
+        if (Store.wipeLegacy()) { lw.hidden = true; toast('نسخهٔ مرورگری حذف شد'); }
+      });
+  });
+}
+
 /* ---------- تم روشن/تیرهٔ خود برنامه ---------- */
 var DARK_KEY = 'pricelist_dark_v1';
 function applyDarkMode(on) {
@@ -3957,12 +4250,74 @@ function renderAll() {
   renderDemoManage();
 }
 
+/* ---------- مهاجرت دادهٔ مرورگر → موتور (فاز ۲ — فقط حالت engine) ---------- */
+/* پیشنهاد مهاجرت پیش از seed؛ نسخهٔ مرورگری تا تصمیم کاربر دست‌نخورده می‌ماند */
+function offerMigration() {
+  var legacy = Store.legacyRaw();
+  if (!legacy || !legacy.parsed) return Promise.resolve(false);
+  var res = VAL.validateState(legacy.parsed);
+  if (!res.ok || !res.state) return Promise.resolve(false);
+  var nImgs = (res.state.company.logo ? 1 : 0) + res.state.products.filter(function (p) { return p.photo; }).length;
+  var msg = 'در این مرورگر اطلاعات قدیمی شما پیدا شد: ' + U.faDigits(res.state.products.length) + ' محصول، ' +
+    U.faDigits(res.state.categories.length) + ' دسته و ' + U.faDigits(nImgs) + ' عکس.\n' +
+    'به پایگاه دادهٔ پوشهٔ Data (SQLite) منتقل شود؟\n\n' +
+    'نسخهٔ مرورگری تا پایان مهاجرت دست‌نخورده می‌ماند و بعداً هم می‌توانید از دکمهٔ «حذف نسخهٔ مرورگری» پاکش کنید.';
+  return new Promise(function (resolve) {
+    confirmDialog('انتقال اطلاعات از مرورگر', msg, function () {
+      Store.migrateLegacy(legacy.parsed).then(function (r) {
+        var extra = (r.imported && r.imported.dropped) ? ' — ' + U.faDigits(r.imported.dropped) + ' مورد نامعتبر حذف شد' : '';
+        toast('مهاجرت انجام شد: ' + U.faDigits(r.imported.products) + ' محصول و ' + U.faDigits(r.imported.images) + ' عکس به پایگاه دادهٔ Data منتقل شد' + extra, 'ok', 6000);
+        resolve(true);
+      }).catch(function (e) {
+        toast('مهاجرت ناموفق بود: ' + (e && e.message ? e.message : 'خطا') + ' — نسخهٔ مرورگری دست‌نخورده است.', 'err', 8000);
+        resolve(false);
+      });
+    }, 'منتقل کن');
+  });
+}
+
+/* نمایش عناصر مخصوص موتور محلی + وضعیت کارت پرتابل */
+function applyEngineMode() {
+  ['modeBadge', 'portableCard', 'helpEngine'].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (el) el.hidden = false;
+  });
+  refreshPortableStatus();
+}
+function refreshPortableStatus() {
+  if (Store.mode !== 'engine') return;
+  Store.migrationStatus().then(function (s) {
+    var el = document.getElementById('portableStatus');
+    if (!el || !s) return;
+    var c = s.counts || {};
+    var txt = U.faDigits(c.products || 0) + ' محصول، ' + U.faDigits(c.categories || 0) + ' دسته، ' + U.faDigits(c.files || 0) + ' فایل عکس — آخرین پشتیبان: ' + (s.lastBackup ? s.lastBackup : '—');
+    el.textContent = txt;
+    /* دکمهٔ «حذف نسخهٔ مرورگری»: فقط وقتی مهاجرت انجام شده و هنوز دادهٔ
+       قدیمی در localStorage هست (موتور localStorage مرورگر را نمی‌بیند —
+       چک سمت کلاینت). */
+    var lw = document.getElementById('legacyWipe');
+    if (lw) lw.hidden = !(s.done && Store.legacyRaw());
+  }).catch(function () { });
+}
+
 /* ---------- راه‌اندازی ---------- */
 (async function init() {
-  state = loadState();
+  /* تشخیص حالت ذخیره‌سازی: موتور محلی (Portable) یا LocalStorage (تک‌فایل مستقل) */
+  try { await Store.detect(); }
+  catch (e) {
+    document.body.innerHTML = '<div dir="rtl" style="font-family:Vazirmatn,Tahoma,sans-serif;max-width:600px;margin:60px auto;padding:26px;border:1px solid #fca5a5;border-radius:14px;background:#fef2f2;color:#7f1d1d;line-height:2.2;font-size:14px"><h2 style="font-size:17px;margin:0 0 10px">موتور محلی در دسترس نیست</h2><p style="margin:0">' + (e && e.message ? String(e.message) : 'خطای نامشخص') + '</p></div>';
+    throw e;
+  }
+  state = await loadState();
   if (!state) {
-    state = await seedDemo();
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { }
+    if (Store.mode === 'engine') {
+      var migrated = await offerMigration();
+      if (migrated) state = await loadState();
+    }
+    if (!state) {
+      state = await seedDemo();
+      try { await Store.save(state); } catch (e) { }
+    }
   }
   /* پارامترهای URL برای تولید نمونه: ?print=1&season=spring&style=lux */
   var params = new URLSearchParams(location.search);
@@ -3978,7 +4333,7 @@ function renderAll() {
       '<div class="print-hint">برای ذخیرهٔ PDF: Ctrl+P را بزنید و مقصد «Save as PDF» را انتخاب کنید</div>');
   }
 
-  bindCompanyForm(); bindCats(); bindProducts(); bindProductModal(); bindPreview(); bindMisc();
+  bindCompanyForm(); bindCats(); bindProducts(); bindProductModal(); bindPreview(); bindMisc(); bindPortableCard();
 
   /* تم روشن/تیرهٔ برنامه (بار اول از تنظیمات سیستم) */
   var savedDark = null;
@@ -4000,6 +4355,7 @@ function renderAll() {
   renderAll();
   switchTab('company');
   document.title = 'لیست قیمت‌ساز';
+  if (Store.mode === 'engine') { applyEngineMode(); Store.startHeartbeat(); }
 })();
 
 </script>

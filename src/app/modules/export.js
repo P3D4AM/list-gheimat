@@ -122,6 +122,37 @@ function exportXLSX() {
   }
 }
 
+/* ---------------- نرمال‌سازی تصاویر برای خروجی‌ها (فاز ۲) ----------------
+   خروجی PPTX به بایت‌های واقعی عکس نیاز دارد؛ در حالت engine عکس‌ها آدرس فایل‌اند.
+   همهٔ آدرس‌های /files/ به Data URL تبدیل می‌شوند (در حالت محلی کار اضافه‌ای نیست). */
+function fetchAsDataUrl(u) {
+  return fetch(u).then(function (r) {
+    if (!r.ok) throw new Error('خواندن فایل عکس ناموفق: ' + u);
+    return r.blob();
+  }).then(function (b) {
+    return new Promise(function (res, rej) {
+      var fr = new FileReader();
+      fr.onload = function () { res(fr.result); };
+      fr.onerror = function () { rej(new Error('read')); };
+      fr.readAsDataURL(b);
+    });
+  });
+}
+async function stateForExport() {
+  var st = JSON.parse(JSON.stringify(state));
+  var tasks = [];
+  if (st.company && /^\/files\//.test(st.company.logo || '')) {
+    tasks.push(fetchAsDataUrl(st.company.logo).then(function (d) { st.company.logo = d; }));
+  }
+  (st.products || []).forEach(function (p) {
+    if (p && /^\/files\//.test(p.photo || '')) {
+      tasks.push(fetchAsDataUrl(p.photo).then(function (d) { p.photo = d; }));
+    }
+  });
+  await Promise.all(tasks);
+  return st;
+}
+
 /* ---------------- PowerPoint ---------------- */
 async function exportPPTX() {
   if (!state.products.length) { toast('ابتدا حداقل یک محصول اضافه کنید.', 'err'); return; }
@@ -129,11 +160,12 @@ async function exportPPTX() {
     showOverlay('در حال ساخت PowerPoint…');
     var t = U.THEMES[activeSeason()];
     var cur = state.settings.currency;
+    var st2 = await stateForExport();
     var pptx = new PptxGenJS();
-    PptxBuilder.build(pptx, state, {
+    PptxBuilder.build(pptx, st2, {
       theme: t, style: activeStyle(), currency: cur, currencyLabel: U.CURRENCIES[cur].label,
       seasonLabel: U.STYLES[activeStyle()].name + ' ' + t.name + ' ' + U.faDigits(U.jalaliYear()),
-      dateStr: U.jalaliLong(), company: state.company,
+      dateStr: U.jalaliLong(), company: st2.company,
       layout: state.settings.layout === 'table' ? 'table' : 'cards',
       mobile: state.settings.mobile !== false,
       docTitle: state.settings.docTitle,
@@ -150,8 +182,10 @@ async function exportPPTX() {
 }
 
 /* ---------------- پشتیبان‌گیری ---------------- */
-function backupJSON() {
-  var payload = { app: 'pricelist-fa', v: 1, exportedAt: new Date().toISOString(), state: state };
+/* در حالت engine، موتور نسخهٔ کامل با عکس‌های درون‌سازی‌شده می‌سازد؛
+   در حالت محلی همان خروجی قدبی (عکس‌ها از قبل Data URL هستند). */
+async function backupJSON() {
+  var payload = await Store.exportStateJson(state);
   var fname = 'پشتیبان-لیست-قیمت-' + U.jalaliShort().replace(/\//g, '-') + '.json';
   downloadBlob(JSON.stringify(payload, null, 1), 'application/json', fname);
   toast('فایل پشتیبان دانلود شد');
@@ -192,12 +226,13 @@ function restoreJSON(file) {
 }
 
 /* ---------------- دیالوگ تأیید ---------------- */
-function confirmDialog(title, msg, onOk) {
+function confirmDialog(title, msg, onOk, okLabel) {
   var bd = document.getElementById('confirmBack');
   bd.querySelector('.m-title').textContent = title;
   bd.querySelector('.m-msg').textContent = msg;
-  bd.classList.add('open');
   var ok = bd.querySelector('.btn-ok'), cancel = bd.querySelector('.btn-cancel');
+  if (okLabel) ok.textContent = okLabel; else ok.textContent = 'بله، انجام بده';
+  bd.classList.add('open');
   var close = function () { bd.classList.remove('open'); ok.onclick = null; cancel.onclick = null; };
   ok.onclick = function () { close(); onOk(); };
   cancel.onclick = close;

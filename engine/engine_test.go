@@ -1,0 +1,875 @@
+// engine_test.go — تست واحد موتور محلی: پایگاه داده، state، فایل‌ها،
+// مهاجرت، بکاپ/بازیابی و امنیت مسیر (پوشش بخش ۱۰ مأموریت).
+//
+// هر تست روی یک پوشهٔ موقت Data کار می‌کند؛ هیچ State جهانی مشترک نیست.
+package main
+
+import (
+	"archive/zip"
+	"bytes"
+	"database/sql"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+var testLogger = log.New(io.Discard, "", 0)
+
+func newTestStore(t *testing.T) (*Store, string) {
+	t.Helper()
+	root := t.TempDir()
+	if err := ensureDataDirs(root); err != nil {
+		t.Fatal(err)
+	}
+	s, err := openStore(root, testLogger)
+	if err != nil {
+		t.Fatalf("openStore: %v", err)
+	}
+	t.Cleanup(func() { s.Close() })
+	return s, root
+}
+
+/* PNG 1×1 و GIF 1×1 با محتوای متفاوت (برای تست‌های dedup و شکست IO) */
+func png1x1() []byte {
+	b64 := "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+	b, _ := base64.StdEncoding.DecodeString(b64)
+	return b
+}
+
+func gif1x1() []byte {
+	b64 := "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
+	b, _ := base64.StdEncoding.DecodeString(b64)
+	return b
+}
+
+func dataURL(b []byte) string {
+	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(b)
+}
+
+func gifDataURL(b []byte) string {
+	return "data:image/gif;base64," + base64.StdEncoding.EncodeToString(b)
+}
+
+func floatPtr(f float64) *float64 { return &f }
+
+func sampleState(nProducts int) *State {
+	st := &State{V: 1}
+	st.Company = Company{Name: "شرکت تست", Website: "example.com", Logo: dataURL(png1x1())}
+	st.Settings = Settings{Currency: "toman", Season: "auto", Layout: "cards", Style: "modern",
+		DocTitle: "لیست تست", Mobile: true}
+	st.Categories = []Category{{ID: "c1", Name: "دستهٔ یک"}, {ID: "c2", Name: "دستهٔ دو"}}
+	st.Products = []Product{}
+	for i := 0; i < nProducts; i++ {
+		p := Product{
+			ID:   fmt.Sprintf("p%d", i+1),
+			Name: fmt.Sprintf("محصول %d", i+1),
+			Unit: "عدد", Brand: "برند", Warranty: "یک سال", Available: true,
+			Desc: "توضیح", Photo: dataURL(png1x1()),
+		}
+		cat := "c1"
+		if i%2 == 1 {
+			cat = "c2"
+		}
+		p.CatID = &cat
+		p.Price = floatPtr(float64(i+1) * 1000)
+		if i == 0 {
+			p.OldPrice = floatPtr(9999)
+		}
+		st.Products = append(st.Products, p)
+	}
+	st.Meta = StateMeta{Seeded: "demo", DemoDismissed: true}
+	return st
+}
+
+/* ---------- ۱) پایگاه داده ---------- */
+
+func TestDBCreateAndMigrations(t *testing.T) {
+	s, root := newTestStore(t)
+	if s.SchemaVersion() != 1 {
+		t.Fatalf("نسخهٔ اسکیما باید ۱ باشد؛ هست %d", s.SchemaVersion())
+	}
+	var n int
+	if err := s.db.QueryRow("SELECT COUNT(*) FROM schema_migrations").Scan(&n); err != nil || n < 1 {
+		t.Fatalf("سطر مهاجرت ثبت نشد: %v n=%d", err, n)
+	}
+	s.Close()
+	/* بازکردن مجدد: idempotent */
+	s2, err := openStore(root, testLogger)
+	if err != nil {
+		t.Fatalf("بازکردن مجدد: %v", err)
+	}
+	defer s2.Close()
+	if s2.SchemaVersion() != 1 {
+		t.Fatalf("بازکردن مجدد نسخه را خراب کرد: %d", s2.SchemaVersion())
+	}
+}
+
+func TestDBCorruptNotOverwritten(t *testing.T) {
+	root := t.TempDir()
+	if err := ensureDataDirs(root); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dbPath(root), []byte("این اصلاً دیتابیس نیست — خراب!"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := openStore(root, testLogger); err == nil {
+		t.Fatal("دیتابیس خراب باید خطا بدهد، نه بی‌سروصدا بازنویسی شود")
+	}
+	/* فایل باید دست‌نخورده مانده باشد (بدون بازنویسی!) */
+	b, _ := os.ReadFile(dbPath(root))
+	if !strings.Contains(string(b), "خراب") {
+		t.Fatal("فایل خراب بازنویسی شده — نقض اصل حفظ داده")
+	}
+}
+
+/* ---------- ۲) state رفت‌وبرگشت ---------- */
+
+func TestStateRoundTrip(t *testing.T) {
+	s, root := newTestStore(t)
+	in := sampleState(3)
+	res, err := s.SaveState(in, ValidateReport{})
+	if err != nil {
+		t.Fatalf("SaveState: %v", err)
+	}
+	if res.Products != 3 || res.Categories != 2 || res.Images != 4 {
+		t.Fatalf("شمارش ذخیره اشتباه: %+v", res)
+	}
+	out, err := s.LoadState()
+	if err != nil {
+		t.Fatalf("LoadState: %v", err)
+	}
+	if out.Company.Name != in.Company.Name {
+		t.Fatalf("نام شرکت از دست رفت: %q", out.Company.Name)
+	}
+	if !strings.HasPrefix(out.Company.Logo, "/files/images/company/") {
+		t.Fatalf("لوگو باید آدرس فایل موتور باشد: %q", out.Company.Logo)
+	}
+	if len(out.Products) != 3 || out.Products[2].Name != in.Products[2].Name {
+		t.Fatalf("محصولات رفت‌وبرگشت نشدند: %+v", out.Products)
+	}
+	if out.Products[0].Photo == "" || !strings.HasPrefix(out.Products[0].Photo, "/files/images/products/") {
+		t.Fatalf("عکس محصول به فایل نگاشت نشد: %q", out.Products[0].Photo)
+	}
+	if out.Settings.DocTitle != in.Settings.DocTitle || !out.Settings.Mobile {
+		t.Fatalf("تنظیمات رفت‌وبرگشت نشدند: %+v", out.Settings)
+	}
+	if out.Meta.Seeded != "demo" {
+		t.Fatalf("meta از دست رفت")
+	}
+	if out.Products[1].CatID == nil || *out.Products[1].CatID != "c2" {
+		t.Fatalf("ارتباط دسته حفظ نشد")
+	}
+	/* فایل واقعی روی دیسک هست؟ */
+	var rel string
+	_ = s.db.QueryRow("SELECT rel_path FROM files LIMIT 1").Scan(&rel)
+	if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel))); err != nil {
+		t.Fatalf("فایل عکس روی دیسک نیست: %v", err)
+	}
+	/* مسیرها نسبی‌اند (هرگز مطلق) */
+	if strings.HasPrefix(rel, "/") || strings.Contains(rel, root) {
+		t.Fatalf("مسیر مطلق در دیتابیس: %s", rel)
+	}
+}
+
+func TestStateUpdateDeleteOrphan(t *testing.T) {
+	s, _ := newTestStore(t)
+	if _, err := s.SaveState(sampleState(4), ValidateReport{}); err != nil {
+		t.Fatal(err)
+	}
+	/* فایل‌های عکس مرجع‌دار — dedup: ۴ عکس هم‌محتوا → ۱ فایل + ۱ لوگو = ۲ */
+	var ref int
+	_ = s.db.QueryRow("SELECT COUNT(*) FROM files WHERE ref_count>0").Scan(&ref)
+	if ref != 2 {
+		t.Fatalf("فایل‌های مرجع‌دار: %d", ref)
+	}
+	/* حذف: فقط یک محصول بدون عکس/لوگو بماند → هر دو فایل بی‌مرجع (orphan) می‌شوند */
+	one := sampleState(1)
+	one.Products[0].Photo = ""
+	one.Company.Logo = ""
+	if _, err := s.SaveState(one, ValidateReport{}); err != nil {
+		t.Fatal(err)
+	}
+	var prods int
+	_ = s.db.QueryRow("SELECT COUNT(*) FROM products").Scan(&prods)
+	if prods != 1 {
+		t.Fatalf("حذف محصولات اعمال نشد: %d", prods)
+	}
+	var orph int
+	_ = s.db.QueryRow("SELECT COUNT(*) FROM files WHERE orphaned=1 AND ref_count=0").Scan(&orph)
+	if orph != 2 {
+		t.Fatalf("فایل‌های بی‌مرجع شناسایی نشدند: %d", orph)
+	}
+	/* HasData */
+	has, _ := s.HasData()
+	if !has {
+		t.Fatal("HasData باید true باشد")
+	}
+}
+
+func TestSaveStateAtomicRollback(t *testing.T) {
+	s, root := newTestStore(t)
+	if _, err := s.SaveState(sampleState(2), ValidateReport{}); err != nil {
+		t.Fatal(err)
+	}
+	var before int
+	_ = s.db.QueryRow("SELECT COUNT(*) FROM products").Scan(&before)
+	/* خرابی میانی: پوشهٔ عکس‌ها را به فایل تبدیل می‌کنیم تا MkdirAll شکست بخورد */
+	imgDir := filepath.Join(root, "images", "products")
+	if err := os.RemoveAll(imgDir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(imgDir, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	broken := sampleState(1)
+	/* عکس «جدید» (محتوای متفاوت) تا ensureFile مجبور به نوشتن فایل تازه شود
+	   و روی پوشهٔ خراب (فایل به‌جای پوشه) شکست بخورد */
+	broken.Products[0].Photo = gifDataURL(gif1x1())
+	broken.Products[0].Name = "باید ذخیره نشود"
+	if _, err := s.SaveState(broken, ValidateReport{}); err == nil {
+		t.Fatal("ذخیره باید شکست می‌خورد")
+	}
+	var after int
+	_ = s.db.QueryRow("SELECT COUNT(*) FROM products").Scan(&after)
+	if after != before {
+		t.Fatalf("تراکنش rollback نشد: قبل=%d بعد=%d", before, after)
+	}
+	var name string
+	_ = s.db.QueryRow("SELECT name FROM products LIMIT 1").Scan(&name)
+	if name == "باید ذخیره نشود" {
+		t.Fatal("دادهٔ ناقص وارد شد")
+	}
+	/* بازگرداندن پوشه برای بقیهٔ تست‌ها */
+	os.Remove(imgDir)
+	_ = os.MkdirAll(imgDir, 0o755)
+}
+
+func TestImageDedup(t *testing.T) {
+	s, _ := newTestStore(t)
+	in := sampleState(3)
+	in.Company.Logo = dataURL(png1x1())
+	for i := range in.Products {
+		in.Products[i].Photo = dataURL(png1x1()) // همه هم‌محتوا
+	}
+	if _, err := s.SaveState(in, ValidateReport{}); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	_ = s.db.QueryRow("SELECT COUNT(*) FROM files").Scan(&n)
+	/* دو kind مختلف: لوگو (company) و عکس محصول (product) → ۲ فایل؛ نه ۴ */
+	if n != 2 {
+		t.Fatalf("dedup کار نکرد: %d فایل به‌جای ۲", n)
+	}
+	/* مرجع‌دهی درست؟ لوگو ۱ مرجع، عکس محصول ۳ مرجع */
+	var ref int
+	_ = s.db.QueryRow("SELECT ref_count FROM files WHERE kind='product'").Scan(&ref)
+	if ref != 3 {
+		t.Fatalf("ref_count عکس محصول باید ۳ باشد؛ %d", ref)
+	}
+}
+
+func TestEngineFileRefUnknownDropped(t *testing.T) {
+	s, _ := newTestStore(t)
+	in := sampleState(1)
+	in.Products[0].Photo = "/files/images/products/nonexistent-ghost.jpg"
+	res, err := s.SaveState(in, ValidateReport{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Dropped != 1 {
+		t.Fatalf("عکس ناموجود باید dropped شود: %+v", res)
+	}
+	out, _ := s.LoadState()
+	if out.Products[0].Photo != "" {
+		t.Fatalf("عکس ناموجود باید حذف شود: %q", out.Products[0].Photo)
+	}
+}
+
+/* ---------- ۳) امنیت مسیر/فایل ---------- */
+
+func TestPathTraversalSafety(t *testing.T) {
+	root := t.TempDir()
+	os.MkdirAll(filepath.Join(root, "files"), 0o755)
+	cases := []struct {
+		rel  string
+		want bool
+	}{
+		{"images/products/ab12.jpg", true},
+		{"documents/descriptions/x.txt", true},
+		{"images/../database/list-gheimat.db", false},
+		{"../../etc/passwd", false},
+		{"images/products/..%2fx", false},
+		{"images/products/.hidden", false},
+		{"images/products/x.exe", false}, /* پسوند غیرمجاز در سرو */
+		{"", false},
+	}
+	for _, c := range cases {
+		if got := filesServeAllowed(c.rel); got != c.want {
+			t.Errorf("filesServeAllowed(%q)=%v want=%v", c.rel, got, c.want)
+		}
+	}
+	for _, bad := range []string{"../x", "a/../../b", "/abs"} {
+		if relPathSafe(bad) {
+			t.Errorf("relPathSafe(%q) باید false باشد", bad)
+		}
+		if _, ok := safeJoin(root, "files", bad); ok && !strings.HasPrefix(filepath.ToSlash(bad), "files/") {
+			t.Errorf("safeJoin نباید اجازه بدهد: %q", bad)
+		}
+	}
+	/* safeJoin اثبات‌شده روی مبنای واقعی */
+	ok1, k := safeJoin(root, "files", "images/ok.jpg")
+	if !k || !strings.HasPrefix(ok1, root) {
+		t.Errorf("safeJoin سالم رد شد")
+	}
+	_ = ok1
+}
+
+func TestPruneOrphansOnlyOld(t *testing.T) {
+	s, _ := newTestStore(t)
+	if _, err := s.SaveState(sampleState(2), ValidateReport{}); err != nil {
+		t.Fatal(err)
+	}
+	/* حذف مرجع → orphan با last_seen جدید؛ هرس ۳۰ روزه نباید بزند */
+	one := sampleState(0)
+	one.Products = nil
+	one.Company.Logo = ""
+	if _, err := s.SaveState(one, ValidateReport{}); err != nil {
+		t.Fatal(err)
+	}
+	removed, err := s.PruneOrphans(30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(removed) != 0 {
+		t.Fatalf("فایل تازهٔ بی‌مرجع نباید حذف شود: %v", removed)
+	}
+	/* حالا last_seen را قدیمی می‌کنیم → هرس می‌زند */
+	if _, err := s.db.Exec("UPDATE files SET last_seen_at='2020-01-01T00:00:00Z' WHERE orphaned=1"); err != nil {
+		t.Fatal(err)
+	}
+	removed, err = s.PruneOrphans(30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(removed) == 0 {
+		t.Fatal("فایل قدیمیِ بی‌مرجع باید هرس شود")
+	}
+	var n int
+	_ = s.db.QueryRow("SELECT COUNT(*) FROM files WHERE ref_count=0").Scan(&n)
+	if n != 0 {
+		t.Fatalf("سطرهای هرس‌شده از دیتابیس حذف نشدند: %d", n)
+	}
+}
+
+/* ---------- ۴) مهاجرت ---------- */
+
+func stateToMap(st *State) map[string]interface{} {
+	b, _ := json.Marshal(st)
+	var m map[string]interface{}
+	json.Unmarshal(b, &m)
+	return m
+}
+
+func TestMigrationFlow(t *testing.T) {
+	s, _ := newTestStore(t)
+	has, _ := s.HasData()
+	if has {
+		t.Fatal("دیتابیس تازه نباید داده داشته باشد")
+	}
+	in := sampleState(5)
+	raw := stateToMap(in)
+	st, rep, ok := ValidateState(raw)
+	if !ok {
+		t.Fatal("state نمونه معتبر شناخته نشد")
+	}
+	res, err := s.SaveState(&st, rep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Products != 5 {
+		t.Fatalf("مهاجرت باید ۵ محصول بنویسد: %+v", res)
+	}
+	_ = s.SetMeta("migration_done", "1")
+	_ = s.SetMeta("migration_fingerprint", hashBytes([]byte("FP1")))
+	/* idempotent: همان fingerprint → بدون تغییر */
+	if v, ok2, _ := s.GetMeta("migration_done"); !ok2 || v != "1" {
+		t.Fatal("پرچم مهاجرت ثبت نشد")
+	}
+	c, _ := s.Counts()
+	if c.Products != 5 {
+		t.Fatalf("مهاجرت: ۵ محصول انتظار می‌رفت؛ %d", c.Products)
+	}
+}
+
+func TestValidateStateDropsInvalid(t *testing.T) {
+	raw := map[string]interface{}{
+		"company":  map[string]interface{}{"name": "شرکت", "evil": 1},
+		"settings": map[string]interface{}{"currency": "HACK"},
+		"categories": []interface{}{
+			map[string]interface{}{"id": "c1", "name": "خوب"},
+			"junk",
+			map[string]interface{}{"id": "x", "name": ""},
+		},
+		"products": []interface{}{
+			map[string]interface{}{"id": "p1", "name": "سالم", "catId": "c1", "price": 100.0, "photo": dataURL(png1x1())},
+			map[string]interface{}{"id": "p2", "price": 5}, /* بدون نام → حذف */
+			map[string]interface{}{"id": "p3", "name": "عکس‌خراب", "photo": "javascript:alert(1)"},
+			"junk",
+		},
+		"meta": map[string]interface{}{"seeded": "demo"},
+	}
+	st, rep, ok := ValidateState(raw)
+	if !ok {
+		t.Fatal("state باید ok باشد")
+	}
+	if len(st.Products) != 2 {
+		t.Fatalf("باید ۲ محصول معتبر بماند: %d", len(st.Products))
+	}
+	if st.Settings.Currency != "toman" {
+		t.Fatalf("واحد هکری باید به پیش‌فرض برگردد: %s", st.Settings.Currency)
+	}
+	if st.Products[1].Photo != "" {
+		t.Fatalf("عکس javascript: باید حذف شود: %q", st.Products[1].Photo)
+	}
+	if rep.Dropped < 3 {
+		t.Fatalf("موارد حذف‌شده باید گزارش شوند: %+v", rep)
+	}
+	if len(st.Categories) != 1 {
+		t.Fatalf("دستهٔ بی‌نام حذف شود: %+v", st.Categories)
+	}
+}
+
+func TestValidateStateRejectsNonState(t *testing.T) {
+	for _, raw := range []map[string]interface{}{nil, {}, {"x": 1}} {
+		if _, _, ok := ValidateState(raw); ok {
+			t.Errorf("ورودی غیرstate پذیرفته شد: %v", raw)
+		}
+	}
+}
+
+/* ---------- ۵) بکاپ و بازیابی ---------- */
+
+func TestBackupRestoreRoundTrip(t *testing.T) {
+	s, root := newTestStore(t)
+	if _, err := s.SaveState(sampleState(4), ValidateReport{}); err != nil {
+		t.Fatal(err)
+	}
+	name, mf, err := s.CreateBackup()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(name, "listgheimat-backup-") || !strings.HasSuffix(name, ".zip") {
+		t.Fatalf("نام پشتیبان معیار ندارد: %s", name)
+	}
+	if mf.Format != BackupFormatVersion || mf.SchemaVersion == 0 || mf.Counts.Products != 4 {
+		t.Fatalf("manifest ناقص: %+v", mf)
+	}
+	zipPath := filepath.Join(root, "backups", name)
+	zr, err := zip.OpenReader(zipPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hasManifest bool
+	for _, f := range zr.File {
+		if f.Name == "manifest.json" {
+			hasManifest = true
+		}
+	}
+	zr.Close()
+	if !hasManifest {
+		t.Fatal("manifest.json در zip نیست")
+	}
+
+	/* تغییر وضعیت فعلی → بازیابی باید وضعیت قبلی را برگرداند */
+	sabotage := sampleState(1)
+	sabotage.Company.Name = "خرابکاری"
+	sabotage.Company.Logo = ""
+	if _, err := s.SaveState(sabotage, ValidateReport{}); err != nil {
+		t.Fatal(err)
+	}
+	zipBytes, _ := os.ReadFile(zipPath)
+	res, err := s.RestoreBackup(zipBytes)
+	if err != nil {
+		t.Fatalf("RestoreBackup: %v", err)
+	}
+	if res.Products != 4 || res.Images == 0 {
+		t.Fatalf("نتیجهٔ بازیابی: %+v", res)
+	}
+	out, _ := s.LoadState()
+	if len(out.Products) != 4 || out.Company.Name != "شرکت تست" {
+		t.Fatalf("بازیابی state را برنگرداند: %d محصول، نام=%q", len(out.Products), out.Company.Name)
+	}
+	if out.Products[0].Photo == "" {
+		t.Fatal("عکس‌ها بعد از بازیابی گم شدند")
+	}
+	/* pre-restore ساخته شده؟ */
+	if !strings.HasPrefix(res.PreRestore, "listgheimat-backup-") {
+		t.Fatalf("پشتیبان پیش از بازیابی ثبت نشد: %q", res.PreRestore)
+	}
+}
+
+func TestRestoreRejectsCorruptZip(t *testing.T) {
+	s, _ := newTestStore(t)
+	if _, err := s.SaveState(sampleState(1), ValidateReport{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RestoreBackup([]byte("این اصلاً ZIP نیست")); err == nil {
+		t.Fatal("ZIP خراب باید رد شود")
+	}
+	/* state دست‌نخورده */
+	out, _ := s.LoadState()
+	if len(out.Products) != 1 {
+		t.Fatal("state بعد از رد ZIP خراب تغییر کرد")
+	}
+}
+
+func TestRestoreRejectsWrongHash(t *testing.T) {
+	s, root := newTestStore(t)
+	if _, err := s.SaveState(sampleState(2), ValidateReport{}); err != nil {
+		t.Fatal(err)
+	}
+	name, _, err := s.CreateBackup()
+	if err != nil {
+		t.Fatal(err)
+	}
+	zipPath := filepath.Join(root, "backups", name)
+	/* یک بایت از اولین فایل تصویری داخل zip را خراب می‌کنیم و دوباره می‌بندیم */
+	zr, err := zip.OpenReader(zipPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for _, f := range zr.File {
+		rc, _ := f.Open()
+		content, _ := io.ReadAll(rc)
+		rc.Close()
+		if strings.HasPrefix(f.Name, "images/") && len(content) > 30 {
+			content[10] ^= 0xFF
+		}
+		w, _ := zw.Create(f.Name)
+		w.Write(content)
+	}
+	zw.Close()
+	zr.Close()
+	if _, err := s.RestoreBackup(buf.Bytes()); err == nil {
+		t.Fatal("hash اشتباه باید رد شود")
+	}
+	out, _ := s.LoadState()
+	if len(out.Products) != 2 {
+		t.Fatal("state بعد از رد hash اشتباه تغییر کرد")
+	}
+}
+
+func TestRestoreRejectsMissingManifest(t *testing.T) {
+	s, _ := newTestStore(t)
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	w, _ := zw.Create("database/list-gheimat.db")
+	w.Write([]byte("fake"))
+	zw.Close()
+	if _, err := s.RestoreBackup(buf.Bytes()); err == nil {
+		t.Fatal("بدون manifest باید رد شود")
+	}
+}
+
+func TestRestoreZipSlipBlocked(t *testing.T) {
+	s, _ := newTestStore(t)
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	w, _ := zw.Create("../../evil.txt")
+	w.Write([]byte("pwn"))
+	zw.Close()
+	if _, err := s.RestoreBackup(buf.Bytes()); err == nil {
+		t.Fatal("zip-slip باید رد شود")
+	}
+	if _, err := os.Stat("evil.txt"); err == nil {
+		t.Fatal("فایل بیرون از Data نوشته شد!")
+	}
+}
+
+func TestRestoreRollbackOnBadDB(t *testing.T) {
+	s, root := newTestStore(t)
+	if _, err := s.SaveState(sampleState(2), ValidateReport{}); err != nil {
+		t.Fatal(err)
+	}
+	name, mf, err := s.CreateBackup()
+	if err != nil {
+		t.Fatal(err)
+	}
+	/* پشتیبان معتبر از نظر ساختار ولی با دیتابیس خراب:
+	   manifest را با hash همان db خراب بازسازی می‌کنیم */
+	zr, _ := zip.OpenReader(filepath.Join(root, "backups", name))
+	defer zr.Close()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	var corruptedDB []byte = []byte("پیش هم SQLite بود، دیگر نیست!")
+	for _, f := range zr.File {
+		rc, _ := f.Open()
+		content, _ := io.ReadAll(rc)
+		rc.Close()
+		if f.Name == "manifest.json" {
+			mf.DB.Path = "database/" + DBFileName
+			h := hashBytes(corruptedDB)
+			mf.DB.SHA256 = h
+			mf.DB.Size = int64(len(corruptedDB))
+			mb, _ := json.Marshal(mf)
+			content = mb
+		}
+		if f.Name == "database/"+DBFileName {
+			content = corruptedDB
+		}
+		w, _ := zw.Create(f.Name)
+		w.Write(content)
+	}
+	zw.Close()
+
+	if _, err := s.RestoreBackup(buf.Bytes()); err == nil {
+		t.Fatal("db خراب باید رد شود")
+	}
+	/* state قبلی باید دست‌نخورده مانده باشد */
+	out, err := s.LoadState()
+	if err != nil {
+		t.Fatalf("پس از رد بازیابی، دیتابیس باز نمی‌شود: %v", err)
+	}
+	if len(out.Products) != 2 || out.Company.Name != "شرکت تست" {
+		t.Fatalf("وضعیت قبلی برنگشت: %+v", out.Company)
+	}
+}
+
+/* ---------- ۶) خروجی JSON با عکس درون‌سازی‌شده ---------- */
+
+func TestExportJSONInlinesImages(t *testing.T) {
+	s, _ := newTestStore(t)
+	if _, err := s.SaveState(sampleState(1), ValidateReport{}); err != nil {
+		t.Fatal(err)
+	}
+	st, _ := s.LoadState()
+	if st.Company.Logo == "" || !strings.HasPrefix(st.Company.Logo, "/files/") {
+		t.Fatalf("لوگو فایل نیست: %q", st.Company.Logo)
+	}
+	/* دادهٔ فایل → Data URL (تابع اشتراکی موتور) */
+	app := &App{Store: s, Root: s.root}
+	d, err := app.readAsDataURL(st.Company.Logo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(d, "data:image/png;base64,") {
+		t.Fatalf("Data URL ساخته نشد: %.40s", d)
+	}
+}
+
+/* ---------- ۷) سرور: امنیت و API ---------- */
+
+func newTestApp(t *testing.T) (*App, *httptest.Server) {
+	s, root := newTestStore(t)
+	app := &App{Store: s, Root: root, shutdown: make(chan struct{})}
+	app.Port = 0 // در httptest ست می‌شود
+	srv := httptest.NewServer(app.buildHandler())
+	t.Cleanup(srv.Close)
+	/* پورت واقعی سرور تست */
+	host := srv.Listener.Addr().String()
+	var port int
+	fmt.Sscanf(host, "127.0.0.1:%d", &port)
+	app.Port = port
+	app.logg = testLogger
+	return app, srv
+}
+
+func TestServerHealthAndHeartbeat(t *testing.T) {
+	app, srv := newTestApp(t)
+	/* health بدون Origin (GET) */
+	resp, err := http.Get(srv.URL + "/api/health")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var h map[string]interface{}
+	json.NewDecoder(resp.Body).Decode(&h)
+	resp.Body.Close()
+	if h["ok"] != true || h["mode"] != "engine" {
+		t.Fatalf("health: %v", h)
+	}
+	if h["schemaVersion"].(float64) < 1 {
+		t.Fatal("schemaVersion غایب")
+	}
+	/* heartbeat */
+	req, _ := http.NewRequest("POST", srv.URL+"/api/heartbeat", nil)
+	req.Header.Set("Origin", srv.URL)
+	hr, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hr.Body.Close()
+	if hr.StatusCode != 204 {
+		t.Fatalf("heartbeat: %d", hr.StatusCode)
+	}
+	if _, started := app.beatStatus(); !started {
+		t.Fatal("نبض ثبت نشد")
+	}
+}
+
+func TestServerHostAndOriginChecks(t *testing.T) {
+	_, srv := newTestApp(t)
+	/* Host ناشناس (DNS-rebinding) */
+	req, _ := http.NewRequest("GET", srv.URL+"/api/health", nil)
+	req.Host = "evil.example.com"
+	resp, _ := http.DefaultClient.Do(req)
+	if resp.StatusCode != 403 {
+		t.Fatalf("Host ناشناس باید ۴۰۳ شود؛ %d", resp.StatusCode)
+	}
+	resp.Body.Close()
+	/* Origin ناشناس روی PUT */
+	req2, _ := http.NewRequest("PUT", srv.URL+"/api/state", strings.NewReader(`{"state":{}}`))
+	req2.Header.Set("Origin", "http://evil.example.com")
+	resp2, _ := http.DefaultClient.Do(req2)
+	if resp2.StatusCode != 403 {
+		t.Fatalf("Origin ناشناس باید ۴۰۳ شود؛ %d", resp2.StatusCode)
+	}
+	resp2.Body.Close()
+	/* Sec-Fetch-Site مخرب */
+	req3, _ := http.NewRequest("POST", srv.URL+"/api/backup", nil)
+	req3.Header.Set("Sec-Fetch-Site", "cross-site")
+	resp3, _ := http.DefaultClient.Do(req3)
+	if resp3.StatusCode != 403 {
+		t.Fatalf("Sec-Fetch-Site متقاطع باید ۴۰۳ شود؛ %d", resp3.StatusCode)
+	}
+	resp3.Body.Close()
+}
+
+func TestServerStatePutGet(t *testing.T) {
+	app, srv := newTestApp(t)
+	st := sampleState(2)
+	b, _ := json.Marshal(map[string]interface{}{"state": st})
+	req, _ := http.NewRequest("PUT", srv.URL+"/api/state", bytes.NewReader(b))
+	req.Header.Set("Origin", srv.URL)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out map[string]interface{}
+	json.NewDecoder(resp.Body).Decode(&out)
+	resp.Body.Close()
+	if resp.StatusCode != 200 || out["ok"] != true {
+		t.Fatalf("PUT /api/state: %d %v", resp.StatusCode, out)
+	}
+	/* GET برگرداند؟ */
+	g, _ := http.Get(srv.URL + "/api/state")
+	var payload struct {
+		State State `json:"state"`
+	}
+	json.NewDecoder(g.Body).Decode(&payload)
+	g.Body.Close()
+	if len(payload.State.Products) != 2 {
+		t.Fatalf("GET /api/state: %+v", payload.State)
+	}
+	if payload.State.Company.Logo == "" || !strings.HasPrefix(payload.State.Company.Logo, "/files/") {
+		t.Fatalf("عکس در GET: %q", payload.State.Company.Logo)
+	}
+	c, _ := app.Store.Counts()
+	/* dedup: دو عکس محصول هم‌محتوا → ۱ فایل + ۱ لوگو = ۲ */
+	if c.Files != 2 {
+		t.Fatalf("فایل‌ها: %+v", c)
+	}
+}
+
+func TestServerMigrateIdempotent(t *testing.T) {
+	_, srv := newTestApp(t)
+	st := sampleState(3)
+	b, _ := json.Marshal(map[string]interface{}{"state": st})
+	doPost := func() (int, map[string]interface{}) {
+		req, _ := http.NewRequest("POST", srv.URL+"/api/migrate", bytes.NewReader(b))
+		req.Header.Set("Origin", srv.URL)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out map[string]interface{}
+		json.NewDecoder(resp.Body).Decode(&out)
+		resp.Body.Close()
+		return resp.StatusCode, out
+	}
+	code, out := doPost()
+	if code != 200 {
+		t.Fatalf("مهاجرت اول: %d %v", code, out)
+	}
+	/* دوباره همان داده → idempotent (بدون تکثیر) */
+	code2, out2 := doPost()
+	if code2 != 200 {
+		t.Fatalf("مهاجرت دوم باید alreadyDone شود: %d %v", code2, out2)
+	}
+	if out2["alreadyDone"] != true {
+		t.Fatalf("مهاجرت دوم باید alreadyDone باشد: %v", out2)
+	}
+	/* دادهٔ دیگر → 409 */
+	other := sampleState(1)
+	ob, _ := json.Marshal(map[string]interface{}{"state": other})
+	req, _ := http.NewRequest("POST", srv.URL+"/api/migrate", bytes.NewReader(ob))
+	req.Header.Set("Origin", srv.URL)
+	resp, _ := http.DefaultClient.Do(req)
+	resp.Body.Close()
+	if resp.StatusCode != 409 {
+		t.Fatalf("مهاجرت دادهٔ متفاوت باید ۴۰۹ شود؛ %d", resp.StatusCode)
+	}
+}
+
+func TestServerMigrateInvalidRejected(t *testing.T) {
+	app, srv := newTestApp(t)
+	b, _ := json.Marshal(map[string]interface{}{"state": map[string]interface{}{"junk": true}})
+	req, _ := http.NewRequest("POST", srv.URL+"/api/migrate", bytes.NewReader(b))
+	req.Header.Set("Origin", srv.URL)
+	resp, _ := http.DefaultClient.Do(req)
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 400 {
+		t.Fatalf("دادهٔ نامعتبر باید ۴۰۰ شود؛ %d %s", resp.StatusCode, body)
+	}
+	/* دیتابیس دست‌نخورده: هیچ ردیفی وارد نشده */
+	c, _ := app.Store.Counts()
+	if c.Products != 0 {
+		t.Fatalf("دادهٔ نامعتبر نباید نوشته شود: %+v", c)
+	}
+}
+
+func TestServerFilesTraversal403(t *testing.T) {
+	_, srv := newTestApp(t)
+	for _, p := range []string{
+		"/files/../../etc/passwd",
+		"/files/images/../../database/list-gheimat.db",
+		"/files/",
+	} {
+		resp, err := http.Get(srv.URL + p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode == 200 {
+			t.Fatalf("traversal نباید ۲۰۰ بدهد: %s", p)
+		}
+	}
+}
+
+/* SQL خام — اطمینان از FK enforcing */
+func TestForeignKeyEnforced(t *testing.T) {
+	s, _ := newTestStore(t)
+	if _, err := s.SaveState(sampleState(1), ValidateReport{}); err != nil {
+		t.Fatal(err)
+	}
+	/* FK خام روشن است: درج محصول با category ناشناخته باید رد شود */
+	_, err := s.db.Exec("INSERT INTO products(id,category_id,name) VALUES('px','no-such-cat','x')")
+	if err == nil {
+		t.Fatal("FK باید فعال باشد (درج دستهٔ ناشناخته رد نشد)")
+	}
+	if _, err := s.db.Exec("INSERT INTO products(id,name) VALUES('pk','ok')"); err != nil {
+		t.Fatalf("درج سالم نباید خطا بدهد: %v", err)
+	}
+	var _ = sql.ErrNoRows
+}

@@ -28,6 +28,12 @@
   var SVG_B64_RE = /^data:image\/svg\+xml;base64,[A-Za-z0-9+\/=\s]+$/;
   var SVG_UTF8_RE = /^data:image\/svg\+xml;charset=utf-8,[!-~]+$/; /* فقط کاراکترهای چاپی URI-safe */
 
+  /* فایل موتور Portable (فاز ۲): آدرس نسبی که موتور محلی می‌سازد.
+     فقط مسیرهای images/documents با نام‌های امن [a-z0-9-_] —
+     بدون «..»، بدون نقطهٔ آغازین، بدون پارامتر/fragment (ضد Path Traversal). */
+  var ENGINE_FILE_RE = /^\/files\/(images|documents)\/[a-z0-9][a-z0-9_\-]*(\.[a-z0-9]{1,8})?(\/[a-z0-9][a-z0-9_\-]*(\.[a-z0-9]{1,8})?)*$/;
+  var ENGINE_FILE_MAX = 300;
+
   /* پروتکل‌های مجاز لینک (موجه نیستیم؛ بقیهٔ schemeها رد می‌شوند) */
   var URL_OK_RE = /^(https?:\/\/|mailto:|tel:)/i;
   var URL_REL_OK_RE = /^(#|\/|\.\.?\/)/;
@@ -80,13 +86,16 @@
   }
 
   /* ---------------- تصاویر ---------------- */
-  /* فقط Data URL تصویری با MIME مجاز؛ طول محدود؛ بدون امکان خروج از صفت src */
+  /* فقط Data URL تصویری با MIME مجاز یا آدرس فایل موتور با شکل امن؛ طول محدود؛ بدون امکان خروج از صفت src */
   function isImage(v) {
     if (typeof v !== 'string' || !v) return false;
     if (v.length > MAX.imgDataUrl) return false;
     if (IMG_RE.test(v) || SVG_B64_RE.test(v) || SVG_UTF8_RE.test(v)) {
       /* svg در <img> اسکریپت اجرا نمی‌کند؛ b64/URI-encode هم قابل خروج از صفت نیست */
       return true;
+    }
+    if (v.charAt(0) === '/' && v.length <= ENGINE_FILE_MAX && ENGINE_FILE_RE.test(v)) {
+      return true;   /* آدرس نسبی هم‌مبدأ موتور محلی؛ در حالت LocalStorage هرگز رخ نمی‌دهد */
     }
     return false;
   }

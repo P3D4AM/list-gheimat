@@ -13,6 +13,7 @@
     assets/fonts/*-sub.woff2    — فونت‌های زیرمجموعهٔ درون‌سازی‌شده
     assets/libs/*.min.js        — کتابخانه‌های شخص ثالث
 """
+import argparse
 import base64
 import re
 import sys
@@ -28,13 +29,17 @@ DEFAULT_OUT = ROOT / 'list-gheimat.html'
 CSS_TOKENS = {'__FONT_400__': 'Regular', '__FONT_500__': 'Medium', '__FONT_700__': 'Bold'}
 
 # ترتیب درج اسکریپت‌ها مهم است (وابستگی خطی؛ بدون سیستم ماژول)
-# — دقیقاً همان ترتیب نسخهٔ ۱.۱.۰ برای سازگاری بایتی.
+# storage.js باید قبل از core.js باشد (core از LGStore استفاده می‌کند — فاز ۲ Portable).
 JS_PARTS = [
     'modules/utils.js', 'modules/validation.js',
-    'modules/demo-assets.js', 'modules/core.js', 'modules/demo.js',
+    'modules/storage.js', 'modules/demo-assets.js', 'modules/core.js', 'modules/demo.js',
     'exporters/xlsx.js', 'exporters/pdf.js', 'exporters/pptx.js',
     'modules/render.js', 'modules/export.js', 'modules/ui.js',
 ]
+
+# حالت Build: standalone (تک‌فایل مستقل — ذخیره LocalStorage) یا
+# engine (نسخهٔ Portable — ذخیره در SQLite از طریق موتور محلی؛ فاز ۲ مأموریت)
+BUILD_MODES = ('standalone', 'engine')
 
 
 def read(p: Path) -> str:
@@ -51,7 +56,9 @@ def js_safe(code: str) -> str:
     return code.replace('</script', '<\\/script').replace('<!--', '<\\!--')
 
 
-def build() -> str:
+def build(mode='standalone') -> str:
+    if mode not in BUILD_MODES:
+        raise SystemExit(f'حالت Build نامعتبر: {mode} (مجاز: {BUILD_MODES})')
     html = read(SRC / 'template.html')
 
     # آیکون‌ها → عنصر با data-icon
@@ -68,15 +75,16 @@ def build() -> str:
     html = html.replace('__LIB_DOM2IMG__', js_safe(read(LIBS / 'dom-to-image-more.min.js')))
     html = html.replace('__LIB_PPTX__', js_safe(read(LIBS / 'pptxgen.bundle.min.js')))
 
-    # اسکریپت‌های برنامه
+    # اسکریپت‌های برنامه (توکن حالت ذخیره‌سازی در storage.js جایگزین می‌شود)
     parts = []
     for rel in JS_PARTS:
         p = SRC / rel
         if not p.exists():
-            if rel == 'modules/validation.js':
-                continue  # در انتقال تدریجی؛ در فاز ۱ اضافه می‌شود
             raise SystemExit(f'فایل منبع پیدا نشد: {p}')
-        parts.append(read(p))
+        code = read(p)
+        if rel == 'modules/storage.js':
+            code = code.replace('__BUILD_MODE__', mode)
+        parts.append(code)
     html = html.replace('__JS_ALL__', js_safe('\n\n'.join(parts)))
 
     # بررسی توکن جامانده
@@ -88,12 +96,17 @@ def build() -> str:
 
 
 def main():
-    outs = [Path(a) for a in sys.argv[1:]] or [DEFAULT_OUT]
-    html = build()
+    ap = argparse.ArgumentParser(description='سازندهٔ اپلیکیشن لیست قیمت‌ساز')
+    ap.add_argument('outs', nargs='*', help='مسیر(های) خروجی؛ پیش‌فرض list-gheimat.html')
+    ap.add_argument('--mode', choices=BUILD_MODES, default='standalone',
+                    help='standalone: تک‌فایل مستقل (LocalStorage) | engine: نسخهٔ Portable (موتور محلی/SQLite)')
+    args = ap.parse_args()
+    outs = [Path(a) for a in args.outs] or [DEFAULT_OUT]
+    html = build(args.mode)
     for out in outs:
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(html, encoding='utf-8')
-        print(f'OK — {out} ({out.stat().st_size / 1024:.0f} KB)')
+        print(f'OK — {out} ({out.stat().st_size / 1024:.0f} KB, mode={args.mode})')
 
 
 if __name__ == '__main__':

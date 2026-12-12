@@ -16,7 +16,8 @@ __APP_CSS__
     <div class="brand">
       <span class="logo-mark" id="brandMark"></span>
       <span>لیست قیمت‌ساز</span>
-      <span class="ver">نسخهٔ ۱٫۰</span>
+      <span class="ver">نسخهٔ ۱٫۲۰</span>
+      <span class="ver" id="modeBadge" hidden title="ذخیره‌سازی در پوشهٔ Data (SQLite) — جابه‌جایی کل پوشه، اطلاعات را هم جابه‌جا می‌کند">· پرتابل</span>
     </div>
     <div class="save-state" id="saveState"><span></span></div>
     <div class="topbar-actions">
@@ -133,6 +134,21 @@ __APP_CSS__
           <div class="demo-btns">
             <button class="btn btn-outline" id="demoSeed" title="جایگزینی اطلاعات فعلی با داده‌های نمونه">__I_RESTORE__ بازگرداندن دادهٔ نمونه</button>
             <button class="btn btn-danger" id="demoZero" title="پاک‌کردن همهٔ اطلاعات برای شروع از صفر">__I_TRASH__ شروع از صفر</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- کارت داده‌های پرتابل — فقط در حالت موتور محلی نمایش داده می‌شود (فاز ۲) -->
+      <div class="card engine-only" id="portableCard" hidden>
+        <h3>__I_SHIELD__ داده‌های پرتابل</h3>
+        <div class="sub">در این نسخه، اطلاعات در پوشهٔ <b>Data</b> کنار برنامه (پایگاه دادهٔ SQLite + فایل‌های عکس) ذخیره می‌شود؛ با جابه‌جایی کل پوشهٔ برنامه، همهٔ اطلاعات هم همراه آن می‌آید. پشتیبان کامل (ZIP) شامل دیتابیس، عکس‌ها و تنظیمات است و می‌توانید آن را روی هر سیستم دیگری بازیابی کنید.</div>
+        <div class="demo-manage">
+          <div class="demo-status" id="portableStatus">—</div>
+          <div class="demo-btns">
+            <button class="btn btn-outline" id="zipBackup" title="ساخت فایل ZIP شامل دیتابیس + همهٔ عکس‌ها و تنظیمات">__I_SAVE__ پشتیبان کامل (ZIP)</button>
+            <button class="btn btn-outline" id="zipRestoreBtn" title="بازیابی کل اطلاعات از فایل ZIP">__I_RESTORE__ بازیابی کامل</button>
+            <input type="file" id="zipRestoreFile" accept=".zip,application/zip" style="display:none">
+            <button class="btn btn-danger" id="legacyWipe" title="حذف داده‌های قدیمی مرورگر — فقط بعد از اطمینان از مهاجرت موفق" hidden>__I_TRASH__ حذف نسخهٔ مرورگری</button>
           </div>
         </div>
       </div>
@@ -312,6 +328,9 @@ __APP_CSS__
         این برنامه یک فایل مستقل است و بدون اینترنت کار می‌کند. اطلاعات در همین مرورگر ذخیره می‌شود؛ برای انتقال به سیستم دیگر از <b>پشتیبان‌گیری</b> (دریافت و بازیابی فایل JSON) استفاده کنید.
         دکمهٔ <b>«تیره»</b> در نوار بالا، حالت شب برنامه را روشن/خاموش می‌کند (روی خروجی‌ها اثری ندارد). در پایین تب «شرکت و تنظیمات» هم بخش <b>«داده‌های نمونه و شروع از صفر»</b> هست؛ از آنجا می‌توانید داده‌های نمونه را پاک کنید یا هر وقت خواستید دوباره برگردانید.
         مرورگرهای پیشنهادی: Chrome ،Edge یا Firefox جدید.
+      </div>
+      <div class="help-note engine-only" id="helpEngine" hidden>
+        <b>نسخهٔ پرتابل:</b> اطلاعات شما در پوشهٔ Data کنار برنامه (پایگاه دادهٔ SQLite و فایل‌های عکس) ذخیره می‌شود، نه در مرورگر. برای انتقال به فلش یا سیستم دیگر، کل پوشهٔ برنامه را کپی کنید یا از <b>«پشتیبان کامل (ZIP)»</b> در تب «شرکت و تنظیمات» فایل پشتیبان بگیرید. اگر قبلاً از نسخهٔ مرورگری استفاده می‌کردید، داده‌های آن به‌صورت خودکار پیشنهاد مهاجرت داده می‌شود و تا تأیید شما دست‌نخورده می‌ماند.
       </div>
     </div>
   </div>
