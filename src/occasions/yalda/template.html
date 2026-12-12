@@ -1,0 +1,1191 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>لیست قیمت شب یلدا ۱۴۰۵</title>
+<meta name="description" content="لندینگ‌پیج مناسبتی شب یلدا — با پنل مدیریت، ویرایش اقلام و تخفیف‌ها و ساخت PDF از صفحه.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='38' r='22' fill='%23c62b45'/%3E%3Cpath d='M24 10l8 8 8-8 3 10H21z' fill='%23e9b949'/%3E%3C/svg%3E">
+<style>
+@font-face{font-family:Vazirmatn;font-weight:400;font-display:swap;src:url(data:font/woff2;base64,__FONT_400__) format('woff2')}
+@font-face{font-family:Vazirmatn;font-weight:500;font-display:swap;src:url(data:font/woff2;base64,__FONT_500__) format('woff2')}
+@font-face{font-family:Vazirmatn;font-weight:700;font-display:swap;src:url(data:font/woff2;base64,__FONT_700__) format('woff2')}
+:root{
+  --night:#0b1030; --night2:#1c2554; --night3:#2b3468;
+  --pome:#c62b45; --pome-dark:#8f1d33; --pome-lite:#e0506a;
+  --gold:#e9b949; --gold-lite:#f5d788;
+  --cream:#fbf3e6; --cream2:#f3e7d3; --ink:#2b2136; --ink-soft:#6b5f77;
+  --white:#ffffff;
+  --r-lg:20px; --r-md:14px; --r-sm:10px;
+  --shadow:0 10px 30px rgba(43,33,54,.10);
+  --shadow-lg:0 18px 50px rgba(11,16,48,.35);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{font-family:Vazirmatn,Tahoma,sans-serif;font-size:17px;line-height:1.9;color:var(--ink);
+  background:var(--cream);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+body.lock{overflow:hidden}
+.wrap{max-width:1080px;margin-inline:auto;padding-inline:22px}
+h1,h2,h3{line-height:1.5}
+a{color:inherit;text-decoration:none}
+button{font-family:inherit;cursor:pointer;border:none;background:none}
+
+/* ---------- NAV ---------- */
+.nav{position:sticky;top:0;z-index:50;background:rgba(11,16,48,.86);backdrop-filter:blur(12px);
+  border-bottom:1px solid rgba(233,185,73,.25)}
+.nav-in{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:60px}
+.brand{display:flex;align-items:center;gap:10px;color:var(--gold-lite);font-weight:700;font-size:1.05rem;white-space:nowrap}
+.brand svg,.bicon svg{width:30px;height:30px;flex:none}
+.bicon img{width:30px;height:30px;object-fit:contain;border-radius:7px}
+.nav-links{display:flex;align-items:center;gap:26px;font-size:.95rem;color:#e8e6f5}
+.nav-links a{opacity:.85;transition:.2s}
+.nav-links a:hover{opacity:1;color:var(--gold-lite)}
+.nav-cta{background:linear-gradient(135deg,var(--pome),var(--pome-dark));color:#fff;
+  padding:8px 18px;border-radius:999px;font-size:.92rem;font-weight:700;box-shadow:0 4px 14px rgba(198,43,69,.4)}
+.nav-cta:hover{transform:translateY(-1px)}
+
+/* ---------- HERO ---------- */
+.hero{position:relative;color:#fff;overflow:hidden;
+  background:radial-gradient(1100px 500px at 85% -10%,#2b3468 0%,transparent 55%),
+             radial-gradient(900px 480px at 8% 110%,#231c5e 0%,transparent 60%),
+             linear-gradient(180deg,var(--night) 0%,var(--night2) 100%)}
+.hero::before{content:'';position:absolute;inset:0;pointer-events:none;
+  background-image:
+   radial-gradient(2px 2px at 12% 18%,#fff 45%,transparent 55%),
+   radial-gradient(1.6px 1.6px at 28% 62%,#ffe9b0 45%,transparent 55%),
+   radial-gradient(2px 2px at 45% 12%,#fff 45%,transparent 55%),
+   radial-gradient(1.5px 1.5px at 62% 40%,#fff 45%,transparent 55%),
+   radial-gradient(2px 2px at 74% 16%,#ffe9b0 45%,transparent 55%),
+   radial-gradient(1.6px 1.6px at 86% 58%,#fff 45%,transparent 55%),
+   radial-gradient(1.8px 1.8px at 95% 30%,#fff 45%,transparent 55%),
+   radial-gradient(1.4px 1.4px at 55% 78%,#ffe9b0 45%,transparent 55%),
+   radial-gradient(1.6px 1.6px at 35% 88%,#fff 45%,transparent 55%),
+   radial-gradient(2px 2px at 68% 92%,#fff 45%,transparent 55%);
+  animation:twinkle 5s ease-in-out infinite alternate}
+@keyframes twinkle{0%{opacity:.55}100%{opacity:1}}
+.hero-in{position:relative;display:grid;grid-template-columns:1.15fr .85fr;gap:34px;align-items:center;
+  padding-block:74px 64px}
+.chip{display:inline-flex;align-items:center;gap:8px;background:rgba(233,185,73,.14);
+  border:1px solid rgba(233,185,73,.45);color:var(--gold-lite);border-radius:999px;
+  padding:6px 16px;font-size:.88rem;font-weight:500}
+.hero h1{font-size:clamp(2.3rem,5.6vw,3.9rem);font-weight:700;margin-top:20px;color:#fff}
+.hero h1 em{font-style:normal;color:var(--gold)}
+.hero-sub{margin-top:14px;font-size:clamp(1.02rem,2.2vw,1.22rem);color:#c9c7e6;max-width:34ch}
+.count{direction:rtl;display:flex;flex-wrap:wrap;gap:12px;margin-top:30px}
+.cb{background:rgba(255,255,255,.07);border:1px solid rgba(233,185,73,.35);border-radius:var(--r-md);
+  min-width:86px;padding:12px 8px 10px;text-align:center}
+.cb b{display:block;font-size:2rem;font-weight:700;color:var(--gold);line-height:1.2;font-variant-numeric:tabular-nums}
+.cb span{font-size:.85rem;color:#b9b7dd}
+.cb-done{min-width:auto;padding:12px 26px}
+.cb-done b{font-size:1.3rem}
+.hero-btns{display:flex;flex-wrap:wrap;gap:14px;margin-top:34px}
+.btn{display:inline-flex;align-items:center;gap:9px;border-radius:999px;padding:13px 28px;
+  font-size:1rem;font-weight:700;transition:.2s}
+.btn svg{width:19px;height:19px}
+.btn-pome{background:linear-gradient(135deg,var(--pome),var(--pome-dark));color:#fff;
+  box-shadow:0 10px 26px rgba(198,43,69,.45)}
+.btn-pome:hover{transform:translateY(-2px);box-shadow:0 14px 32px rgba(198,43,69,.55)}
+.btn-ghost{border:1.5px solid rgba(233,185,73,.6);color:var(--gold-lite)}
+.btn-ghost:hover{background:rgba(233,185,73,.12)}
+/* hero art */
+.hero-art{position:relative;display:flex;justify-content:center;align-items:center;min-height:300px}
+.pome-big{width:min(300px,58vw);height:auto;filter:drop-shadow(0 24px 44px rgba(0,0,0,.45));
+  animation:floaty 6.5s ease-in-out infinite}
+.melon{position:absolute;bottom:-8px;left:2%;width:min(130px,26vw);height:auto;
+  filter:drop-shadow(0 14px 24px rgba(0,0,0,.4));animation:floaty 7.5s .9s ease-in-out infinite}
+.walnut-hero{position:absolute;top:0;right:4%;width:min(96px,20vw);height:auto;
+  filter:drop-shadow(0 12px 20px rgba(0,0,0,.4));animation:floaty 8s .4s ease-in-out infinite}
+@keyframes floaty{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-16px) rotate(2deg)}}
+.hero-moon{position:absolute;top:26px;left:8%;width:74px;height:74px;border-radius:50%;
+  background:radial-gradient(circle at 34% 34%,var(--gold-lite),var(--gold));
+  box-shadow:0 0 44px 12px rgba(233,185,73,.35)}
+.hero-moon::after{content:'';position:absolute;top:-9px;left:-15px;width:72px;height:72px;
+  border-radius:50%;background:var(--night)}
+.hero-img{display:none;max-width:min(340px,70vw);max-height:340px;object-fit:contain;
+  border-radius:18px;filter:drop-shadow(0 22px 40px rgba(0,0,0,.45));animation:floaty 7s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.hero::before,.pome-big,.melon,.walnut-hero,.hero-img{animation:none}}
+
+/* ---------- ITEMS ---------- */
+.items{padding-block:76px 66px;position:relative}
+.sec-head{text-align:center;max-width:60ch;margin-inline:auto}
+.sec-head h2{font-size:clamp(1.6rem,3.6vw,2.3rem);font-weight:700;color:var(--ink)}
+.sec-head h2 b{color:var(--pome)}
+.sec-head p{margin-top:10px;color:var(--ink-soft);font-size:1.02rem}
+.bought-bar{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;
+  margin-top:26px;background:var(--white);border:1px solid #eadfce;border-radius:var(--r-md);
+  padding:12px 18px;box-shadow:var(--shadow)}
+.bought-bar .cnt{display:flex;align-items:center;gap:10px;font-weight:700;color:var(--ink)}
+.cnt svg{width:22px;height:22px;color:var(--pome)}
+.cnt b{color:var(--pome);font-variant-numeric:tabular-nums}
+.reset{color:var(--ink-soft);font-size:.92rem;border-bottom:1px dashed var(--ink-soft);padding-bottom:2px;transition:.2s}
+.reset:hover{color:var(--pome);border-color:var(--pome)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(236px,1fr));gap:18px;margin-top:26px}
+.card{position:relative;background:var(--white);border:1px solid #eadfce;border-radius:var(--r-lg);
+  padding:22px 18px 18px;text-align:center;box-shadow:var(--shadow);cursor:pointer;
+  transition:transform .22s,box-shadow .22s,border-color .22s;overflow:hidden}
+.card::before{content:'';position:absolute;inset-inline:0;top:0;height:5px;
+  background:linear-gradient(90deg,var(--pome),var(--gold))}
+.card:hover{transform:translateY(-4px);box-shadow:0 16px 36px rgba(143,29,51,.14);border-color:#e3c9a0}
+.card .ic{width:62px;height:62px;margin-inline:auto}
+.card .ic svg{width:62px;height:62px}
+.card .ic .ci{width:62px;height:62px;object-fit:cover;border-radius:12px;border:1px solid #eadfce}
+.card h3{font-size:1.13rem;font-weight:700;margin-top:10px;color:var(--ink)}
+.card .tags{display:flex;justify-content:center;gap:8px;margin-top:6px;flex-wrap:wrap}
+.tag{font-size:.78rem;color:var(--ink-soft);background:var(--cream);border-radius:999px;padding:2px 11px}
+.price-wrap{margin-top:12px}
+.card .price{font-size:1.72rem;font-weight:700;color:var(--pome-dark);
+  line-height:1.3;font-variant-numeric:tabular-nums}
+.card .price small{display:block;font-size:.78rem;font-weight:500;color:var(--ink-soft)}
+.off-line{display:flex;justify-content:center;align-items:center;gap:8px;margin-top:4px}
+.off-line s{color:var(--ink-soft);font-size:.92rem;font-variant-numeric:tabular-nums}
+.offb{background:linear-gradient(135deg,var(--gold),#d29a2b);color:#fff;font-size:.78rem;
+  font-weight:700;border-radius:999px;padding:2px 11px;white-space:nowrap}
+/* bought state */
+.card.bought{opacity:.55;border-color:#dcd3c4}
+.card.bought h3{text-decoration:line-through;text-decoration-thickness:2px;text-decoration-color:var(--pome)}
+.card.bought .ic{filter:grayscale(.85)}
+.tick{position:absolute;top:14px;inset-inline-end:14px;width:30px;height:30px;border-radius:50%;
+  background:linear-gradient(135deg,#2e9e5b,#20713f);display:flex;align-items:center;justify-content:center;
+  opacity:0;transform:scale(.4);transition:.25s;box-shadow:0 4px 10px rgba(32,113,63,.4)}
+.tick svg{width:16px;height:16px;color:#fff}
+.card.bought .tick{opacity:1;transform:scale(1)}
+.hint{text-align:center;margin-top:20px;color:var(--ink-soft);font-size:.92rem}
+.hint svg{width:16px;height:16px;vertical-align:-3px;margin-inline-end:5px;color:var(--gold)}
+
+/* ---------- ABOUT ---------- */
+.about{background:linear-gradient(180deg,var(--white) 0%,var(--cream) 100%);
+  padding-block:70px;border-block:1px solid #eadfce}
+.about-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:20px;margin-top:34px}
+.fact{background:var(--cream);border:1px solid #eadfce;border-radius:var(--r-lg);padding:28px 24px;box-shadow:var(--shadow)}
+.fact .fic{width:52px;height:52px;border-radius:var(--r-md);display:flex;align-items:center;justify-content:center;
+  background:linear-gradient(135deg,rgba(198,43,69,.14),rgba(233,185,73,.18))}
+.fact .fic svg{width:28px;height:28px;color:var(--pome)}
+.fact h3{margin-top:14px;font-size:1.08rem;font-weight:700}
+.fact p{margin-top:8px;font-size:.95rem;color:var(--ink-soft)}
+
+/* ---------- CTA ---------- */
+.cta{position:relative;color:#fff;overflow:hidden;padding-block:78px;
+  background:radial-gradient(800px 420px at 50% -20%,#2b3468 0%,transparent 60%),
+             linear-gradient(180deg,var(--night2),var(--night))}
+.cta-in{position:relative;text-align:center;max-width:62ch;margin-inline:auto}
+.cta h2{font-size:clamp(1.7rem,3.8vw,2.4rem);font-weight:700;color:#fff}
+.cta h2 em{font-style:normal;color:var(--gold)}
+.cta p{margin-top:14px;color:#c9c7e6;font-size:1.04rem}
+.feats{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-top:26px}
+.feat{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.07);
+  border:1px solid rgba(233,185,73,.35);border-radius:999px;padding:9px 18px;font-size:.95rem;color:#eeeaf8}
+.feat svg{width:17px;height:17px;color:var(--gold)}
+.cta .btn{margin-top:34px}
+.cta-note{margin-top:16px;font-size:.85rem;color:#8f8db8}
+
+/* ---------- FOOTER ---------- */
+footer{background:var(--night);color:#a9a7cc;padding-block:34px;border-top:1px solid rgba(233,185,73,.22)}
+.foot-in{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.foot-in .fb{display:flex;align-items:center;gap:9px;font-weight:700;color:var(--gold-lite)}
+.foot-in .fb svg,.bicon svg{width:24px;height:24px}
+.foot-links{display:flex;gap:20px;font-size:.92rem}
+.foot-links a:hover{color:var(--gold-lite)}
+.foot-sub{font-size:.85rem;color:#7c7aa3}
+
+/* ---------- FABS ---------- */
+.fabs{position:fixed;bottom:18px;inset-inline-end:18px;z-index:60;display:flex;flex-direction:column;gap:10px}
+.fab{display:inline-flex;align-items:center;gap:9px;padding:12px 20px;border-radius:999px;
+  font-weight:700;font-size:.98rem;box-shadow:0 10px 26px rgba(11,16,48,.35);transition:.2s}
+.fab svg{width:18px;height:18px}
+.fab-main{background:linear-gradient(135deg,var(--pome),var(--pome-dark));color:#fff}
+.fab-main:hover{transform:translateY(-2px)}
+.fab-alt{background:var(--white);color:var(--pome-dark);border:1.5px solid var(--pome-lite)}
+.fab-alt:hover{transform:translateY(-2px);background:var(--cream)}
+
+/* ---------- MODAL (پنل مدیریت) ---------- */
+.modal{position:fixed;inset:0;z-index:100;display:none}
+.modal.open{display:block}
+.modal-ov{position:absolute;inset:0;background:rgba(11,16,48,.58);backdrop-filter:blur(3px)}
+.modal-card{position:relative;margin:4vh auto 4vh;width:calc(100% - 26px);max-width:920px;max-height:92vh;
+  display:flex;flex-direction:column;background:var(--white);border-radius:18px;overflow:hidden;
+  box-shadow:0 30px 80px rgba(0,0,0,.45);border-top:5px solid var(--pome);
+  transform:scale(.96);opacity:0;transition:.22s}
+.modal.open .modal-card{transform:scale(1);opacity:1}
+.m-head{display:flex;justify-content:space-between;align-items:center;padding:13px 20px;
+  background:linear-gradient(135deg,var(--night2),var(--night3));color:#fff}
+.m-head h2{font-size:1.08rem;font-weight:700}
+.mclose{width:36px;height:36px;border-radius:10px;color:#fff;background:rgba(255,255,255,.14);
+  display:flex;align-items:center;justify-content:center;transition:.15s}
+.mclose:hover{background:rgba(255,255,255,.28)}
+.mclose svg{width:18px;height:18px}
+.m-tabs{display:flex;gap:6px;padding:10px 14px;background:var(--cream);border-bottom:1px solid #eadfce;overflow-x:auto}
+.m-tabs button{flex:none;padding:8px 16px;border-radius:999px;font-size:.93rem;color:var(--ink-soft);
+  border:1px solid transparent;transition:.15s}
+.m-tabs button:hover{color:var(--ink)}
+.m-tabs button.on{background:var(--pome);color:#fff;border-color:var(--pome)}
+.m-body{overflow:auto;padding:18px 20px;flex:1;-webkit-overflow-scrolling:touch}
+.tabpane{display:none}
+.tabpane.on{display:block}
+.pnote{font-size:.9rem;color:var(--ink-soft);background:var(--cream);border:1px solid #eadfce;
+  border-radius:11px;padding:10px 14px;line-height:1.9;margin-bottom:14px}
+/* rows of items */
+.irow-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:0 10px 4px;
+  font-size:.75rem;color:var(--ink-soft)}
+.irow-head span{font-weight:500}
+.irow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px;background:var(--cream);
+  border:1px solid #eadfce;border-radius:12px;margin-bottom:10px}
+.ithumb{width:46px;height:46px;border-radius:10px;background:#fff;border:1px solid #eadfce;
+  display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none}
+.ithumb img{width:100%;height:100%;object-fit:cover}
+.ithumb svg{width:34px;height:34px}
+.irow input,.irow select{padding:8px 10px;border:1px solid #e0d5c2;border-radius:9px;
+  font-family:inherit;font-size:.92rem;background:#fff;color:var(--ink);min-width:0}
+.irow input:focus,.irow select:focus{outline:2px solid var(--gold-lite);border-color:var(--gold)}
+.iw-name{flex:1 1 140px}
+.iw-p,.iw-old{width:92px}
+.iw-u,.iw-c{width:86px}
+.iw-ic{width:134px}
+.ibtn{width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;
+  flex:none;border:1px solid #e0d5c2;background:#fff;cursor:pointer;transition:.15s;color:var(--ink)}
+.ibtn svg{width:18px;height:18px}
+.ibtn:hover{border-color:var(--gold);background:var(--cream)}
+.ibtn.danger:hover{border-color:var(--pome);color:var(--pome);background:#fdf0f3}
+.addbtn{width:100%;padding:12px;border:2px dashed #d9cbae;border-radius:12px;background:transparent;
+  font-weight:700;color:var(--pome-dark);font-size:.98rem;transition:.15s}
+.addbtn:hover{background:var(--cream);border-color:var(--gold)}
+.addbtn svg{width:18px;height:18px;vertical-align:-4px;margin-inline-start:6px}
+/* text fields */
+.tfield{margin-bottom:14px}
+.tfield label{display:block;font-size:.85rem;color:var(--ink-soft);margin-bottom:6px;font-weight:500}
+.tfield input,.tfield textarea{width:100%;padding:10px 12px;border:1.5px solid #e0d5c2;border-radius:11px;
+  font-family:inherit;font-size:.98rem;background:#fff;color:var(--ink)}
+.tfield input:focus,.tfield textarea:focus{outline:2px solid var(--gold-lite);border-color:var(--gold)}
+.tfield textarea{min-height:76px;resize:vertical;line-height:1.9}
+.tsec{font-size:.95rem;font-weight:700;color:var(--pome-dark);margin:20px 0 10px;
+  padding-bottom:6px;border-bottom:2px solid var(--cream2)}
+.tsec:first-child{margin-top:0}
+/* pdf opts */
+.popt{display:flex;flex-direction:column;gap:5px}
+.popt label{display:flex;gap:10px;align-items:center;padding:7px 12px;border:1px solid #eadfce;
+  border-radius:11px;background:var(--cream);cursor:pointer;font-size:.93rem;line-height:1.5;color:var(--ink)}
+.popt label:hover{border-color:var(--gold)}
+.popt label.sub{margin-inline-start:34px;background:#fff;font-size:.88rem;
+  border-inline-start:3px dashed var(--gold)}
+.popt input[type=checkbox]{width:19px;height:19px;accent-color:var(--pome);flex:none;cursor:pointer}
+.pdfbtn{margin-top:12px;width:100%;display:inline-flex;align-items:center;justify-content:center;gap:10px;
+  padding:13px;border-radius:13px;background:linear-gradient(135deg,var(--pome),var(--pome-dark));
+  color:#fff;font-weight:700;font-size:1.02rem;box-shadow:0 10px 26px rgba(198,43,69,.35);transition:.2s}
+.pdfbtn:hover{transform:translateY(-2px)}
+.pdfbtn svg{width:20px;height:20px}
+/* images pane */
+.imgrow{display:flex;gap:14px;align-items:center;padding:14px;border:1px solid #eadfce;
+  border-radius:14px;background:var(--cream);margin-bottom:12px;flex-wrap:wrap}
+.imgprev{width:86px;height:86px;border-radius:12px;background:#fff;border:1px dashed #d9cbae;
+  display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none}
+.imgprev img{width:100%;height:100%;object-fit:cover}
+.imgprev svg{width:44px;height:44px;opacity:.45}
+.imginfo{flex:1;min-width:150px}
+.imginfo h4{font-size:.98rem;font-weight:700}
+.imginfo p{font-size:.82rem;color:var(--ink-soft)}
+.imgacts{display:flex;gap:8px;flex-wrap:wrap}
+.imgbtn{display:inline-flex;align-items:center;gap:7px;padding:9px 16px;border-radius:10px;
+  border:1.5px solid #e0d5c2;background:#fff;font-weight:700;font-size:.9rem;transition:.15s;color:var(--ink)}
+.imgbtn svg{width:16px;height:16px}
+.imgbtn:hover{border-color:var(--gold);background:var(--cream)}
+.imgbtn.danger{color:var(--pome);border-color:#f0c9d1}
+/* backup pane */
+.bbtn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;padding:13px;
+  border-radius:12px;border:1.5px solid #e0d5c2;background:#fff;font-weight:700;font-size:.98rem;
+  margin-bottom:10px;transition:.15s;color:var(--ink)}
+.bbtn svg{width:20px;height:20px}
+.bbtn:hover{border-color:var(--gold);background:var(--cream)}
+.bbtn.danger{color:var(--pome);border-color:#f0c9d1}
+.bbtn.danger:hover{background:#fdf0f3}
+/* toast */
+.toast{position:fixed;bottom:96px;left:50%;transform:translate(-50%,14px);opacity:0;pointer-events:none;
+  background:var(--night2);color:#fff;padding:10px 24px;border-radius:999px;font-size:.95rem;
+  z-index:130;box-shadow:0 12px 30px rgba(11,16,48,.4);transition:.25s;max-width:88vw;text-align:center}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* ---------- RESPONSIVE ---------- */
+@media (max-width:860px){
+  .hero-in{grid-template-columns:1fr;padding-block:56px 48px;text-align:center}
+  .hero-art{min-height:240px;order:-1;margin-bottom:-6px}
+  .count{justify-content:center}
+  .hero-btns{justify-content:center}
+  .hero-sub{margin-inline:auto}
+  .nav-links a:not(.nav-cta){display:none}
+}
+@media (max-width:480px){
+  body{font-size:16px}
+  .wrap{padding-inline:16px}
+  .cb{min-width:72px;padding:10px 6px 8px}
+  .cb b{font-size:1.5rem}
+  .grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
+  .card .price{font-size:1.45rem}
+  .card h3{font-size:1.02rem}
+  .brand{font-size:.95rem}
+  .bought-bar{justify-content:center;text-align:center;gap:10px}
+  .hint{font-size:.93rem}
+  .foot-sub{font-size:.87rem}
+  .tag{font-size:.73rem}
+  .fabs{bottom:12px;inset-inline-end:12px}
+  .fab{padding:10px 15px;font-size:.9rem}
+  .modal-card{max-height:94vh;margin-top:6vh}
+  .m-body{padding:14px}
+  .iw-p,.iw-old{width:78px}
+  .iw-u,.iw-c{width:72px}
+  .iw-ic{width:112px}
+}
+
+/* ---------- PRINT / PDF ---------- */
+@media print{
+  @page{size:A4;margin:10mm}
+  body{background:#fff;font-size:12px;color:var(--ink);
+    -webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .fabs,.modal,.toast{display:none!important}
+  body.lock{overflow:visible}
+  .wrap{max-width:100%;padding-inline:2mm}
+  body.printing .pdf-off{display:none!important}
+  #items.no-prices .price-wrap{display:none!important}
+  /* nav: سرصفحهٔ ساده */
+  nav.nav{position:static;background:#fff;border-bottom:2px solid var(--pome)}
+  .nav-links{display:none}
+  .brand{color:var(--pome-dark)}
+  .brand svg,.bicon svg{width:22px;height:22px}
+  .bicon img{width:22px;height:22px}
+  /* بخش آغازین روی سفید */
+  .hero{background:#fff;color:var(--ink)}
+  .hero::before{display:none}
+  .hero-moon{display:none}
+  .hero-in{grid-template-columns:1fr;padding-block:10px 6px;gap:10px}
+  .hero h1{color:var(--ink)}
+  .hero h1 em{color:var(--pome)}
+  .hero-sub{color:var(--ink-soft)}
+  .chip{background:#fff;border-color:var(--gold);color:#8a6d1f}
+  .cb{background:#fff;border-color:#e0d5c2}
+  .cb b{color:var(--pome-dark)}
+  .cb span{color:var(--ink-soft)}
+  .pome-big{width:150px;filter:none}
+  .melon{width:80px;filter:none}
+  .walnut-hero{width:60px;filter:none}
+  .hero-img{filter:none;max-width:200px;max-height:200px}
+  .hero-art{min-height:0;margin:0}
+  .btn{border:1.5px solid var(--pome);color:var(--pome-dark);background:#fff;
+    box-shadow:none;padding:8px 18px;font-size:.9rem}
+  /* بخش‌ها */
+  .items{padding-block:16px 12px}
+  .about{padding-block:16px;background:#fff;border-block:1px solid #e0d5c2}
+  .cta{background:#fff;padding-block:20px;border-block:1px solid #e0d5c2}
+  .cta h2{color:var(--ink)}
+  .cta h2 em{color:var(--pome)}
+  .cta p{color:var(--ink-soft)}
+  .feat{background:#fff;border-color:#e0d5c2;color:var(--ink)}
+  .feat svg{color:var(--pome-dark)}
+  .cta-note{color:var(--ink-soft)}
+  footer{background:#fff;color:var(--ink-soft);border-top:2px solid var(--pome)}
+  .foot-in .fb{color:var(--pome-dark)}
+  .foot-links a{color:var(--ink)}
+  .foot-sub{color:var(--ink-soft)}
+  .bought-bar .reset{display:none}
+  /* کارت‌ها */
+  .grid{grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
+  .card{border:1px solid #e0d5c2;border-top:4px solid var(--pome);box-shadow:none;
+    break-inside:avoid;page-break-inside:avoid;padding:12px 10px 10px}
+  .card::before{display:none}
+  .card .ic{width:48px;height:48px}
+  .card .ic svg{width:48px;height:48px}
+  .card .ic .ci{width:48px;height:48px}
+  .card h3{font-size:.95rem}
+  .card .price{font-size:1.15rem}
+  .card .price small{font-size:.68rem}
+  .tag{font-size:.66rem;padding:1px 8px}
+  .off-line s{font-size:.88rem}
+  .offb{font-size:.74rem;padding:2px 10px}
+  .fact{background:#fff;border:1px solid #e0d5c2;box-shadow:none;break-inside:avoid;
+    page-break-inside:avoid;padding:14px}
+  .about-grid{gap:12px;margin-top:16px}
+  .sec-head h2{font-size:1.25rem}
+  .sec-head p{font-size:.85rem}
+  .hint{font-size:.75rem}
+  .facts,.feat{break-inside:avoid}
+}
+</style>
+</head>
+<body>
+
+<!-- ================= NAV ================= -->
+<nav class="nav">
+  <div class="wrap nav-in">
+    <a class="brand" href="#hero" aria-label="لیست قیمت شب یلدا">
+      <span class="bicon" id="navLogo">
+        <svg viewBox="0 0 64 64" fill="none"><circle cx="32" cy="38" r="21" fill="#c62b45"/><circle cx="25" cy="33" r="3.4" fill="#e0506a"/><path d="M24 12l8 8 8-8 3.4 9.6H20.6z" fill="#e9b949"/></svg>
+        <img alt="" style="display:none">
+      </span>
+      <span data-t="brand">لیست قیمت شب یلدا</span>
+    </a>
+    <div class="nav-links">
+      <a href="#items" data-t="navItems">اقلام و قیمت‌ها</a>
+      <a href="#about" data-t="navAbout">دربارهٔ شب یلدا</a>
+      <a class="nav-cta" href="#cta" data-t="navCta">لیست قیمت‌ساز آفلاین</a>
+    </div>
+  </div>
+</nav>
+
+<!-- ================= HERO ================= -->
+<header class="hero" id="hero">
+  <div class="hero-moon" aria-hidden="true"></div>
+  <div class="wrap hero-in">
+    <div>
+      <span class="chip">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z" fill="#e9b949"/></svg>
+        <span data-t="chip">سه‌شنبه ۳۰ آذر ۱۴۰۵ — ۲۱ دسامبر ۲۰۲۶</span>
+      </span>
+      <h1><span data-t="heroTitle">شب یلدا</span> <em data-t="heroAccent">مبارک</em></h1>
+      <p class="hero-sub" data-t="heroSub">در بلندترین شب سال دور هم جمع می‌شویم؛ با انار و هندوانه و آجیل و شعر حافظ، تا سپیده‌دم را با هم ببینیم.</p>
+      <div class="count" id="count" aria-live="polite">
+        <div class="cb"><b id="cd-d">۰</b><span>روز</span></div>
+        <div class="cb"><b id="cd-h">۰</b><span>ساعت</span></div>
+        <div class="cb"><b id="cd-m">۰</b><span>دقیقه</span></div>
+        <div class="cb"><b id="cd-s">۰</b><span>ثانیه</span></div>
+      </div>
+      <div class="hero-btns">
+        <a class="btn btn-pome" href="#items">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M12 21s-7-4.6-9.3-9A5.4 5.4 0 0 1 12 6.3 5.4 5.4 0 0 1 21.3 12C19 16.4 12 21 12 21z" fill="currentColor"/></svg>
+          <span data-t="btn1">مشاهدهٔ اقلام و قیمت‌ها</span>
+        </a>
+        <a class="btn btn-ghost" href="#cta">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5M4 20h16" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span data-t="btn2">ساخت لیست قیمت خودتان</span>
+        </a>
+      </div>
+    </div>
+    <div class="hero-art" aria-hidden="true">
+      <div id="heroSvgs">
+        <svg class="pome-big" viewBox="0 0 220 240" fill="none">
+          <path d="M78 18l28 30 28-30 14 34H64z" fill="#e9b949"/>
+          <path d="M64 52h92c34 10 54 38 54 74 0 54-44 92-100 92S10 180 10 126c0-36 20-64 54-74z" fill="#c62b45"/>
+          <path d="M110 60c46 0 82 30 82 66 0 50-37 82-82 82s-82-32-82-82c0-36 36-66 82-66z" fill="#8f1d33"/>
+          <circle cx="80" cy="100" r="9" fill="#e0506a"/><circle cx="110" cy="92" r="9" fill="#e0506a"/>
+          <circle cx="140" cy="100" r="9" fill="#e0506a"/><circle cx="95" cy="122" r="9" fill="#e0506a"/>
+          <circle cx="125" cy="122" r="9" fill="#e0506a"/><circle cx="110" cy="144" r="9" fill="#e0506a"/>
+          <circle cx="88" cy="150" r="7" fill="#f5d788"/><circle cx="132" cy="152" r="7" fill="#f5d788"/>
+          <circle cx="62" cy="90" r="7" fill="#f5d788"/>
+          <ellipse cx="58" cy="120" rx="16" ry="34" fill="#fff" opacity=".10"/>
+        </svg>
+        <svg class="melon" viewBox="0 0 200 110" fill="none">
+          <path d="M10 100a90 90 0 0 1 180 0z" fill="#2e8b57"/>
+          <path d="M26 100a74 74 0 0 1 148 0z" fill="#e8f5e3"/>
+          <path d="M36 100a64 64 0 0 1 128 0z" fill="#e0506a"/>
+          <circle cx="80" cy="76" r="5" fill="#231c5e"/><circle cx="103" cy="62" r="5" fill="#231c5e"/>
+          <circle cx="126" cy="76" r="5" fill="#231c5e"/>
+        </svg>
+        <svg class="walnut-hero" viewBox="0 0 100 100" fill="none">
+          <circle cx="50" cy="54" r="42" fill="#9b6a43"/>
+          <path d="M50 14c-8 14-8 66 0 80M28 30c10 6 32 6 42 0M24 78c10-6 40-6 52 0" stroke="#7a4f2e" stroke-width="6" stroke-linecap="round"/>
+          <ellipse cx="36" cy="38" rx="9" ry="15" fill="#fff" opacity=".14"/>
+        </svg>
+      </div>
+      <img id="heroImg" class="hero-img" alt="">
+    </div>
+  </div>
+</header>
+
+<!-- ================= ITEMS ================= -->
+<section class="items" id="items">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2><span data-t="itemsTitle">اقلام و قیمت‌های</span> <b data-t="itemsAccent">خرید شب یلدا</b></h2>
+      <p data-t="itemsDesc">روی هر کارت ضربه بزنید تا پس از خرید، علامت بخورد.</p>
+    </div>
+    <div class="bought-bar">
+      <div class="cnt">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M9 11l3 3 8-8m-4.3 1L21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2h11l-2.3 2.3z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span data-t="boughtLabel">خرید شده:</span>
+        <b id="cnt">۰ از ۱۲</b>
+      </div>
+      <button class="reset" id="reset" type="button" data-t="resetLabel">پاک‌کردن علامت‌ها</button>
+    </div>
+    <div class="grid" id="grid"></div>
+    <p class="hint">
+      <svg viewBox="0 0 24 24" fill="none"><path d="M12 17h.01M12 13c0-2 4-2.2 4-5a4 4 0 1 0-8 0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2"/></svg>
+      <span data-t="hint">برای ویرایش نام‌ها، قیمت‌ها، تخفیف‌ها و عکس‌ها، از دکمهٔ مدیریت در پایین صفحه استفاده کنید.</span>
+    </p>
+  </div>
+</section>
+
+<!-- ================= ABOUT ================= -->
+<section class="about" id="about">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2><span data-t="aboutTitle">شب یلدا؛</span> <b data-t="aboutAccent">بلندترین شب سال</b></h2>
+      <p data-t="aboutDesc">یلدا یعنی تولد؛ شب برگزیدنِ مهربانی‌ها در سردترین زمان سال.</p>
+    </div>
+    <div class="about-grid">
+      <div class="fact">
+        <div class="fic"><svg viewBox="0 0 24 24" fill="none"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        <h3 data-t="fact1Title">بلندترین شب سال</h3>
+        <p data-t="fact1Text">شب یلدا، شب انقلاب زمستانی و بلندترین شب تقویم ایرانی است؛ از صبح روز بعد، روزها کم‌کم بلندتر می‌شوند.</p>
+      </div>
+      <div class="fact">
+        <div class="fic"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3l2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.8 1-6.1L3.2 9.4l6.1-.9z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        <h3 data-t="fact2Title">آیینی هزاران‌ساله</h3>
+        <p data-t="fact2Text">جشن یلدا ریشه در ایران باستان دارد؛ خانواده‌ها آخر پاییز تا سپیده‌دم بیدار می‌ماندند تا با هم از بلندترین شب عبور کنند.</p>
+      </div>
+      <div class="fact">
+        <div class="fic"><svg viewBox="0 0 24 24" fill="none"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20M4 19.5A2.5 2.5 0 0 1 6.5 17H20M20 17v-4a8 8 0 1 0-16 0v11" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        <h3 data-t="fact3Title">شب‌نشینی و فال حافظ</h3>
+        <p data-t="fact3Text">میوه‌های سرخ‌رنگ، آجیل، شیرینی، شعرخوانی و فال حافظ، ستون‌های شب‌نشینی یلدا هستند؛ سرخ انار، نماد شرارهٔ خورشید.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= CTA ================= -->
+<section class="cta" id="cta">
+  <div class="wrap cta-in">
+    <h2><span data-t="ctaLead">لیست قیمت</span> <em data-t="ctaAccent">خودتان</em> <span data-t="ctaTail">را همین امشب بسازید</span></h2>
+    <p data-t="ctaDesc">نرم‌افزار تک‌فایلی لیست قیمت‌ساز را دانلود کنید؛ بدون نصب، بدون اینترنت — با دوبار کلیک در مرورگر اجرا می‌شود و از لیست‌تان خروجی PDF، اکسل و پاورپوینت می‌سازد.</p>
+    <div class="feats">
+      <span class="feat"><svg viewBox="0 0 24 24" fill="none"><path d="M20 6L9 17l-5-5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-t="feat1">کاملاً آفلاین</span></span>
+      <span class="feat"><svg viewBox="0 0 24 24" fill="none"><path d="M20 6L9 17l-5-5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-t="feat2">۴ سبک زیبا</span></span>
+      <span class="feat"><svg viewBox="0 0 24 24" fill="none"><path d="M20 6L9 17l-5-5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-t="feat3">خروجی PDF، اکسل، پاورپوینت</span></span>
+      <span class="feat"><svg viewBox="0 0 24 24" fill="none"><path d="M20 6L9 17l-5-5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-t="feat4">بدون نیاز به نصب</span></span>
+    </div>
+    <a class="btn btn-pome" data-href="cta" target="_blank" rel="noopener">
+      <svg viewBox="0 0 24 24" fill="none"><path d="M12 2a10 10 0 0 0-3.2 19.5c.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.4-3.4-1.4-.5-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.6 2.4 1.1 3 .9.1-.7.4-1.1.6-1.4-2.2-.3-4.6-1.1-4.6-5a4 4 0 0 1 1-2.7c-.1-.3-.4-1.3.1-2.6 0 0 .9-.3 3 1a10.4 10.4 0 0 1 5.5 0c2-1.3 3-1 3-1 .4 1.3.2 2.3.1 2.6a4 4 0 0 1 1 2.7c0 3.9-2.4 4.7-4.6 5 .4.3.7.9.7 1.9V21c0 .3.2.6.7.5A10 10 0 0 0 12 2z" fill="currentColor"/></svg>
+      <span data-t="ctaBtn">دانلود از GitHub</span>
+    </a>
+    <p class="cta-note" data-t="ctaNote">همین صفحه هم با همان نرم‌افزار و عشق به شب یلدا ساخته شده است.</p>
+  </div>
+</section>
+
+<!-- ================= FOOTER ================= -->
+<footer>
+  <div class="wrap foot-in">
+    <span class="fb">
+      <span class="bicon" id="footLogo">
+        <svg viewBox="0 0 64 64" fill="none"><circle cx="32" cy="38" r="21" fill="#c62b45"/><path d="M24 12l8 8 8-8 3.4 9.6H20.6z" fill="#e9b949"/></svg>
+        <img alt="" style="display:none">
+      </span>
+      <span data-t="footBrand">لیست قیمت شب یلدا ۱۴۰۵</span>
+    </span>
+    <div class="foot-links">
+      <a href="#items" data-t="linkItems">اقلام</a>
+      <a href="#about" data-t="linkAbout">دربارهٔ یلدا</a>
+      <a data-href="cta" target="_blank" rel="noopener" data-t="linkGitHub">GitHub</a>
+    </div>
+    <span class="foot-sub" data-t="footSub">ساخته‌شده به‌مناسبت شب یلدا — ۳۰ آذر ۱۴۰۵</span>
+  </div>
+</footer>
+
+<!-- ================= FABS ================= -->
+<div class="fabs">
+  <button type="button" class="fab fab-main" id="fabAdmin">
+    <svg viewBox="0 0 24 24" fill="none"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zm7.4-2.5c0-.5-.1-1-.2-1.4l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2.4-1.4L14 2h-4l-.4 2.6A7 7 0 0 0 7.2 6l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 2.8l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2.4 1.4L10 22h4l.4-2.6a7 7 0 0 0 2.4-1.4l2.4 1 2-3.4-2-1.6c.1-.4.2-.9.2-1.4z" fill="currentColor"/></svg>
+    مدیریت صفحه
+  </button>
+  <button type="button" class="fab fab-alt" id="fabPdf">
+    <svg viewBox="0 0 24 24" fill="none"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M14 3v5h5M9 13h6M9 17h6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    ساخت PDF
+  </button>
+</div>
+
+<!-- ================= MODAL: پنل مدیریت ================= -->
+<div class="modal" id="adminModal">
+  <div class="modal-ov" id="modalOv"></div>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+    <header class="m-head">
+      <h2 id="mTitle">مدیریت صفحهٔ شب یلدا</h2>
+      <button class="mclose" id="mClose" type="button" aria-label="بستن">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+      </button>
+    </header>
+    <nav class="m-tabs" id="mTabs">
+      <button type="button" data-tab="items" class="on">اقلام و تخفیف‌ها</button>
+      <button type="button" data-tab="texts">متن‌ها</button>
+      <button type="button" data-tab="images">تصاویر</button>
+      <button type="button" data-tab="pdf">ساخت PDF</button>
+      <button type="button" data-tab="backup">پشتیبان</button>
+    </nav>
+    <div class="m-body">
+
+      <section class="tabpane on" id="tp-items">
+        <p class="pnote">نام، قیمت (به هزار تومان)، واحد و دستهٔ هر قلم را ویرایش کنید. برای <b>تخفیف</b>، ستون «قیمت قبل» را پر کنید — درصد تخفیف خودکار حساب می‌شود. با دکمهٔ دوربین می‌توانید برای هر قلم عکس بگذارید.</p>
+        <div class="irow-head">
+          <span style="width:46px"></span>
+          <span class="iw-name">نام قلم</span>
+          <span class="iw-p">قیمت</span>
+          <span class="iw-old">قیمت قبل</span>
+          <span class="iw-u">واحد</span>
+          <span class="iw-c">دسته</span>
+          <span class="iw-ic">آیکون</span>
+        </div>
+        <div id="itemRows"></div>
+        <button class="addbtn" id="addItem" type="button">افزودن قلم جدید
+          <svg viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+        </button>
+      </section>
+
+      <section class="tabpane" id="tp-texts">
+        <div id="textFields"></div>
+      </section>
+
+      <section class="tabpane" id="tp-images">
+        <p class="pnote">می‌توانید به‌جای نقاشی‌های صفحه، عکس واقعی خودتان را بگذارید؛ عکس‌ها کوچک‌سازی و در همین مرورگر ذخیره می‌شوند.</p>
+        <div class="imgrow">
+          <div class="imgprev" id="prevHero"><svg viewBox="0 0 48 48" fill="none"><circle cx="24" cy="28" r="16" fill="#c62b45"/><path d="M16 10l8 7 8-7 4 8H12z" fill="#e9b949"/></svg></div>
+          <div class="imginfo">
+            <h4>تصویر اصلی بخش آغازین</h4>
+            <p>به‌جای انار و هندوانه، عکس دلخواه شما نمایش داده می‌شود.</p>
+          </div>
+          <div class="imgacts">
+            <button class="imgbtn" data-img="hero" type="button">
+              <svg viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 20h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              بارگذاری
+            </button>
+            <button class="imgbtn danger" data-imgclr="hero" type="button">حذف عکس</button>
+          </div>
+        </div>
+        <div class="imgrow">
+          <div class="imgprev" id="prevLogo"><svg viewBox="0 0 48 48" fill="none"><circle cx="24" cy="26" r="12" fill="#e9b949"/><path d="M18 8h12v6H18z" fill="#c62b45"/></svg></div>
+          <div class="imginfo">
+            <h4>لوگوی برند</h4>
+            <p>به‌جای آیکون انار، در نوار بالا و پاصفحه نمایش داده می‌شود.</p>
+          </div>
+          <div class="imgacts">
+            <button class="imgbtn" data-img="logo" type="button">
+              <svg viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 20h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              بارگذاری
+            </button>
+            <button class="imgbtn danger" data-imgclr="logo" type="button">حذف عکس</button>
+          </div>
+        </div>
+        <p class="pnote">عکس هر قلم را از تب «اقلام و تخفیف‌ها» با دکمهٔ دوربین تغییر دهید.</p>
+      </section>
+
+      <section class="tabpane" id="tp-pdf">
+        <p class="pnote">بخش‌های دلخواه را تیک بزنید؛ بقیه در PDF نمی‌آیند. سپس دکمهٔ ساخت PDF را بزنید و در پنجرهٔ چاپ، مقصد را «ذخیره به‌صورت PDF» بگذارید. رنگ‌ها در چاپ حفظ می‌شوند.</p>
+        <div class="popt" id="pdfOpts"></div>
+        <button class="pdfbtn" id="makePdf" type="button">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M14 3v5h5M9 13h6M9 17h6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          ساخت PDF از صفحه
+        </button>
+      </section>
+
+      <section class="tabpane" id="tp-backup">
+        <p class="pnote">همهٔ تغییرات به‌صورت خودکار در همین مرورگر ذخیره می‌شود. با پشتیبان می‌توانید تنظیمات را به دستگاه یا مرورگر دیگر منتقل کنید.</p>
+        <button class="bbtn" id="expBtn" type="button">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5M4 20h16" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          دانلود فایل پشتیبان (JSON)
+        </button>
+        <button class="bbtn" id="impBtn" type="button">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M12 15V3m0 12l-4.5-4.5M12 15l4.5-4.5M4 20h16" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          بارگذاری پشتیبان
+        </button>
+        <button class="bbtn danger" id="rstBtn" type="button">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          بازنشانی به حالت اولیه
+        </button>
+      </section>
+
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<input type="file" id="fileItem" accept="image/*" hidden>
+<input type="file" id="fileHero" accept="image/*" hidden>
+<input type="file" id="fileLogo" accept="image/*" hidden>
+<input type="file" id="fileImport" accept="application/json" hidden>
+
+<script>
+/* =========================================================
+   داده‌ها (پیش‌فرض) — همه‌چیز از پنل مدیریت قابل ویرایش است
+   ========================================================= */
+var DEFAULTS = {
+  v: 2,
+  texts: {
+    docTitle:'لیست قیمت شب یلدا ۱۴۰۵',
+    brand:'لیست قیمت شب یلدا',
+    navItems:'اقلام و قیمت‌ها', navAbout:'دربارهٔ شب یلدا', navCta:'لیست قیمت‌ساز آفلاین',
+    chip:'سه‌شنبه ۳۰ آذر ۱۴۰۵ — ۲۱ دسامبر ۲۰۲۶',
+    heroTitle:'شب یلدا', heroAccent:'مبارک',
+    heroSub:'در بلندترین شب سال دور هم جمع می‌شویم؛ با انار و هندوانه و آجیل و شعر حافظ، تا سپیده‌دم را با هم ببینیم.',
+    btn1:'مشاهدهٔ اقلام و قیمت‌ها', btn2:'ساخت لیست قیمت خودتان',
+    itemsTitle:'اقلام و قیمت‌های', itemsAccent:'خرید شب یلدا',
+    itemsDesc:'روی هر کارت ضربه بزنید تا پس از خرید، علامت بخورد.',
+    hint:'برای ویرایش نام‌ها، قیمت‌ها، تخفیف‌ها و عکس‌ها، از دکمهٔ مدیریت در پایین صفحه استفاده کنید.',
+    boughtLabel:'خرید شده:', resetLabel:'پاک‌کردن علامت‌ها',
+    aboutTitle:'شب یلدا؛', aboutAccent:'بلندترین شب سال',
+    aboutDesc:'یلدا یعنی تولد؛ شب برگزیدنِ مهربانی‌ها در سردترین زمان سال.',
+    fact1Title:'بلندترین شب سال',
+    fact1Text:'شب یلدا، شب انقلاب زمستانی و بلندترین شب تقویم ایرانی است؛ از صبح روز بعد، روزها کم‌کم بلندتر می‌شوند.',
+    fact2Title:'آیینی هزاران‌ساله',
+    fact2Text:'جشن یلدا ریشه در ایران باستان دارد؛ خانواده‌ها آخر پاییز تا سپیده‌دم بیدار می‌ماندند تا با هم از بلندترین شب عبور کنند.',
+    fact3Title:'شب‌نشینی و فال حافظ',
+    fact3Text:'میوه‌های سرخ‌رنگ، آجیل، شیرینی، شعرخوانی و فال حافظ، ستون‌های شب‌نشینی یلدا هستند؛ سرخ انار، نماد شررهٔ خورشید.',
+    ctaLead:'لیست قیمت', ctaAccent:'خودتان', ctaTail:'را همین امشب بسازید',
+    ctaDesc:'نرم‌افزار تک‌فایلی لیست قیمت‌ساز را دانلود کنید؛ بدون نصب، بدون اینترنت — با دوبار کلیک در مرورگر اجرا می‌شود و از لیست‌تان خروجی PDF، اکسل و پاورپوینت می‌سازد.',
+    feat1:'کاملاً آفلاین', feat2:'۴ سبک زیبا', feat3:'خروجی PDF، اکسل، پاورپوینت', feat4:'بدون نیاز به نصب',
+    ctaBtn:'دانلود از GitHub',
+    ctaNote:'همین صفحه هم با همان نرم‌افزار و عشق به شب یلدا ساخته شده است.',
+    footBrand:'لیست قیمت شب یلدا ۱۴۰۵',
+    linkItems:'اقلام', linkAbout:'دربارهٔ یلدا', linkGitHub:'GitHub',
+    footSub:'ساخته‌شده به‌مناسبت شب یلدا — ۳۰ آذر ۱۴۰۵',
+    cdDone:'شب یلدا مبارک'
+  },
+  countdown:'2026-12-21T16:53',
+  ctaUrl:'https://github.com/P3D4AM/list-gheimat',
+  items: [
+    {id:'i1',  n:'مغز گردو ممتاز',  p:2930, old:'', u:'کیلوگرم', c:'آجیل',   ic:'walnut'},
+    {id:'i2',  n:'مغز گردو درجه‌دو', p:2750, old:'', u:'کیلوگرم', c:'آجیل',   ic:'walnut'},
+    {id:'i3',  n:'آجیل مخلوط',      p:9800, old:'', u:'کیلوگرم', c:'آجیل',   ic:'mix'},
+    {id:'i4',  n:'پسته اکبری',      p:1450, old:'', u:'کیلوگرم', c:'آجیل',   ic:'pistachio'},
+    {id:'i5',  n:'بادام خام',        p:5400, old:'', u:'کیلوگرم', c:'آجیل',   ic:'almond'},
+    {id:'i6',  n:'هندوانه یلدا',    p:9000, old:'', u:'عدد',     c:'میوه',   ic:'melon'},
+    {id:'i7',  n:'انار',            p:8900, old:'', u:'عدد',     c:'میوه',   ic:'pome'},
+    {id:'i8',  n:'پرتقال',          p:8800, old:'', u:'کیلوگرم', c:'میوه',   ic:'orange'},
+    {id:'i9',  n:'لیمو شیرین',      p:11900,old:'', u:'کیلوگرم', c:'میوه',   ic:'lemon'},
+    {id:'i10', n:'خرمای مضافتی',    p:2650, old:'', u:'کیلوگرم', c:'خشکبار', ic:'date'},
+    {id:'i11', n:'زردآلوی آمیخته',  p:1950, old:'', u:'کیلوگرم', c:'خشکبار', ic:'apricot'},
+    {id:'i12', n:'عناب',            p:1750, old:'', u:'کیلوگرم', c:'خشکبار', ic:'jujube'}
+  ],
+  images:{hero:'', logo:''},
+  pdf:{nav:true, hero:true, countdown:true, heroArt:true, heroBtns:false,
+       items:true, prices:true, boughtBar:false, about:true, cta:true, footer:true}
+};
+
+/* ---------- ابزارها ---------- */
+function $(s){ return document.querySelector(s); }
+function $all(s){ return Array.prototype.slice.call(document.querySelectorAll(s)); }
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;')
+  .replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function faNum(x){ return (Number(x)||0).toLocaleString('fa-IR'); }
+function clone(o){ return JSON.parse(JSON.stringify(o)); }
+function toast(msg){
+  var t=$('#toast'); t.textContent=msg; t.classList.add('show');
+  clearTimeout(t.__h); t.__h=setTimeout(function(){ t.classList.remove('show'); },2600);
+}
+
+/* ---------- بارگذاری و ذخیره ---------- */
+var DATA_KEY='yalda-landing-v2';
+function load(){
+  var d=clone(DEFAULTS);
+  try{
+    var raw=localStorage.getItem(DATA_KEY);
+    if(!raw) return d;
+    var s=JSON.parse(raw);
+    if(!s||typeof s!=='object') return d;
+    var t=s.texts||{};
+    Object.keys(d.texts).forEach(function(k){ if(t[k]!==undefined) d.texts[k]=String(t[k]); });
+    if(s.countdown) d.countdown=String(s.countdown);
+    if(s.ctaUrl) d.ctaUrl=String(s.ctaUrl);
+    if(s.pdf) Object.keys(d.pdf).forEach(function(k){ if(s.pdf[k]!==undefined) d.pdf[k]=!!s.pdf[k]; });
+    if(s.images){
+      if(s.images.hero) d.images.hero=String(s.images.hero);
+      if(s.images.logo) d.images.logo=String(s.images.logo);
+    }
+    if(Array.isArray(s.items)&&s.items.length){
+      d.items=s.items.map(function(it,i){
+        var oldV=(it.old===''||it.old==null||isNaN(Number(it.old)))?'':Number(it.old);
+        return { id:String(it.id||('m'+Date.now()+'-'+i)), n:String(it.n||'قلم'),
+                 p:Number(it.p)||0, old:oldV, u:String(it.u||''), c:String(it.c||''),
+                 ic:String(it.ic||'pome'), img:(it.img?String(it.img):'') };
+      });
+    }
+  }catch(e){}
+  return d;
+}
+function save(){
+  try{ localStorage.setItem(DATA_KEY, JSON.stringify(D)); }
+  catch(e){ toast('حافظهٔ مرورگر پر است — عکس‌های کمتری اضافه کنید'); }
+}
+var D=load();
+
+/* ---------- آیکون‌ها ---------- */
+var IC={
+  walnut:'<circle cx="24" cy="27" r="19" fill="#9b6a43"/><path d="M24 10c-4 7-4 27 0 34M14 17c5 3 15 3 20 0M12 37c5-3 17-3 24 0" stroke="#7a4f2e" stroke-width="3" stroke-linecap="round" fill="none"/><ellipse cx="17" cy="22" rx="4" ry="7" fill="#fff" opacity=".15"/>',
+  mix:'<ellipse cx="16" cy="26" rx="12" ry="14" transform="rotate(24 16 26)" fill="#c98d55"/><ellipse cx="34" cy="30" rx="11" ry="12" transform="rotate(-18 34 30)" fill="#88b04b"/><path d="M34 20v20" stroke="#5d7a33" stroke-width="3" stroke-linecap="round"/>',
+  pistachio:'<ellipse cx="24" cy="28" rx="15" ry="18" fill="#b98c5a"/><ellipse cx="24" cy="28" rx="9" ry="14" fill="#88b04b"/><path d="M24 14v28" stroke="#5d7a33" stroke-width="3" stroke-linecap="round"/><ellipse cx="16" cy="20" rx="3" ry="6" fill="#fff" opacity=".25" transform="rotate(20 16 20)"/>',
+  almond:'<ellipse cx="24" cy="28" rx="13" ry="17" transform="rotate(18 24 28)" fill="#c98d55"/><path d="M15 15c6 9 12 18 17 27" stroke="#a3703c" stroke-width="3" stroke-linecap="round" fill="none"/><ellipse cx="18" cy="18" rx="3" ry="6" fill="#fff" opacity=".25" transform="rotate(18 18 18)"/>',
+  melon:'<path d="M8 44a16 16 0 0 1 32 0z" fill="#2e8b57"/><path d="M12 44a12 12 0 0 1 24 0z" fill="#e8f5e3"/><path d="M15 44a9 9 0 0 1 18 0z" fill="#e0506a"/><circle cx="20" cy="38" r="1.6" fill="#231c5e"/><circle cx="26" cy="34" r="1.6" fill="#231c5e"/>',
+  pome:'<path d="M16 8l8 7 8-7 4 8H12z" fill="#e9b949"/><circle cx="24" cy="30" r="16" fill="#c62b45"/><circle cx="18" cy="26" r="2.6" fill="#e0506a"/><circle cx="28" cy="32" r="2.6" fill="#e0506a"/><circle cx="30" cy="22" r="2" fill="#f5d788"/><path d="M14 24c3-2 6-2 8 0" stroke="#8f1d33" stroke-width="2" stroke-linecap="round" fill="none"/>',
+  orange:'<circle cx="24" cy="28" r="16" fill="#f59a23"/><circle cx="18" cy="22" r="3" fill="#c76d12"/><circle cx="30" cy="30" r="3" fill="#c76d12"/><circle cx="27" cy="19" r="2" fill="#c76d12"/><path d="M24 12c1-5 5-7 9-6-1 4-4 6-9 6z" fill="#2e8b57"/>',
+  lemon:'<ellipse cx="24" cy="29" rx="17" ry="12" transform="rotate(-14 24 29)" fill="#f2d13c"/><path d="M38 18l6-4M8 36l-5 3" stroke="#d9b72e" stroke-width="4" stroke-linecap="round"/><ellipse cx="18" cy="26" rx="3" ry="5" fill="#fff" opacity=".35" transform="rotate(-14 18 26)"/>',
+  date:'<ellipse cx="24" cy="28" rx="10" ry="17" transform="rotate(8 24 28)" fill="#8a5a2e"/><path d="M17 18c4 2 10 2 14 0M16 26c4 2 12 2 16 0M17 34c4 2 10 2 14 0" stroke="#6d441f" stroke-width="2.4" stroke-linecap="round" fill="none"/><ellipse cx="20" cy="16" rx="2.4" ry="5" fill="#fff" opacity=".2" transform="rotate(8 20 16)"/>',
+  apricot:'<ellipse cx="24" cy="29" rx="14" ry="15" fill="#e8a04c"/><path d="M24 16c-2-5 1-8 5-8" stroke="#8a5a2e" stroke-width="3" stroke-linecap="round" fill="none"/><ellipse cx="18" cy="24" rx="3.4" ry="6" fill="#fff" opacity=".25"/>',
+  jujube:'<ellipse cx="24" cy="29" rx="12" ry="14" fill="#7e2230"/><circle cx="24" cy="29" r="8" fill="#a03046"/><circle cx="20" cy="24" r="2.6" fill="#fff" opacity=".2"/><path d="M24 15v-5" stroke="#5c7a33" stroke-width="3" stroke-linecap="round"/>',
+  gift:'<path d="M8 20h32v22H8z" fill="#c62b45"/><path d="M8 20h32v6H8z" fill="#e9b949"/><path d="M22 20v22M26 20c4-8 10-10 10-6 0 4-6 6-10 6M22 20c-4-8-10-10-10-6 0 4 6 6 10 6" stroke="#8f1d33" stroke-width="2.2" fill="#c62b45"/>'
+};
+var ICN={pome:'انار', melon:'هندوانه', walnut:'مغز گردو', pistachio:'پسته', almond:'بادام',
+  mix:'آجیل مخلوط', orange:'پرتقال', lemon:'لیمو', date:'خرما', apricot:'زردآلو', jujube:'عناب', gift:'کادو'};
+
+/* ---------- علامت خرید ---------- */
+var BK='yalda-bought-ids';
+var bought={};
+try{ bought=JSON.parse(localStorage.getItem(BK)||'{}')||{}; }catch(e){ bought={}; }
+try{ /* مهاجرت از نسخهٔ قبل (اندیس‌های عددی) */
+  var ob=JSON.parse(localStorage.getItem('yalda-bought-1405')||'null');
+  if(ob){ Object.keys(ob).forEach(function(ix){ var it=D.items[+ix]; if(it) bought[it.id]=true; });
+    localStorage.removeItem('yalda-bought-1405');
+    localStorage.setItem(BK, JSON.stringify(bought)); }
+}catch(e){}
+function persistBought(){ try{ localStorage.setItem(BK, JSON.stringify(bought)); }catch(e){} }
+
+/* ---------- اعمال متن‌ها ---------- */
+function applyTexts(){
+  $all('[data-t]').forEach(function(el){ el.textContent=D.texts[el.getAttribute('data-t')]||''; });
+  document.title=D.texts.docTitle||'لیست قیمت شب یلدا';
+  $all('[data-href=cta]').forEach(function(a){ a.href=D.ctaUrl; });
+}
+
+/* ---------- اعمال تصاویر ---------- */
+function applyImages(){
+  var hi=$('#heroImg'), hs=$('#heroSvgs');
+  if(D.images.hero){ hi.src=D.images.hero; hi.style.display='block'; hs.style.display='none'; }
+  else{ hi.style.display='none'; hs.style.display='block'; }
+  ['navLogo','footLogo'].forEach(function(id){
+    var slot=document.getElementById(id);
+    var im=slot.querySelector('img'), sv=slot.querySelector('svg');
+    if(D.images.logo){ im.src=D.images.logo; im.style.display='block'; sv.style.display='none'; }
+    else{ im.style.display='none'; sv.style.display='block'; }
+  });
+  $('#prevHero').innerHTML=D.images.hero?'<img alt="">':'<svg viewBox="0 0 48 48" fill="none"><circle cx="24" cy="28" r="16" fill="#c62b45"/><path d="M16 10l8 7 8-7 4 8H12z" fill="#e9b949"/></svg>';
+  $('#prevLogo').innerHTML=D.images.logo?'<img alt="">':'<svg viewBox="0 0 48 48" fill="none"><circle cx="24" cy="26" r="12" fill="#e9b949"/><path d="M18 8h12v6H18z" fill="#c62b45"/></svg>';
+}
+
+/* ---------- ساخت کارت‌های اقلام ---------- */
+function iconHtml(it, small){
+  if(it.img) return '<img class="ci" src="'+it.img+'" alt="'+esc(it.n)+'">';
+  return '<svg viewBox="0 0 48 48" fill="none" aria-hidden="true">'+(IC[it.ic]||IC.pome)+'</svg>';
+}
+function renderItems(){
+  var g=$('#grid'); g.innerHTML='';
+  D.items.forEach(function(it){
+    var d=document.createElement('div');
+    d.className='card'+(bought[it.id]?' bought':'');
+    d.setAttribute('role','button'); d.setAttribute('tabindex','0');
+    var disc=(it.old!==''&&Number(it.old)>Number(it.p)&&Number(it.p)>0)
+      ? Math.round((1-it.p/it.old)*100) : 0;
+    d.innerHTML=
+      '<div class="ic">'+iconHtml(it)+'</div>'+
+      '<h3>'+esc(it.n)+'</h3>'+
+      '<div class="tags"><span class="tag">'+esc(it.u)+'</span><span class="tag">'+esc(it.c)+'</span></div>'+
+      '<div class="price-wrap"><div class="price">'+faNum(it.p)+'<small>هزار تومان</small></div>'+
+      (disc?('<div class="off-line"><s>'+faNum(it.old)+'</s><span class="offb">'+faNum(disc)+'٪ تخفیف</span></div>'):'')+
+      '</div>'+
+      '<span class="tick"><svg viewBox="0 0 24 24" fill="none"><path d="M4 12.5l5 5L20 6.5" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
+    function flip(){
+      if(bought[it.id]) delete bought[it.id]; else bought[it.id]=true;
+      d.classList.toggle('bought', !!bought[it.id]);
+      persistBought(); updateCnt();
+    }
+    d.addEventListener('click', flip);
+    d.addEventListener('keydown', function(e){ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); flip(); } });
+    g.appendChild(d);
+  });
+  updateCnt();
+}
+function updateCnt(){
+  $('#cnt').textContent=faNum(Object.keys(bought).length)+' از '+faNum(D.items.length);
+}
+$('#reset').addEventListener('click', function(){
+  bought={}; persistBought();
+  $all('.card.bought').forEach(function(c){ c.classList.remove('bought'); });
+  updateCnt();
+});
+
+/* ---------- شمارش معکوس ---------- */
+function tick(){
+  var box=$('#count');
+  var t=new Date(D.countdown).getTime();
+  if(isNaN(t)){ box.style.display='none'; return; }
+  box.style.display='flex';
+  var dif=t-Date.now();
+  if(dif<=0){
+    box.innerHTML='<div class="cb cb-done"><b>'+esc(D.texts.cdDone)+'</b></div>';
+    return;
+  }
+  $('#cd-d').textContent=faNum(Math.floor(dif/86400000));
+  $('#cd-h').textContent=faNum(Math.floor(dif/3600000)%24);
+  $('#cd-m').textContent=faNum(Math.floor(dif/60000)%60);
+  $('#cd-s').textContent=faNum(Math.floor(dif/1000)%60);
+  setTimeout(tick,1000);
+}
+
+/* =========================================================
+   پنل مدیریت
+   ========================================================= */
+var modal=$('#adminModal');
+function openAdmin(tab){
+  modal.classList.add('open'); document.body.classList.add('lock');
+  showTab(tab||'items');
+}
+function closeAdmin(){
+  modal.classList.remove('open'); document.body.classList.remove('lock');
+}
+function showTab(name){
+  $all('#mTabs button').forEach(function(b){ b.classList.toggle('on', b.dataset.tab===name); });
+  $all('.tabpane').forEach(function(p){ p.classList.toggle('on', p.id==='tp-'+name); });
+}
+$('#fabAdmin').addEventListener('click', function(){ openAdmin('items'); });
+$('#fabPdf').addEventListener('click', function(){ openAdmin('pdf'); });
+$('#mClose').addEventListener('click', closeAdmin);
+$('#modalOv').addEventListener('click', closeAdmin);
+document.addEventListener('keydown', function(e){ if(e.key==='Escape'&&modal.classList.contains('open')) closeAdmin(); });
+$all('#mTabs button').forEach(function(b){
+  b.addEventListener('click', function(){ showTab(b.dataset.tab); });
+});
+
+/* ---------- تب اقلام ---------- */
+function buildItemRows(){
+  var box=$('#itemRows'); box.innerHTML='';
+  D.items.forEach(function(it, idx){
+    var r=document.createElement('div');
+    r.className='irow';
+    var opts=Object.keys(ICN).map(function(k){
+      return '<option value="'+k+'"'+(k===it.ic?' selected':'')+'>'+ICN[k]+'</option>';
+    }).join('');
+    r.innerHTML=
+      '<div class="ithumb">'+iconHtml(it)+'</div>'+
+      '<input class="iw-name" data-f="n" value="'+esc(it.n)+'" placeholder="نام قلم" aria-label="نام">'+
+      '<input class="iw-p" data-f="p" inputmode="numeric" value="'+(it.p||'')+'" placeholder="قیمت" aria-label="قیمت" title="قیمت به هزار تومان">'+
+      '<input class="iw-old" data-f="old" inputmode="numeric" value="'+(it.old!==''?it.old:'')+'" placeholder="قیمت قبل" aria-label="قیمت قبل" title="برای تخفیف پر کنید">'+
+      '<input class="iw-u" data-f="u" value="'+esc(it.u)+'" placeholder="واحد" aria-label="واحد">'+
+      '<input class="iw-c" data-f="c" value="'+esc(it.c)+'" placeholder="دسته" aria-label="دسته">'+
+      '<select class="iw-ic" data-f="ic" aria-label="آیکون">'+opts+'</select>'+
+      '<button class="ibtn iphoto" type="button" title="عکس قلم" aria-label="عکس قلم">'+
+        '<svg viewBox="0 0 24 24" fill="none"><path d="M4 8h3l2-3h6l2 3h3v12H4z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="14" r="3.5" stroke="currentColor" stroke-width="2"/></svg></button>'+
+      '<button class="ibtn danger idel" type="button" title="حذف قلم" aria-label="حذف قلم">'+
+        '<svg viewBox="0 0 24 24" fill="none"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m3 0-1 13a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L6 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
+    r.querySelector('.iphoto').addEventListener('click', function(){
+      pendingPhotoIdx=idx; $('#fileItem').click();
+    });
+    r.querySelector('.idel').addEventListener('click', function(){
+      if(!confirm('این قلم حذف شود؟ «'+it.n+'»')) return;
+      D.items.splice(idx,1); save(); buildItemRows(); renderItems();
+    });
+    box.appendChild(r);
+  });
+}
+$('#itemRows').addEventListener('input', function(e){
+  var f=e.target.getAttribute('data-f'); if(!f) return;
+  var row=e.target.closest('.irow'); if(!row) return;
+  var idx=$all('#itemRows .irow').indexOf(row);
+  if(idx<0) return;
+  var it=D.items[idx];
+  if(f==='p'){ it.p=Number(e.target.value)||0; }
+  else if(f==='old'){ it.old=(e.target.value===''||isNaN(Number(e.target.value)))?'':Number(e.target.value); }
+  else{ it[f]=e.target.value; }
+  save(); renderItems();
+});
+$('#itemRows').addEventListener('change', function(e){
+  if(e.target.tagName!=='SELECT') return;
+  var row=e.target.closest('.irow'); if(!row) return;
+  var idx=$all('#itemRows .irow').indexOf(row);
+  if(idx<0) return;
+  D.items[idx].ic=e.target.value; save(); renderItems(); buildItemRows();
+});
+$('#addItem').addEventListener('click', function(){
+  D.items.push({id:'n'+Date.now(), n:'قلم جدید', p:0, old:'', u:'عدد', c:'', ic:'pome', img:''});
+  save(); buildItemRows(); renderItems();
+});
+var pendingPhotoIdx=-1;
+
+/* ---------- کوچک‌سازی و ذخیرهٔ عکس ---------- */
+function shrink(file, cb){
+  var fr=new FileReader();
+  fr.onload=function(){
+    var img=new Image();
+    img.onload=function(){
+      var MAX=520, w=img.width||MAX, h=img.height||MAX;
+      var r=Math.min(1, MAX/Math.max(w,h));
+      var cv=document.createElement('canvas');
+      cv.width=Math.max(1,Math.round(w*r)); cv.height=Math.max(1,Math.round(h*r));
+      cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+      cb(cv.toDataURL('image/jpeg',.82));
+    };
+    img.onerror=function(){ toast('این فایل عکس باز نشد'); };
+    img.src=fr.result;
+  };
+  fr.readAsDataURL(file);
+}
+$('#fileItem').addEventListener('change', function(){
+  var f=this.files&&this.files[0]; this.value='';
+  if(!f||pendingPhotoIdx<0) return;
+  var idx=pendingPhotoIdx;
+  shrink(f, function(data){
+    D.items[idx].img=data; save(); renderItems(); buildItemRows();
+    toast('عکس قلم ذخیره شد');
+  });
+});
+$('#fileHero').addEventListener('change', function(){
+  var f=this.files&&this.files[0]; this.value='';
+  if(!f) return;
+  shrink(f, function(data){ D.images.hero=data; save(); applyImages(); toast('تصویر بخش آغازین ذخیره شد'); });
+});
+$('#fileLogo').addEventListener('change', function(){
+  var f=this.files&&this.files[0]; this.value='';
+  if(!f) return;
+  shrink(f, function(data){ D.images.logo=data; save(); applyImages(); toast('لوگو ذخیره شد'); });
+});
+$all('[data-img]').forEach(function(b){
+  b.addEventListener('click', function(){
+    var k=b.getAttribute('data-img');
+    (k==='hero'?$('#fileHero'):$('#fileLogo')).click();
+  });
+});
+$all('[data-imgclr]').forEach(function(b){
+  b.addEventListener('click', function(){
+    var k=b.getAttribute('data-imgclr');
+    D.images[k]=''; save(); applyImages(); toast('عکس حذف شد');
+  });
+});
+
+/* ---------- تب متن‌ها ---------- */
+var TS=[
+ ['sec','عنوان صفحه'],
+ ['docTitle','عنوان صفحه (نام پیشنهادی فایل PDF)','in'],
+ ['sec','نوار بالا و بخش آغازین'],
+ ['brand','نام برند (نوار بالا)','in'],
+ ['navItems','لینک ۱ نوار بالا','in'],['navAbout','لینک ۲ نوار بالا','in'],['navCta','لینک ۳ نوار بالا','in'],
+ ['chip','متن برچسب تاریخ','in'],
+ ['heroTitle','تیتر اصلی','in'],['heroAccent','کلمهٔ طلایی تیتر','in'],
+ ['heroSub','زیرتیتر','ta'],
+ ['btn1','متن دکمهٔ نخست','in'],['btn2','متن دکمهٔ دوم','in'],
+ ['countdown','زمان شمارش معکوس (به وقت محلی)','dt'],
+ ['sec','بخش اقلام'],
+ ['itemsTitle','تیتر اقلام','in'],['itemsAccent','تیتر پررنگ اقلام','in'],
+ ['itemsDesc','توضیح بخش اقلام','ta'],
+ ['boughtLabel','برچسب خرید شده','in'],['resetLabel','متن دکمهٔ پاک‌کردن علامت‌ها','in'],
+ ['hint','یادداشت پایین اقلام','ta'],
+ ['sec','بخش دربارهٔ شب یلدا'],
+ ['aboutTitle','تیتر درباره (نخست)','in'],['aboutAccent','تیتر پررنگ درباره','in'],
+ ['aboutDesc','توضیح کوتاه','ta'],
+ ['fact1Title','کارتهٔ ۱ — تیتر','in'],['fact1Text','کارتهٔ ۱ — متن','ta'],
+ ['fact2Title','کارتهٔ ۲ — تیتر','in'],['fact2Text','کارتهٔ ۲ — متن','ta'],
+ ['fact3Title','کارتهٔ ۳ — تیتر','in'],['fact3Text','کارتهٔ ۳ — متن','ta'],
+ ['sec','بخش نرم‌افزار و پاصفحه'],
+ ['ctaLead','تیتر بخش نرم‌افزار (نخست)','in'],['ctaAccent','تیتر پررنگ','in'],['ctaTail','ادامهٔ تیتر','in'],
+ ['ctaDesc','توضیح بخش نرم‌افزار','ta'],
+ ['feat1','ویژگی ۱','in'],['feat2','ویژگی ۲','in'],['feat3','ویژگی ۳','in'],['feat4','ویژگی ۴','in'],
+ ['ctaBtn','متن دکمهٔ دانلود','in'],['ctaUrl','نشانی لینک دانلود','in'],
+ ['ctaNote','یادداشت کوچک زیر دکمه','ta'],
+ ['footBrand','نام برند پاصفحه','in'],
+ ['linkItems','لینک پاصفحه ۱','in'],['linkAbout','لینک پاصفحه ۲','in'],['linkGitHub','لینک پاصفحه ۳','in'],
+ ['footSub','متن پایانی پاصفحه','in'],
+ ['cdDone','پیام پس از پایان شمارش معکوس','in']
+];
+function buildTextPane(){
+  var box=$('#textFields'); box.innerHTML='';
+  TS.forEach(function(f){
+    if(f[0]==='sec'){ var h=document.createElement('div'); h.className='tsec'; h.textContent=f[1]; box.appendChild(h); return; }
+    var wrap=document.createElement('div'); wrap.className='tfield';
+    var lab=document.createElement('label'); lab.textContent=f[1]; wrap.appendChild(lab);
+    var inp;
+    if(f[2]==='ta'){ inp=document.createElement('textarea'); }
+    else if(f[2]==='dt'){ inp=document.createElement('input'); inp.type='datetime-local'; }
+    else{ inp=document.createElement('input'); inp.type='text'; }
+    inp.setAttribute('data-k', f[0]);
+    inp.value=(f[2]==='dt')?D.countdown:(f[0]==='ctaUrl'?D.ctaUrl:D.texts[f[0]]);
+    wrap.appendChild(inp); box.appendChild(wrap);
+  });
+}
+$('#textFields').addEventListener('input', function(e){
+  var k=e.target.getAttribute('data-k'); if(!k) return;
+  if(k==='countdown'){ D.countdown=e.target.value; tick(); }
+  else if(k==='ctaUrl'){ D.ctaUrl=e.target.value; }
+  else{ D.texts[k]=e.target.value; }
+  applyTexts(); save();
+});
+
+/* ---------- تب PDF ---------- */
+var PDFS=[
+ ['nav','نوار بالایی (برند)',false],
+ ['hero','بخش آغازین (تیتر و شعار)',false],
+ ['countdown','شمارندهٔ معکوس',true],
+ ['heroArt','تصویر انار و هندوانه',true],
+ ['heroBtns','دکمه‌های بخش آغازین',true],
+ ['items','اقلام و قیمت‌ها',false],
+ ['prices','نمایش قیمت‌ها',true],
+ ['boughtBar','نوار «خرید شده»',true],
+ ['about','بخش دربارهٔ شب یلدا',false],
+ ['cta','بخش نرم‌افزار (لینک دانلود)',false],
+ ['footer','پاصفحه',false]
+];
+var PT={nav:'nav.nav', hero:'#hero', countdown:'#count', heroArt:'.hero-art', heroBtns:'.hero-btns',
+  items:'#items', boughtBar:'.bought-bar', about:'#about', cta:'#cta', footer:'footer'};
+function buildPdfPane(){
+  var box=$('#pdfOpts'); box.innerHTML='';
+  PDFS.forEach(function(o){
+    var l=document.createElement('label');
+    if(o[2]) l.className='sub';
+    var c=document.createElement('input'); c.type='checkbox'; c.dataset.k=o[0]; c.checked=!!D.pdf[o[0]];
+    var s=document.createElement('span'); s.textContent=o[1];
+    l.appendChild(c); l.appendChild(s); box.appendChild(l);
+  });
+}
+$('#pdfOpts').addEventListener('change', function(e){
+  var k=e.target.dataset.k; if(!k) return;
+  D.pdf[k]=e.target.checked; save();
+});
+function applyPdf(){
+  Object.keys(PT).forEach(function(k){
+    var el=document.querySelector(PT[k]);
+    if(el) el.classList.toggle('pdf-off', !D.pdf[k]);
+  });
+  var it=$('#items');
+  if(it) it.classList.toggle('no-prices', !D.pdf.prices);
+}
+function clearPdf(){
+  $all('.pdf-off').forEach(function(el){ el.classList.remove('pdf-off'); });
+  var it=$('#items'); if(it) it.classList.remove('no-prices');
+}
+function cleanupPrint(){ document.body.classList.remove('printing'); clearPdf(); }
+function makePdf(){
+  closeAdmin(); applyPdf();
+  document.body.classList.add('printing');
+  setTimeout(function(){ window.print(); }, 150);
+}
+$('#makePdf').addEventListener('click', makePdf);
+window.addEventListener('afterprint', cleanupPrint);
+try{
+  var mm=window.matchMedia('print');
+  var mh=function(e){ if(!e.matches) cleanupPrint(); };
+  if(mm.addEventListener) mm.addEventListener('change', mh);
+  else if(mm.addListener) mm.addListener(mh);
+}catch(e){}
+
+/* ---------- تب پشتیبان ---------- */
+$('#expBtn').addEventListener('click', function(){
+  var blob=new Blob([JSON.stringify({landing:D, bought:bought}, null, 1)],{type:'application/json'});
+  var a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='پشتیبان-لندینگ-یلدا.json';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
+});
+$('#impBtn').addEventListener('click', function(){ $('#fileImport').click(); });
+$('#fileImport').addEventListener('change', function(){
+  var f=this.files&&this.files[0]; this.value='';
+  if(!f) return;
+  var fr=new FileReader();
+  fr.onload=function(){
+    try{
+      var s=JSON.parse(fr.result);
+      var ld=s.landing||s;
+      if(!ld||!Array.isArray(ld.items)||!ld.texts) throw new Error('bad');
+      localStorage.setItem(DATA_KEY, JSON.stringify(ld));
+      if(s.bought) localStorage.setItem(BK, JSON.stringify(s.bought));
+      location.reload();
+    }catch(e){ toast('این فایل پشتیبان معتبر نیست'); }
+  };
+  fr.readAsText(f);
+});
+$('#rstBtn').addEventListener('click', function(){
+  if(!confirm('همهٔ تغییرات (متن‌ها، اقلام، تخفیف‌ها، عکس‌ها) پاک شود و صفحه به حالت اولیه برگردد؟')) return;
+  localStorage.removeItem(DATA_KEY); localStorage.removeItem(BK);
+  location.reload();
+});
+
+/* ---------- راه‌اندازی ---------- */
+applyTexts(); applyImages(); renderItems(); buildItemRows(); buildTextPane(); buildPdfPane(); tick();
+</script>
+</body>
+</html>

@@ -1,0 +1,563 @@
+/* ------------------------------------------------------------------
+ * UI — تب‌ها، فرم‌ها، مدیریت دسته‌ها و محصولات، پیش‌نمایش
+ * ------------------------------------------------------------------ */
+'use strict';
+
+/* ---------- کمکی ---------- */
+function $(id) { return document.getElementById(id); }
+function q(sel, root) { return (root || document).querySelector(sel); }
+function qa(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+
+/* ---------- تب‌ها ---------- */
+function switchTab(name) {
+  qa('.tab-btn').forEach(function (b) { b.classList.toggle('active', b.dataset.tab === name); });
+  qa('.panel').forEach(function (p) { p.classList.toggle('active', p.id === 'tab-' + name); });
+  document.body.classList.toggle('show-doc', name === 'preview');
+  if (name === 'preview') { renderDoc(); }
+}
+
+/* ---------- نوار دادهٔ نمونه ---------- */
+function renderDemoBar() {
+  var bar = $('demoBar');
+  var show = state.meta.seeded === 'demo' && !state.meta.demoDismissed;
+  bar.style.display = show ? 'flex' : 'none';
+}
+
+/* ---------- کارت «داده‌های نمونه» در تنظیمات ---------- */
+function renderDemoManage() {
+  var box = $('demoStatus');
+  if (!box) return;
+  var nP = state.products.length, nC = state.categories.length;
+  var isDemo = state.meta.seeded === 'demo';
+  var chip;
+  if (isDemo) chip = '<span class="st-chip demo">' + icon('sparkle', 13) + 'دادهٔ نمونهٔ فعال</span>';
+  else if (nP || nC) chip = '<span class="st-chip user">' + icon('check', 13) + 'داده‌های خودتان</span>';
+  else chip = '<span class="st-chip none">' + icon('info', 13) + 'بدون داده</span>';
+  box.innerHTML = chip +
+    '<span>' + U.faDigits(nP) + ' محصول و ' + U.faDigits(nC) + ' دسته‌بندی' +
+    (isDemo ? ' — نمونهٔ حوزهٔ تجهیزات پزشکی زیبایی' : '') + '</span>';
+}
+
+/* ---------- فرم شرکت ---------- */
+var COMPANY_FIELDS = ['name', 'logo', 'tagline', 'phone', 'mobile', 'email', 'website', 'instagram', 'telegram', 'address'];
+var FIELD_TITLES = {
+  logo: 'لوگوی شرکت', name: 'نام شرکت', tagline: 'زمینهٔ فعالیت / شعار', phone: 'تلفن ثابت', mobile: 'تلفن همراه',
+  email: 'ایمیل', website: 'وب‌سایت', instagram: 'اینستاگرام', telegram: 'تلگرام', address: 'آدرس (اختیاری)',
+};
+function renderCompanyForm() {
+  var c = state.company;
+  COMPANY_FIELDS.forEach(function (f) {
+    if (f !== 'logo') {
+      var el = $('f-' + f);
+      if (el && document.activeElement !== el) el.value = c[f] || '';
+    }
+  });
+  var box = $('logoBox');
+  box.innerHTML = c.logo ? '<img src="' + c.logo + '" alt="">' :
+    '<div class="ph">' + icon('image', 26) + '<span>کلیک یا رها کردن فایل</span></div>';
+  box.classList.toggle('has-logo', !!c.logo);
+  /* رفع باگ: دکمهٔ انتخاب همیشه در دسترس باشد؛ فقط حذف مشروط است */
+  $('logoActions').style.display = 'flex';
+  $('logoPick').style.display = 'inline-flex';
+  $('logoRemove').style.display = c.logo ? 'inline-flex' : 'none';
+  $('f-currency').value = state.settings.currency;
+  $('f-season').value = state.settings.season;
+  $('f-style').value = activeStyle();
+  $('f-mobile').checked = state.settings.mobile !== false;
+  $('f-docTitle').value = state.settings.docTitle;
+  renderDemoBar();
+}
+function bindCompanyForm() {
+  COMPANY_FIELDS.forEach(function (f) {
+    if (f === 'logo') return;
+    var el = $('f-' + f);
+    el.addEventListener('input', function () {
+      state.company[f] = el.value.trim();
+      persist(); scheduleDocRender();
+    });
+  });
+  $('f-currency').addEventListener('change', function () {
+    state.settings.currency = this.value; persist(); renderAll();
+  });
+  $('f-season').addEventListener('change', function () {
+    state.settings.season = this.value; persist(); renderAll();
+  });
+  $('f-style').addEventListener('change', function () {
+    state.settings.style = this.value; persist(); renderAll();
+  });
+  $('f-mobile').addEventListener('change', function () {
+    state.settings.mobile = this.checked; persist(); renderAll();
+    toast(this.checked
+      ? 'نسخهٔ موبایل روشن شد: صفحه‌ها هم‌اندازهٔ گوشی — خواندن بدون زوم'
+      : 'نسخهٔ چاپی A4 روشن شد (مناسب کاغذ)');
+  });
+  $('f-docTitle').addEventListener('input', function () {
+    state.settings.docTitle = this.value; persist(); scheduleDocRender();
+  });
+
+  /* آپلود لوگو — همیشه از طریق دکمه، کلیک روی کادر یا کشیدن و رها کردن */
+  async function acceptLogo(file) {
+    if (!file) return;
+    var isImg = /^image\//.test(file.type) || /\.svg$/i.test(file.name || '');
+    if (!isImg) { toast('فقط فایل تصویری (PNG، JPG یا SVG)', 'err'); return; }
+    try {
+      state.company.logo = await processImage(file, { maxDim: 420, quality: 0.9, keepPng: true });
+      persist(); renderCompanyForm(); scheduleDocRender();
+      toast('لوگو ذخیره شد');
+    } catch (e) {
+      console.error(e);
+      toast('خواندن لوگو ناموفق بود؛ فرمت دیگری (PNG/JPG) را امتحان کنید', 'err', 5000);
+    }
+  }
+  $('logoFile').addEventListener('change', function () {
+    var file = this.files[0]; this.value = '';
+    acceptLogo(file);
+  });
+  $('logoPick').addEventListener('click', function () { $('logoFile').click(); });
+  $('logoBox').addEventListener('click', function () { $('logoFile').click(); });
+  ['dragenter', 'dragover'].forEach(function (ev) {
+    $('logoBox').addEventListener(ev, function (e) { e.preventDefault(); e.stopPropagation(); this.classList.add('drag'); });
+  });
+  ['dragleave', 'drop'].forEach(function (ev) {
+    $('logoBox').addEventListener(ev, function (e) { e.preventDefault(); e.stopPropagation(); this.classList.remove('drag'); });
+  });
+  $('logoBox').addEventListener('drop', function (e) {
+    acceptLogo(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]);
+  });
+  $('logoRemove').addEventListener('click', function () {
+    state.company.logo = ''; persist(); renderCompanyForm(); scheduleDocRender();
+  });
+}
+
+/* ---------- دسته‌ها ---------- */
+function renderCats() {
+  var list = $('catList');
+  list.innerHTML = '';
+  if (!state.categories.length) {
+    list.innerHTML = '<div class="empty-note">هنوز دسته‌ای نساخته‌اید. با فرم بالا اولین دسته را اضافه کنید (مثلاً «نوشیدنی‌ها»).</div>';
+  }
+  state.categories.forEach(function (c, i) {
+    var count = state.products.filter(function (p) { return p.catId === c.id; }).length;
+    var row = document.createElement('div');
+    row.className = 'cat-row';
+    row.innerHTML =
+      '<span class="name">' + esc(c.name) + '</span>' +
+      '<span class="count">' + count + ' محصول</span>' +
+      '<span class="grow"></span>';
+    var actions = document.createElement('div');
+    actions.style.display = 'flex';
+    actions.style.gap = '2px';
+    [['up', 'بالا', i === 0], ['down', 'پایین', i === state.categories.length - 1], ['edit', 'ویرایش نام', false], ['trash', 'حذف', false]].forEach(function (b) {
+      var btn = document.createElement('button');
+      btn.className = 'btn-icon'; btn.title = b[1]; btn.disabled = b[2];
+      btn.innerHTML = icon(b[0], 15);
+      btn.onclick = function () { catAction(b[0], c); };
+      actions.appendChild(btn);
+    });
+    row.appendChild(actions);
+    list.appendChild(row);
+  });
+}
+function catAction(action, cat) {
+  var i = state.categories.indexOf(cat);
+  if (action === 'up' && i > 0) {
+    state.categories.splice(i, 1); state.categories.splice(i - 1, 0, cat);
+  } else if (action === 'down' && i < state.categories.length - 1) {
+    state.categories.splice(i, 1); state.categories.splice(i + 1, 0, cat);
+  } else if (action === 'edit') {
+    var row = q('.cat-row:nth-child(' + (i + 1) + ')', $('catList'));
+    var nameEl = q('.name', row);
+    var input = document.createElement('input');
+    input.value = cat.name;
+    nameEl.replaceWith(input);
+    input.focus(); input.select();
+    function done() {
+      var v = input.value.trim();
+      cat.name = v || cat.name;
+      persist(); renderAll();
+    }
+    input.addEventListener('blur', done);
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') done(); });
+    return;
+  } else if (action === 'trash') {
+    var count = state.products.filter(function (p) { return p.catId === cat.id; }).length;
+    confirmDialog('حذف دسته', count
+      ? '«' + cat.name + '» شامل ' + U.faDigits(count) + ' محصول است. با حذف دسته، محصولات به «سایر» منتقل می‌شوند. حذف شود؟'
+      : 'دستهٔ «' + cat.name + '» حذف شود؟', function () {
+      state.products.forEach(function (p) { if (p.catId === cat.id) p.catId = null; });
+      state.categories.splice(i, 1);
+      persist(); renderAll();
+    });
+    return;
+  }
+  persist(); renderAll();
+}
+function bindCats() {
+  $('catAdd').addEventListener('click', function () {
+    var inp = $('catName');
+    var v = inp.value.trim();
+    if (!v) { toast('نام دسته را وارد کنید', 'err'); return; }
+    if (state.categories.some(function (c) { return c.name === v; })) { toast('دسته‌ای با این نام وجود دارد', 'err'); return; }
+    state.categories.push({ id: uid(), name: v });
+    inp.value = '';
+    persist(); renderAll();
+  });
+  $('catName').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('catAdd').click(); });
+}
+
+/* ---------- محصولات ---------- */
+var prodFilter = { q: '', cat: 'all' };
+function renderProducts() {
+  var list = $('prodList');
+  var items = state.products.filter(function (p) {
+    if (prodFilter.cat !== 'all' && p.catId !== prodFilter.cat) return false;
+    if (prodFilter.q && (p.name || '').indexOf(prodFilter.q) < 0) return false;
+    return true;
+  });
+  var countEl = $('prodCount');
+  countEl.textContent = U.faDigits(state.products.length) + ' محصول';
+  list.innerHTML = '';
+  if (!state.products.length) {
+    list.innerHTML = '<div class="empty-note">هنوز محصولی ثبت نشده است.<br>با دکمهٔ «محصول جدید» شروع کنید.</div>';
+    return;
+  }
+  if (!items.length) {
+    list.innerHTML = '<div class="empty-note">موردی با این جست‌وجو پیدا نشد.</div>';
+    return;
+  }
+  var cur = state.settings.currency;
+  items.forEach(function (p) {
+    var i = state.products.indexOf(p);
+    var row = document.createElement('div');
+    row.className = 'prod-row';
+    var thumb = p.photo
+      ? '<img class="prod-thumb" src="' + p.photo + '" alt="">'
+      : '<div class="prod-thumb ph">' + esc((p.name || '؟').trim().charAt(0)) + '</div>';
+    var oldP = (p.oldPrice && p.oldPrice > (p.price || 0)) ? '<span class="old">' + U.fmtPriceShort(p.oldPrice, cur) + '</span>' : '';
+    var chips = [];
+    if (catName(p.catId)) chips.push('<span class="chip">' + icon('tag', 10) + esc(catName(p.catId)) + '</span>');
+    else chips.push('<span class="chip gray">بدون دسته</span>');
+    if (p.available === false) chips.push('<span class="chip red">ناموجود</span>');
+    else chips.push('<span class="chip green">موجود</span>');
+    if (p.brand) chips.push('<span class="chip gray">' + icon('gem', 10) + esc(p.brand) + '</span>');
+    if (p.warranty) chips.push('<span class="chip gray">' + icon('shield', 10) + 'گارانتی ' + esc(p.warranty) + '</span>');
+    row.innerHTML =
+      thumb +
+      '<div class="prod-main">' +
+      '<div class="prod-name">' + esc(p.name || 'بدون نام') + '</div>' +
+      '<div class="prod-meta">' + chips.join('') +
+      (p.unit ? '<span>' + esc(p.unit) + '</span>' : '') +
+      '</div></div>' +
+      '<div class="prod-price">' + oldP + U.fmtPrice(p.price, cur) + '</div>';
+    var actions = document.createElement('div');
+    actions.className = 'prod-actions';
+    [['up', 'بالا', i === 0], ['down', 'پایین', i === state.products.length - 1], ['edit', 'ویرایش', false], ['trash', 'حذف', false]].forEach(function (b) {
+      var btn = document.createElement('button');
+      btn.className = 'btn-icon'; btn.title = b[1]; btn.disabled = b[2];
+      btn.innerHTML = icon(b[0], 15);
+      btn.onclick = function () { prodAction(b[0], p); };
+      actions.appendChild(btn);
+    });
+    row.appendChild(actions);
+    list.appendChild(row);
+  });
+  /* فیلتر دسته */
+  var sel = $('prodCatFilter');
+  sel.innerHTML = '<option value="all">همهٔ دسته‌ها</option>' +
+    state.categories.map(function (c) { return '<option value="' + c.id + '">' + esc(c.name) + '</option>'; }).join('');
+  sel.value = prodFilter.cat;
+  if (sel.selectedIndex < 0) { prodFilter.cat = 'all'; sel.value = 'all'; }
+}
+function prodAction(action, p) {
+  var i = state.products.indexOf(p);
+  if (action === 'up' && i > 0) { state.products.splice(i, 1); state.products.splice(i - 1, 0, p); }
+  else if (action === 'down' && i < state.products.length - 1) { state.products.splice(i, 1); state.products.splice(i + 1, 0, p); }
+  else if (action === 'edit') { openProductModal(p); return; }
+  else if (action === 'trash') {
+    confirmDialog('حذف محصول', 'محصول «' + (p.name || 'بدون نام') + '» حذف شود؟', function () {
+      state.products.splice(i, 1); persist(); renderAll();
+    });
+    return;
+  }
+  persist(); renderAll();
+}
+function bindProducts() {
+  $('prodNew').addEventListener('click', function () { openProductModal(null); });
+  $('prodSearch').addEventListener('input', function () { prodFilter.q = this.value.trim(); renderProducts(); });
+  $('prodCatFilter').addEventListener('change', function () { prodFilter.cat = this.value; renderProducts(); });
+}
+
+/* ---------- مودال محصول ---------- */
+var editingProduct = null;
+function openProductModal(p) {
+  editingProduct = p;
+  var m = $('prodBack');
+  m.querySelector('.m-title').textContent = p ? 'ویرایش محصول' : 'محصول جدید';
+  $('p-name').value = p ? (p.name || '') : '';
+  $('p-cat').innerHTML = '<option value="">— بدون دسته —</option>' +
+    state.categories.map(function (c) { return '<option value="' + c.id + '">' + esc(c.name) + '</option>'; }).join('');
+  $('p-cat').value = p && p.catId && catName(p.catId) ? p.catId : '';
+  $('p-price').value = p && p.price != null ? p.price : '';
+  $('p-oldPrice').value = p && p.oldPrice != null ? p.oldPrice : '';
+  $('p-unit').value = p ? (p.unit || '') : '';
+  $('p-brand').value = p ? (p.brand || '') : '';
+  $('p-warranty').value = p ? (p.warranty || '') : '';
+  $('p-avail').checked = p ? p.available !== false : true;
+  $('p-desc').value = p ? (p.desc || '') : '';
+  productPhotoData = p ? (p.photo || '') : '';
+  renderPhotoPreview();
+  priceHint();
+  $('prodBack').classList.add('open');
+  setTimeout(function () { $('p-name').focus(); }, 60);
+}
+var productPhotoData = '';
+function renderPhotoPreview() {
+  var box = $('p-photoPrev');
+  if (productPhotoData) {
+    box.outerHTML = '<img class="photo-prev" id="p-photoPrev" src="' + productPhotoData + '" alt="" title="برای تغییر، کلیک کنید" style="cursor:pointer">';
+  } else {
+    box.outerHTML = '<div class="photo-prev ph" id="p-photoPrev" title="برای انتخاب، کلیک کنید">' + icon('image', 26) + '</div>';
+  }
+  /* پس از جایگزینی عنصر، کلیک دوباره متصل می‌شود */
+  $('p-photoPrev').addEventListener('click', function () { $('p-photoFile').click(); });
+  $('p-photoRemove').style.display = productPhotoData ? 'inline-flex' : 'none';
+}
+function priceHint() {
+  var cur = state.settings.currency;
+  var v = U.enDigits($('p-price').value).replace(/[^\d]/g, '');
+  var el = $('p-priceHint');
+  if (!v) { el.textContent = ''; return; }
+  el.textContent = 'نمایش: ' + U.fmtPrice(+v, cur);
+  var ov = U.enDigits($('p-oldPrice').value).replace(/[^\d]/g, '');
+  var oel = $('p-oldPriceHint');
+  oel.textContent = ov ? 'نمایش: ' + U.fmtPriceShort(+ov, cur) : '';
+}
+function bindProductModal() {
+  ['p-price', 'p-oldPrice'].forEach(function (id) {
+    $(id).addEventListener('input', function () {
+      this.value = U.enDigits(this.value).replace(/[^\d]/g, '');
+      priceHint();
+    });
+  });
+  $('p-photoFile').addEventListener('change', async function () {
+    var file = this.files[0]; this.value = '';
+    if (!file) return;
+    if (!/^image\//.test(file.type)) { toast('فقط فایل تصویری', 'err'); return; }
+    try {
+      productPhotoData = await processImage(file, { maxDim: 900, quality: 0.84 });
+      renderPhotoPreview();
+      toast('عکس محصول اضافه شد');
+    } catch (e) { toast('خواندن عکس ناموفق بود', 'err'); }
+  });
+  $('p-photoPick').addEventListener('click', function () { $('p-photoFile').click(); });
+  $('p-photoRemove').addEventListener('click', function () { productPhotoData = ''; renderPhotoPreview(); });
+  $('p-avail').addEventListener('change', function () {
+    $('p-availLabel').textContent = this.checked ? 'موجود در انبار' : 'ناموجود';
+  });
+  $('p-closeX').addEventListener('click', function () { $('prodBack').classList.remove('open'); });
+  $('p-cancel').addEventListener('click', function () { $('prodBack').classList.remove('open'); });
+  $('prodBack').addEventListener('click', function (e) { if (e.target === this) this.classList.remove('open'); });
+  $('p-save').addEventListener('click', function () {
+    var name = $('p-name').value.trim();
+    if (!name) { toast('نام محصول را وارد کنید', 'err'); $('p-name').focus(); return; }
+    var priceRaw = U.enDigits($('p-price').value).replace(/[^\d]/g, '');
+    var oldRaw = U.enDigits($('p-oldPrice').value).replace(/[^\d]/g, '');
+    if (!priceRaw) { toast('قیمت محصول را وارد کنید', 'err'); $('p-price').focus(); return; }
+    var price = +priceRaw, oldPrice = oldRaw ? +oldRaw : null;
+    if (oldPrice && oldPrice <= price) {
+      toast('«قیمت پیش از تخفیف» باید بیشتر از قیمت فعلی باشد', 'err');
+      return;
+    }
+    var data = {
+      name: name, catId: $('p-cat').value || null,
+      price: price, oldPrice: oldPrice,
+      unit: $('p-unit').value.trim(),
+      brand: $('p-brand').value.trim(),
+      warranty: $('p-warranty').value.trim(),
+      available: $('p-avail').checked,
+      desc: $('p-desc').value.trim(),
+      photo: productPhotoData,
+    };
+    if (editingProduct) Object.assign(editingProduct, data);
+    else state.products.push(Object.assign({ id: uid() }, data));
+    $('prodBack').classList.remove('open');
+    persist(); renderAll();
+    toast(editingProduct ? 'محصول به‌روزرسانی شد' : 'محصول اضافه شد');
+  });
+}
+
+/* ---------- پیش‌نمایش ---------- */
+function renderPreviewControls() {
+  var season = state.settings.season;
+  qa('.season-pill').forEach(function (b) {
+    b.classList.toggle('active', b.dataset.season === season);
+  });
+  var auto = q('#pillAuto small');
+  var det = U.THEMES[U.detectSeason()];
+  auto.textContent = 'فعلی: ' + det.name;
+  qa('.seg button[data-layout]').forEach(function (b) {
+    b.classList.toggle('active', b.dataset.layout === state.settings.layout);
+  });
+  qa('.seg button[data-styleb]').forEach(function (b) {
+    b.classList.toggle('active', b.dataset.styleb === activeStyle());
+  });
+  $('pillMobile').classList.toggle('active', state.settings.mobile !== false);
+}
+function bindPreview() {
+  qa('.season-pill').forEach(function (b) {
+    b.addEventListener('click', function () {
+      state.settings.season = b.dataset.season;
+      persist(); renderAll();
+    });
+  });
+  qa('.seg button[data-layout]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      state.settings.layout = b.dataset.layout;
+      persist(); renderAll();
+    });
+  });
+  qa('.seg button[data-styleb]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      state.settings.style = b.dataset.styleb;
+      persist(); renderAll();
+    });
+  });
+  $('pillMobile').addEventListener('click', function () {
+    state.settings.mobile = state.settings.mobile === false; /* toggle */
+    persist(); renderAll();
+  });
+  $('btnPDF').addEventListener('click', exportPDF);
+  $('btnPrint').addEventListener('click', printDoc);
+  $('btnExcel').addEventListener('click', exportXLSX);
+  $('btnPPT').addEventListener('click', exportPPTX);
+  $('btnBackup2').addEventListener('click', backupJSON);
+}
+
+/* ---------- خروج از حالت نمونه / شروع از صفر ---------- */
+function bindMisc() {
+  $('demoKeep').addEventListener('click', function () {
+    state.meta.demoDismissed = true; persist(); renderDemoBar();
+  });
+  $('demoClear').addEventListener('click', function () {
+    confirmDialog('شروع از صفر', 'همهٔ داده‌های نمونه پاک شود تا اطلاعات واقعی خودتان را وارد کنید؟', function () {
+      state = blankState();
+      state.meta.seeded = 'cleared';
+      state.meta.demoDismissed = true;
+      persist(); renderAll();
+      switchTab('company');
+      toast('همه‌چیز پاک شد؛ از تب «شرکت» شروع کنید');
+    });
+  });
+
+  /* کارت «داده‌های نمونه و شروع از صفر» در تب تنظیمات */
+  $('demoSeed').addEventListener('click', function () {
+    confirmDialog('بازگرداندن دادهٔ نمونه',
+      'اطلاعات فعلی (شرکت، دسته‌ها و محصولات) با دادهٔ نمونهٔ حوزهٔ تجهیزات پزشکی زیبایی جایگزین می‌شود. ادامه می‌دهید؟',
+      async function () {
+        /* تنظیمات نمایشی انتخابی کاربر حفظ می‌شود */
+        var keep = {
+          currency: state.settings.currency, season: state.settings.season,
+          style: state.settings.style, layout: state.settings.layout,
+        };
+        state = await seedDemo();
+        Object.assign(state.settings, keep);
+        state.meta.demoDismissed = true;
+        persist(); renderAll();
+        toast('داده‌های نمونه بازگردانده شد');
+      });
+  });
+  $('demoZero').addEventListener('click', function () {
+    confirmDialog('شروع از صفر',
+      'همهٔ داده‌ها (شرکت، دسته‌ها و محصولات) پاک شود تا از صفر شروع کنید؟ هر وقت خواستید می‌توانید دادهٔ نمونه را از همین بخش برگردانید.',
+      function () {
+        state = blankState();
+        state.meta.seeded = 'cleared';
+        state.meta.demoDismissed = true;
+        persist(); renderAll();
+        toast('همه‌چیز پاک شد؛ از فرم بالا شروع کنید');
+      });
+  });
+  $('btnBackup').addEventListener('click', backupJSON);
+  $('btnRestore').addEventListener('click', function () { $('restoreFile').click(); });
+  $('restoreFile').addEventListener('change', function () {
+    var f = this.files[0]; this.value = '';
+    if (f) restoreJSON(f);
+  });
+  $('btnHelp').addEventListener('click', function () { $('helpBack').classList.add('open'); });
+  $('helpClose').addEventListener('click', function () { $('helpBack').classList.remove('open'); });
+  $('helpBack').addEventListener('click', function (e) { if (e.target === this) this.classList.remove('open'); });
+  $('confirmCancel').addEventListener('click', function () { $('confirmBack').classList.remove('open'); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { $('helpBack').classList.remove('open'); $('prodBack').classList.remove('open'); $('confirmBack').classList.remove('open'); }
+  });
+  qa('.tab-btn').forEach(function (b) { b.addEventListener('click', function () { switchTab(b.dataset.tab); }); });
+}
+
+/* ---------- تم روشن/تیرهٔ خود برنامه ---------- */
+var DARK_KEY = 'pricelist_dark_v1';
+function applyDarkMode(on) {
+  document.body.classList.toggle('dark', !!on);
+  var b = $('btnDark');
+  if (b) {
+    b.innerHTML = (on ? icon('sun', 14) + 'روشن' : icon('moon', 14) + 'تیره');
+    b.title = on ? 'رفتن به تم روشن' : 'رفتن به تم تیره';
+  }
+  try { localStorage.setItem(DARK_KEY, on ? '1' : '0'); } catch (e) { }
+}
+
+/* ---------- تازه‌سازی کامل ---------- */
+function renderAll() {
+  applyThemeAccent();
+  renderCompanyForm();
+  renderCats();
+  renderProducts();
+  renderPreviewControls();
+  renderDoc();
+  renderDemoBar();
+  renderDemoManage();
+}
+
+/* ---------- راه‌اندازی ---------- */
+(async function init() {
+  state = loadState();
+  if (!state) {
+    state = await seedDemo();
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { }
+  }
+  /* پارامترهای URL برای تولید نمونه: ?print=1&season=spring&style=lux */
+  var params = new URLSearchParams(location.search);
+  var sp = params.get('season');
+  if (sp && U.THEMES[sp]) state.settings.season = sp;
+  var stp = params.get('style');
+  if (stp && U.STYLES[stp]) state.settings.style = stp;
+  var lay = params.get('layout');
+  if (lay === 'table' || lay === 'cards') state.settings.layout = lay;
+  if (params.get('print') === '1') {
+    document.body.classList.add('printonly');
+    document.body.insertAdjacentHTML('beforeend',
+      '<div class="print-hint">برای ذخیرهٔ PDF: Ctrl+P را بزنید و مقصد «Save as PDF» را انتخاب کنید</div>');
+  }
+
+  bindCompanyForm(); bindCats(); bindProducts(); bindProductModal(); bindPreview(); bindMisc();
+
+  /* تم روشن/تیرهٔ برنامه (بار اول از تنظیمات سیستم) */
+  var savedDark = null;
+  try { savedDark = localStorage.getItem(DARK_KEY); } catch (e) { }
+  applyDarkMode(savedDark !== null ? savedDark === '1'
+    : !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches));
+  $('btnDark').addEventListener('click', function () {
+    applyDarkMode(!document.body.classList.contains('dark'));
+  });
+
+  /* آیکون‌های داخل قالب */
+  qa('[data-icon]').forEach(function (el) {
+    el.innerHTML = icon(el.dataset.icon, el.dataset.size ? +el.dataset.size : 15);
+    el.style.display = 'inline-flex';
+  });
+  $('brandMark').innerHTML = icon('sparkle', 18);
+  $('previewNote').textContent = 'مشخصات شرکت به‌صورت خودکار در پانویس هر صفحه درج می‌شود. هر «سبک» با هر ۴ «تم فصلی» ترکیب می‌شود (۱۶ حالت). با گزینهٔ «موبایل» صفحه‌ها باریک و هم‌اندازهٔ گوشی می‌شوند تا مشخصات و قیمت‌ها بدون زوم و فقط با اسکرول خوانده شوند؛ برای چاپ کاغذی A4 آن را خاموش کنید. برای PDF با متن قابل جست‌وجو از «چاپ / ذخیرهٔ PDF» استفاده کنید (در سبک تیره، گزینهٔ چاپ پس‌زمینه را فعال کنید).';
+
+  renderAll();
+  switchTab('company');
+  document.title = 'لیست قیمت‌ساز';
+})();

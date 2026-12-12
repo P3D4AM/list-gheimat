@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>لیست قیمت‌ساز</title>
+<style>
+__APP_CSS__
+</style>
+</head>
+<body>
+
+<div id="app">
+  <!-- نوار بالا -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo-mark" id="brandMark"></span>
+      <span>لیست قیمت‌ساز</span>
+      <span class="ver">نسخهٔ ۱٫۰</span>
+    </div>
+    <div class="save-state" id="saveState"><span></span></div>
+    <div class="topbar-actions">
+      <input type="file" id="restoreFile" accept=".json,application/json" style="display:none">
+      <button class="btn btn-ghost btn-sm" id="btnDark" title="تم روشن/تیرهٔ برنامه">__I_MOON__ تیره</button>
+      <button class="btn btn-ghost btn-sm" id="btnRestore" title="بازیابی فایل پشتیبان">__I_RESTORE__ بازیابی</button>
+      <button class="btn btn-ghost btn-sm" id="btnBackup" title="دریافت فایل پشتیبان JSON">__I_SAVE__ پشتیبان‌گیری</button>
+      <button class="btn btn-primary btn-sm" id="btnHelp">__I_INFO__ راهنما</button>
+    </div>
+  </header>
+
+  <!-- تب‌ها -->
+  <nav class="tabs">
+    <button class="tab-btn active" data-tab="company">__I_BUILDING__ شرکت و تنظیمات</button>
+    <button class="tab-btn" data-tab="cats">__I_LAYERS__ دسته‌بندی‌ها</button>
+    <button class="tab-btn" data-tab="products">__I_BOX__ محصولات <span class="badge-n" id="prodCount">۰</span></button>
+    <button class="tab-btn" data-tab="preview">__I_EYE__ پیش‌نمایش و خروجی</button>
+  </nav>
+
+  <main>
+    <!-- نوار دادهٔ نمونه -->
+    <div class="demo-bar" id="demoBar" style="display:none">
+      __I_INFO__
+      <span>در حال نمایش <b>داده‌های نمونه</b> هستید تا با امکانات برنامه آشنا شوید.</span>
+      <button class="btn btn-danger btn-sm" id="demoClear">شروع از صفر</button>
+      <button class="btn btn-ghost btn-sm" id="demoKeep">متوجه شدم</button>
+    </div>
+
+    <!-- تب شرکت -->
+    <section class="panel active" id="tab-company">
+      <div class="card">
+        <h3>__I_BUILDING__ مشخصات شرکت</h3>
+        <div class="sub">این مشخصات در سربرگ و پانویس هر صفحهٔ خروجی (PDF، Excel، PowerPoint) نمایش داده می‌شود.</div>
+        <div class="form-grid">
+          <div class="field logo-upload full">
+            <div>
+              <label>لوگوی شرکت</label>
+              <div class="logo-box" id="logoBox" title="کلیک کنید یا فایل لوگو را اینجا رها کنید"></div>
+              <div class="hint">کلیک کنید یا فایل را داخل کادر بکشید و رها کنید — PNG با پس‌زمینهٔ شفاف یا SVG بهتر است.</div>
+            </div>
+            <div class="logo-actions" id="logoActions">
+              <button class="btn btn-outline btn-sm" id="logoPick">__I_IMAGE__ انتخاب لوگو</button>
+              <button class="btn btn-danger btn-sm" id="logoRemove">__I_TRASH__ حذف لوگو</button>
+            </div>
+            <input type="file" id="logoFile" accept="image/*,.svg" style="display:none">
+          </div>
+          <div class="field"><label>نام شرکت</label><input type="text" id="f-name" placeholder="مثلاً: شرکت تجهیزات پزشکی زیبایی…"></div>
+          <div class="field"><label>زمینهٔ فعالیت / شعار <span style="color:#9ca3af;font-weight:400">(اختیاری)</span></label><input type="text" id="f-tagline" placeholder="مثلاً: واردات و پخش تجهیزات پزشکی زیبایی"></div>
+          <div class="field"><label>تلفن ثابت</label><input type="text" id="f-phone" placeholder="۰۲۱-۱۲۳۴۵۶۷۸" dir="ltr" style="text-align:right"></div>
+          <div class="field"><label>تلفن همراه</label><input type="text" id="f-mobile" placeholder="۰۹۱۲-۱۲۳-۴۵۶۷" dir="ltr" style="text-align:right"></div>
+          <div class="field"><label>ایمیل</label><input type="text" id="f-email" placeholder="info@company.ir" dir="ltr" style="text-align:right"></div>
+          <div class="field"><label>وب‌سایت</label><input type="text" id="f-website" placeholder="www.company.ir" dir="ltr" style="text-align:right"></div>
+          <div class="field"><label>اینستاگرام</label><input type="text" id="f-instagram" placeholder="@company" dir="ltr" style="text-align:right"></div>
+          <div class="field"><label>تلگرام</label><input type="text" id="f-telegram" placeholder="@company" dir="ltr" style="text-align:right"></div>
+          <div class="field full"><label>آدرس <span style="color:#9ca3af;font-weight:400">(اختیاری — در پانویس درج می‌شود)</span></label><input type="text" id="f-address" placeholder="خیابان، کوچه، پلاک"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>__I_CALENDAR__ تنظیمات خروجی</h3>
+        <div class="sub">واحد پول، تم فصلی و عنوان سند را تعیین کنید.</div>
+        <div class="form-grid">
+          <div class="field">
+            <label>واحد پول</label>
+            <select id="f-currency">
+              <option value="toman">تومان</option>
+              <option value="rial">ریال</option>
+              <option value="usd">دلار</option>
+              <option value="eur">یورو</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>تم فصلی (پالت رنگ)</label>
+            <select id="f-season">
+              <option value="auto">خودکار (بر اساس تاریخ امروز)</option>
+              <option value="spring">بهار</option>
+              <option value="summer">تابستان</option>
+              <option value="autumn">پاییز</option>
+              <option value="winter">زمستان</option>
+            </select>
+            <div class="hint">در تب «پیش‌نمایش و خروجی» هم می‌توانید فصل را عوض کنید.</div>
+          </div>
+          <div class="field">
+            <label>سبک طراحی خروجی</label>
+            <select id="f-style">
+              <option value="modern">مدرن — رنگی و گرادیانی</option>
+              <option value="minimal">مینیمال — ساده و خلوت</option>
+              <option value="lux">لوکس — شکیل و رسمی</option>
+              <option value="dark">تیره — زمینهٔ تیره</option>
+            </select>
+            <div class="hint">هر سبک با هر ۴ تم فصلی ترکیب می‌شود (۱۶ حالت).</div>
+          </div>
+          <div class="field">
+            <label>نسخهٔ موبایل (بدون نیاز به زوم)</label>
+            <div style="display:flex;align-items:center;gap:10px;padding-top:5px">
+              <label class="switch"><input type="checkbox" id="f-mobile" checked><span class="sl"></span></label>
+              <span style="font-size:12.5px;color:#4b5563">صفحه‌بندی هم‌اندازهٔ گوشی</span>
+            </div>
+            <div class="hint">صفحه‌های خروجی باریک و بلند (هم‌نسبت صفحهٔ گوشی) ساخته می‌شوند؛ مشخصات و قیمت‌ها بدون زوم و فقط با اسکرول خوانده می‌شوند. برای چاپ روی کاغذ A4 آن را خاموش کنید.</div>
+          </div>
+          <div class="field full">
+            <label>عنوان سند</label>
+            <input type="text" id="f-docTitle" placeholder="لیست قیمت محصولات">
+            <div class="hint">این عنوان در سربرگ خروجی‌ها نمایش داده می‌شود.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>__I_LAYERS__ داده‌های نمونه و شروع از صفر</h3>
+        <div class="sub">دادهٔ نمونهٔ حوزهٔ تجهیزات پزشکی زیبایی را هر وقت خواستید دوباره بارگذاری کنید، یا همهٔ داده‌ها را پاک کنید و لیست قیمت واقعی خودتان را بسازید.</div>
+        <div class="demo-manage">
+          <div class="demo-status" id="demoStatus"></div>
+          <div class="demo-btns">
+            <button class="btn btn-outline" id="demoSeed" title="جایگزینی اطلاعات فعلی با داده‌های نمونه">__I_RESTORE__ بازگرداندن دادهٔ نمونه</button>
+            <button class="btn btn-danger" id="demoZero" title="پاک‌کردن همهٔ اطلاعات برای شروع از صفر">__I_TRASH__ شروع از صفر</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- تب دسته‌ها -->
+    <section class="panel" id="tab-cats">
+      <div class="card">
+        <h3>__I_LAYERS__ دسته‌بندی محصولات</h3>
+        <div class="sub">محصولات در خروجی بر اساس این دسته‌ها جدا و مرتب می‌شوند. مثلاً «لیزر و IPL»، «جوانسازی و لیفتینگ»، «تجهیزات کلینیک».</div>
+        <div class="add-inline">
+          <input type="text" id="catName" placeholder="نام دستهٔ جدید…">
+          <button class="btn btn-primary" id="catAdd">__I_PLUS__ افزودن دسته</button>
+        </div>
+        <div id="catList"></div>
+      </div>
+    </section>
+
+    <!-- تب محصولات -->
+    <section class="panel" id="tab-products">
+      <div class="toolbar">
+        <div class="search-wrap">
+          <input type="text" id="prodSearch" placeholder="جست‌وجوی محصول…">
+          <span class="sicon">__I_SEARCH__</span>
+        </div>
+        <select id="prodCatFilter"><option value="all">همهٔ دسته‌ها</option></select>
+        <span class="spacer"></span>
+        <button class="btn btn-primary" id="prodNew">__I_PLUS__ محصول جدید</button>
+      </div>
+      <div id="prodList"></div>
+    </section>
+
+    <!-- تب پیش‌نمایش -->
+    <section class="panel" id="tab-preview">
+      <div class="preview-bar">
+        <div class="pb-row">
+          <span class="bar-title">فصل:</span>
+          <div class="season-pills">
+            <button class="season-pill" data-season="auto" id="pillAuto">__I_CALENDAR__ خودکار<small></small></button>
+            <button class="season-pill" data-season="spring">__I_SPROUT__ بهار<small>تم سبز</small></button>
+            <button class="season-pill" data-season="summer">__I_SUN__ تابستان<small>تم آفتابی</small></button>
+            <button class="season-pill" data-season="autumn">__I_LEAF__ پاییز<small>تم اُخرایی</small></button>
+            <button class="season-pill" data-season="winter">__I_SNOW__ زمستان<small>تم آبی</small></button>
+          </div>
+          <span class="bar-title">چیدمان:</span>
+          <div class="seg">
+            <button data-layout="cards">__I_GRID__ کارتی</button>
+            <button data-layout="table">__I_TABLE__ جدولی</button>
+          </div>
+          <button class="mf-pill" id="pillMobile" title="صفحه‌بندی هم‌اندازهٔ گوشی — خواندن بدون زوم">__I_MOBILE__ موبایل</button>
+          <div class="export-actions">
+            <button class="btn btn-primary" id="btnPDF">__I_DOWNLOAD__ دانلود PDF</button>
+            <button class="btn btn-outline" id="btnPrint">__I_PRINTER__ چاپ / ذخیرهٔ PDF</button>
+            <button class="btn btn-ghost" id="btnExcel">__I_FILE__ Excel</button>
+            <button class="btn btn-ghost" id="btnPPT">__I_PPT__ PowerPoint</button>
+            <button class="btn btn-ghost" id="btnBackup2" title="دریافت فایل پشتیبان JSON">__I_SAVE__</button>
+          </div>
+        </div>
+        <div class="pb-row">
+          <span class="bar-title">سبک:</span>
+          <div class="seg style-seg">
+            <button data-styleb="modern"><span class="sw sw-modern"></span>مدرن</button>
+            <button data-styleb="minimal"><span class="sw sw-minimal"></span>مینیمال</button>
+            <button data-styleb="lux"><span class="sw sw-lux"></span>لوکس</button>
+            <button data-styleb="dark"><span class="sw sw-dark"></span>تیره</button>
+          </div>
+        </div>
+      </div>
+      <p style="font-size:12px;color:#6b7280;margin-top:12px" id="previewNote"></p>
+    </section>
+  </main>
+</div>
+
+<!-- سند پیش‌نمایش/چاپ (خارج از برنامه برای چاپ درست) -->
+<div id="docWrap">
+  <div class="doc-scale"><div class="doc" id="docRoot"></div></div>
+</div>
+
+<!-- مودال محصول -->
+<div class="backdrop" id="prodBack">
+  <div class="modal">
+    <div class="modal-head"><h3 class="m-title">محصول جدید</h3><button class="btn-icon x" id="p-closeX">__I_X__</button></div>
+    <div class="modal-body">
+      <div class="form-grid">
+        <div class="field full"><label>نام محصول *</label><input type="text" id="p-name" placeholder="مثلاً: لیزر دیود ۸۱۰ نانومتری"></div>
+        <div class="field">
+          <label>دسته‌بندی</label>
+          <select id="p-cat"></select>
+        </div>
+        <div class="field">
+          <label>واحد فروش</label>
+          <input type="text" id="p-unit" list="unitList" placeholder="دستگاه">
+          <datalist id="unitList">
+            <option value="دستگاه"></option><option value="عدد"></option><option value="بسته"></option>
+            <option value="جفت"></option><option value="ست"></option><option value="کارتریج"></option>
+            <option value="کارتن"></option><option value="متر"></option><option value="لیتر"></option>
+            <option value="کیلوگرم"></option><option value="سرویس"></option>
+          </datalist>
+        </div>
+        <div class="field">
+          <label>برند / کشور سازنده <span style="color:#9ca3af;font-weight:400">(اختیاری)</span></label>
+          <input type="text" id="p-brand" placeholder="مثلاً: UltraLift – کره جنوبی">
+        </div>
+        <div class="field">
+          <label>گارانتی <span style="color:#9ca3af;font-weight:400">(اختیاری)</span></label>
+          <input type="text" id="p-warranty" list="warList" placeholder="مثلاً: ۱۸ ماه">
+          <datalist id="warList">
+            <option value="۶ ماه"></option><option value="۱۲ ماه"></option><option value="۱۸ ماه"></option>
+            <option value="۲۴ ماه"></option><option value="۱۲ ماه + آموزش"></option><option value="۱۸ ماه + سرویس دوره‌ای"></option>
+            <option value="اصالت کالا"></option><option value="بدون گارانتی"></option>
+          </datalist>
+        </div>
+        <div class="field">
+          <label>قیمت *</label>
+          <input type="text" id="p-price" inputmode="numeric" placeholder="110000">
+          <div class="preview-hint" id="p-priceHint"></div>
+        </div>
+        <div class="field">
+          <label>قیمت پیش از تخفیف</label>
+          <input type="text" id="p-oldPrice" inputmode="numeric" placeholder="125000">
+          <div class="preview-hint" id="p-oldPriceHint" style="color:#6b7280"></div>
+          <div class="hint">اگر خالی بماند، تخفیفی نمایش داده نمی‌شود.</div>
+        </div>
+        <div class="field full">
+          <label>عکس محصول</label>
+          <div class="photo-row">
+            <div class="photo-prev ph" id="p-photoPrev">__I_IMAGE__</div>
+            <div style="display:flex;flex-direction:column;gap:8px">
+              <button class="btn btn-outline btn-sm" id="p-photoPick">__I_IMAGE__ انتخاب عکس</button>
+              <button class="btn btn-danger btn-sm" id="p-photoRemove">__I_TRASH__ حذف عکس</button>
+              <span class="logo-note">عکس به‌صورت خودکار برای چاپ بهینه می‌شود (حداکثر بعد ۹۰۰ پیکسل).</span>
+            </div>
+          </div>
+          <input type="file" id="p-photoFile" accept="image/*" style="display:none">
+        </div>
+        <div class="field full">
+          <label>موجودی</label>
+          <div style="display:flex;align-items:center;gap:10px">
+            <label class="switch"><input type="checkbox" id="p-avail" checked><span class="sl"></span></label>
+            <span style="font-size:13px" id="p-availLabel">موجود در انبار</span>
+          </div>
+        </div>
+        <div class="field full"><label>توضیحات</label><textarea id="p-desc" placeholder="توضیح کوتاه محصول که در خروجی چاپ می‌شود…"></textarea></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-primary" id="p-save">__I_CHECK__ ذخیره</button>
+      <button class="btn btn-ghost" id="p-cancel">انصراف</button>
+    </div>
+  </div>
+</div>
+
+<!-- مودال تأیید -->
+<div class="backdrop" id="confirmBack">
+  <div class="modal" style="width:430px">
+    <div class="modal-head"><h3 class="m-title">تأیید</h3></div>
+    <div class="modal-body"><p class="m-msg" style="font-size:13.5px;line-height:2;color:#374151"></p></div>
+    <div class="modal-foot">
+      <button class="btn btn-danger btn-ok">بله، انجام بده</button>
+      <button class="btn btn-ghost btn-cancel" id="confirmCancel">انصراف</button>
+    </div>
+  </div>
+</div>
+
+<!-- مودال راهنما -->
+<div class="backdrop" id="helpBack">
+  <div class="modal" style="width:600px">
+    <div class="modal-head"><h3 class="m-title">راهنمای استفاده</h3><button class="btn-icon x" id="helpClose">__I_X__</button></div>
+    <div class="modal-body">
+      <div class="help-steps">
+        <div class="help-step"><span class="n">۱</span><p>در تب <b>«شرکت و تنظیمات»</b> نام شرکت، لوگو، شماره‌های تماس و واحد پول را وارد کنید. همه‌چیز به‌صورت خودکار ذخیره می‌شود.</p></div>
+        <div class="help-step"><span class="n">۲</span><p>در تب <b>«دسته‌بندی‌ها»</b> دسته‌های محصولات را بسازید و در تب <b>«محصولات»</b> محصول‌ها را همراه عکس، قیمت، تخفیف، برند/سازنده، گارانتی، واحد فروش و موجودی اضافه کنید.</p></div>
+        <div class="help-step"><span class="n">۳</span><p>در تب <b>«پیش‌نمایش و خروجی»</b> فصل (پالت رنگی)، سبک طراحی (مدرن، مینیمال، لوکس، تیره)، گزینهٔ <b>«موبایل»</b> (صفحه‌بندی هم‌اندازهٔ گوشی؛ بدون نیاز به زوم، فقط اسکرول) و چیدمان کارتی/جدولی را انتخاب کنید و خروجی بگیرید. مشخصات شرکت به‌صورت خودکار در پانویس هر صفحه درج می‌شود.</p></div>
+        <div class="help-step"><span class="n">۴</span><p>با دکمهٔ <b>«چاپ / ذخیرهٔ PDF»</b> پنجرهٔ چاپ مرورگر باز می‌شود؛ مقصد را <b>Save as PDF / ذخیره به‌صورت PDF</b> بگذارید تا PDF با کیفیت متن چاپی (قابل جست‌وجو) بگیرید. دکمهٔ «دانلود PDF» هم خروجی مستقیم می‌دهد.</p></div>
+      </div>
+      <div class="help-note">
+        این برنامه یک فایل مستقل است و بدون اینترنت کار می‌کند. اطلاعات در همین مرورگر ذخیره می‌شود؛ برای انتقال به سیستم دیگر از <b>پشتیبان‌گیری</b> (دریافت و بازیابی فایل JSON) استفاده کنید.
+        دکمهٔ <b>«تیره»</b> در نوار بالا، حالت شب برنامه را روشن/خاموش می‌کند (روی خروجی‌ها اثری ندارد). در پایین تب «شرکت و تنظیمات» هم بخش <b>«داده‌های نمونه و شروع از صفر»</b> هست؛ از آنجا می‌توانید داده‌های نمونه را پاک کنید یا هر وقت خواستید دوباره برگردانید.
+        مرورگرهای پیشنهادی: Chrome ،Edge یا Firefox جدید.
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toasts" id="toasts"></div>
+<div class="overlay" id="overlay"><div class="spinner"></div><div class="msg">در حال آماده‌سازی…</div></div>
+
+<script>
+__LIB_DOM2IMG__
+</script>
+<script>
+__LIB_PPTX__
+</script>
+<script>
+__JS_ALL__
+</script>
+</body>
+</html>
