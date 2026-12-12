@@ -2,6 +2,7 @@
  * UI — تب‌ها، فرم‌ها، مدیریت دسته‌ها و محصولات، پیش‌نمایش
  * ------------------------------------------------------------------ */
 'use strict';
+var VAL = window.PriceValidate;
 
 /* ---------- کمکی ---------- */
 function $(id) { return document.getElementById(id); }
@@ -53,9 +54,21 @@ function renderCompanyForm() {
     }
   });
   var box = $('logoBox');
-  box.innerHTML = c.logo ? '<img src="' + c.logo + '" alt="">' :
-    '<div class="ph">' + icon('image', 26) + '<span>کلیک یا رها کردن فایل</span></div>';
-  box.classList.toggle('has-logo', !!c.logo);
+  /* درج لوگو با DOM API (تنظیم property — خروج از صفت ممکن نیست) */
+  box.textContent = '';
+  if (c.logo && VAL.isImage(c.logo)) {
+    var im = document.createElement('img');
+    im.src = c.logo;
+    im.alt = '';
+    box.appendChild(im);
+    box.classList.add('has-logo');
+  } else {
+    var ph = document.createElement('div');
+    ph.className = 'ph';
+    ph.innerHTML = icon('image', 26) + '<span>کلیک یا رها کردن فایل</span>';
+    box.appendChild(ph);
+    box.classList.remove('has-logo');
+  }
   /* رفع باگ: دکمهٔ انتخاب همیشه در دسترس باشد؛ فقط حذف مشروط است */
   $('logoActions').style.display = 'flex';
   $('logoPick').style.display = 'inline-flex';
@@ -230,9 +243,6 @@ function renderProducts() {
     var i = state.products.indexOf(p);
     var row = document.createElement('div');
     row.className = 'prod-row';
-    var thumb = p.photo
-      ? '<img class="prod-thumb" src="' + p.photo + '" alt="">'
-      : '<div class="prod-thumb ph">' + esc((p.name || '؟').trim().charAt(0)) + '</div>';
     var oldP = (p.oldPrice && p.oldPrice > (p.price || 0)) ? '<span class="old">' + U.fmtPriceShort(p.oldPrice, cur) + '</span>' : '';
     var chips = [];
     if (catName(p.catId)) chips.push('<span class="chip">' + icon('tag', 10) + esc(catName(p.catId)) + '</span>');
@@ -242,13 +252,25 @@ function renderProducts() {
     if (p.brand) chips.push('<span class="chip gray">' + icon('gem', 10) + esc(p.brand) + '</span>');
     if (p.warranty) chips.push('<span class="chip gray">' + icon('shield', 10) + 'گارانتی ' + esc(p.warranty) + '</span>');
     row.innerHTML =
-      thumb +
       '<div class="prod-main">' +
       '<div class="prod-name">' + esc(p.name || 'بدون نام') + '</div>' +
       '<div class="prod-meta">' + chips.join('') +
       (p.unit ? '<span>' + esc(p.unit) + '</span>' : '') +
       '</div></div>' +
       '<div class="prod-price">' + oldP + U.fmtPrice(p.price, cur) + '</div>';
+    /* بندانگشتی عکس با DOM API (خروج از صفت ممکن نیست) */
+    var leadEl;
+    if (p.photo && VAL.isImage(p.photo)) {
+      leadEl = document.createElement('img');
+      leadEl.className = 'prod-thumb';
+      leadEl.alt = '';
+      leadEl.src = p.photo;
+    } else {
+      leadEl = document.createElement('div');
+      leadEl.className = 'prod-thumb ph';
+      leadEl.textContent = (p.name || '؟').trim().charAt(0);
+    }
+    row.insertBefore(leadEl, row.firstChild);
     var actions = document.createElement('div');
     actions.className = 'prod-actions';
     [['up', 'بالا', i === 0], ['down', 'پایین', i === state.products.length - 1], ['edit', 'ویرایش', false], ['trash', 'حذف', false]].forEach(function (b) {
@@ -312,15 +334,26 @@ function openProductModal(p) {
 }
 var productPhotoData = '';
 function renderPhotoPreview() {
-  var box = $('p-photoPrev');
-  if (productPhotoData) {
-    box.outerHTML = '<img class="photo-prev" id="p-photoPrev" src="' + productPhotoData + '" alt="" title="برای تغییر، کلیک کنید" style="cursor:pointer">';
+  var old = $('p-photoPrev');
+  var ok = productPhotoData && VAL.isImage(productPhotoData);
+  var box;
+  if (ok) {
+    box = document.createElement('img');
+    box.className = 'photo-prev';
+    box.title = 'برای تغییر، کلیک کنید';
+    box.style.cursor = 'pointer';
+    box.src = productPhotoData;
   } else {
-    box.outerHTML = '<div class="photo-prev ph" id="p-photoPrev" title="برای انتخاب، کلیک کنید">' + icon('image', 26) + '</div>';
+    box = document.createElement('div');
+    box.className = 'photo-prev ph';
+    box.title = 'برای انتخاب، کلیک کنید';
+    box.innerHTML = icon('image', 26);
   }
+  box.id = 'p-photoPrev';
+  old.replaceWith(box);
   /* پس از جایگزینی عنصر، کلیک دوباره متصل می‌شود */
-  $('p-photoPrev').addEventListener('click', function () { $('p-photoFile').click(); });
-  $('p-photoRemove').style.display = productPhotoData ? 'inline-flex' : 'none';
+  box.addEventListener('click', function () { $('p-photoFile').click(); });
+  $('p-photoRemove').style.display = ok ? 'inline-flex' : 'none';
 }
 function priceHint() {
   var cur = state.settings.currency;

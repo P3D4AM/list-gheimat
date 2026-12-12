@@ -434,7 +434,7 @@ footer{background:var(--night);color:#a9a7cc;padding-block:34px;border-top:1px s
     <div>
       <span class="chip">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z" fill="#e9b949"/></svg>
-        <span data-t="chip">سه‌شنبه ۳۰ آذر ۱۴۰۵ — ۲۱ دسامبر ۲۰۲۶</span>
+        <span data-t="chip">دوشنبه ۳۰ آذر ۱۴۰۵ — ۲۱ دسامبر ۲۰۲۶</span>
       </span>
       <h1><span data-t="heroTitle">شب یلدا</span> <em data-t="heroAccent">مبارک</em></h1>
       <p class="hero-sub" data-t="heroSub">در بلندترین شب سال دور هم جمع می‌شویم؛ با انار و هندوانه و آجیل و شعر حافظ، تا سپیده‌دم را با هم ببینیم.</p>
@@ -704,7 +704,7 @@ var DEFAULTS = {
     docTitle:'لیست قیمت شب یلدا ۱۴۰۵',
     brand:'لیست قیمت شب یلدا',
     navItems:'اقلام و قیمت‌ها', navAbout:'دربارهٔ شب یلدا', navCta:'لیست قیمت‌ساز آفلاین',
-    chip:'سه‌شنبه ۳۰ آذر ۱۴۰۵ — ۲۱ دسامبر ۲۰۲۶',
+    chip:'دوشنبه ۳۰ آذر ۱۴۰۵ — ۲۱ دسامبر ۲۰۲۶',
     heroTitle:'شب یلدا', heroAccent:'مبارک',
     heroSub:'در بلندترین شب سال دور هم جمع می‌شویم؛ با انار و هندوانه و آجیل و شعر حافظ، تا سپیده‌دم را با هم ببینیم.',
     btn1:'مشاهدهٔ اقلام و قیمت‌ها', btn2:'ساخت لیست قیمت خودتان',
@@ -765,38 +765,10 @@ function toast(msg){
 
 /* ---------- بارگذاری و ذخیره ---------- */
 var DATA_KEY='yalda-landing-v2';
-function load(){
-  var d=clone(DEFAULTS);
-  try{
-    var raw=localStorage.getItem(DATA_KEY);
-    if(!raw) return d;
-    var s=JSON.parse(raw);
-    if(!s||typeof s!=='object') return d;
-    var t=s.texts||{};
-    Object.keys(d.texts).forEach(function(k){ if(t[k]!==undefined) d.texts[k]=String(t[k]); });
-    if(s.countdown) d.countdown=String(s.countdown);
-    if(s.ctaUrl) d.ctaUrl=String(s.ctaUrl);
-    if(s.pdf) Object.keys(d.pdf).forEach(function(k){ if(s.pdf[k]!==undefined) d.pdf[k]=!!s.pdf[k]; });
-    if(s.images){
-      if(s.images.hero) d.images.hero=String(s.images.hero);
-      if(s.images.logo) d.images.logo=String(s.images.logo);
-    }
-    if(Array.isArray(s.items)&&s.items.length){
-      d.items=s.items.map(function(it,i){
-        var oldV=(it.old===''||it.old==null||isNaN(Number(it.old)))?'':Number(it.old);
-        return { id:String(it.id||('m'+Date.now()+'-'+i)), n:String(it.n||'قلم'),
-                 p:Number(it.p)||0, old:oldV, u:String(it.u||''), c:String(it.c||''),
-                 ic:String(it.ic||'pome'), img:(it.img?String(it.img):'') };
-      });
-    }
-  }catch(e){}
-  return d;
-}
 function save(){
   try{ localStorage.setItem(DATA_KEY, JSON.stringify(D)); }
   catch(e){ toast('حافظهٔ مرورگر پر است — عکس‌های کمتری اضافه کنید'); }
 }
-var D=load();
 
 /* ---------- آیکون‌ها ---------- */
 var IC={
@@ -816,10 +788,85 @@ var IC={
 var ICN={pome:'انار', melon:'هندوانه', walnut:'مغز گردو', pistachio:'پسته', almond:'بادام',
   mix:'آجیل مخلوط', orange:'پرتقال', lemon:'لیمو', date:'خرما', apricot:'زردآلو', jujube:'عناب', gift:'کادو'};
 
+/* ---------- اعتبارسنجی و پاک‌سازی داده (امنیت) ----------
+   منبع واحد برای درست‌بودن داده: هم load از localStorage و هم Import از فایل
+   پشتیبان از sanitizeData می‌گذرند؛ هیچ مقدار خامی هرگز به رشتهٔ HTML یا href راه پیدا نمی‌کند. */
+var IMG_RE=/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+\/=\s]+$/;
+var SVG_RE=/^data:image\/svg\+xml(;charset=utf-8)?(;base64)?,[A-Za-z0-9+\/=\s%!~'()*.-]+$/i;
+var URL_OK=/^(https?:\/\/|mailto:|tel:)/i;
+var URL_REL=/^(#|\/)/;
+var DT_LOCAL=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+var DT_OFFSET=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?([+-]\d{2}:\d{2}|Z)$/;
+function cleanTxt(v,max){ if(typeof v!=='string') return '';
+  return v.replace(/[\u0000-\u001F\u007F]/g,'').replace(/^\s+|\s+$/g,'').slice(0,max||500); }
+function isImg(v){ return typeof v==='string' && v.length<5e6 && (IMG_RE.test(v)||SVG_RE.test(v)); }
+function safeUrl(v,fb){
+  if(typeof v!=='string') return fb;
+  var s=cleanTxt(v,2000);
+  if(!s||URL_OK.test(s)||URL_REL.test(s)) return s||fb;
+  if(/^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}(\/|$|\?)/i.test(s)) return 'https://'+s;
+  return fb;
+}
+/* مقدار بدون افست (خروجی datetime-local) به‌عنوان وقت ایران (+۰۳:۳۰) تفسیر می‌شود
+   تا شمارش معکوس مستقل از منطقهٔ زمانی دستگاه کاربر، درست بماند. */
+function cdIso(v){
+  if(typeof v!=='string') return null;
+  var s=v.trim();
+  if(DT_LOCAL.test(s)) return s+':00+03:30';
+  if(DT_OFFSET.test(s)) return s;
+  return null;
+}
+function num0(v){ var n=Number(v); return isFinite(n)&&n>=0?n:0; }
+function sanitizeBought(o){
+  var r={};
+  if(o&&typeof o==='object') Object.keys(o).forEach(function(k){
+    if(typeof k==='string'&&k.length<=64&&o[k]) r[k]=true;
+  });
+  return r;
+}
+function sanitizeData(s){
+  var d=clone(DEFAULTS);
+  if(!s||typeof s!=='object') return d;
+  var t=s.texts||{};
+  Object.keys(d.texts).forEach(function(k){ if(typeof t[k]==='string') d.texts[k]=cleanTxt(t[k],3000); });
+  if(typeof s.countdown==='string'){
+    var cs=s.countdown.trim();
+    if(DT_LOCAL.test(cs)||DT_OFFSET.test(cs)) d.countdown=cs;
+  }
+  d.ctaUrl=safeUrl(s.ctaUrl, DEFAULTS.ctaUrl);
+  if(s.pdf&&typeof s.pdf==='object') Object.keys(d.pdf).forEach(function(k){ if(s.pdf[k]!==undefined) d.pdf[k]=!!s.pdf[k]; });
+  if(s.images&&typeof s.images==='object'){
+    d.images.hero=isImg(s.images.hero)?s.images.hero:'';
+    d.images.logo=isImg(s.images.logo)?s.images.logo:'';
+  }
+  if(Array.isArray(s.items)&&s.items.length){
+    d.items=s.items.slice(0,200).map(function(it,i){
+      if(!it||typeof it!=='object') return null;
+      var name=cleanTxt(it.n,160); if(!name) return null;
+      var oldV=(it.old===''||it.old==null||isNaN(Number(it.old)))?'':num0(it.old);
+      var id=(typeof it.id==='string'&&it.id.length<=64)?it.id:('g'+Date.now()+'-'+i+'-'+Math.floor(Math.random()*1e4));
+      return { id:id, n:name, p:num0(it.p), old:oldV,
+               u:cleanTxt(it.u,60), c:cleanTxt(it.c,60),
+               ic:(typeof it.ic==='string'&&ICN[it.ic])?it.ic:'pome',
+               img:isImg(it.img)?it.img:'' };
+    }).filter(Boolean);
+  }
+  return d;
+}
+function load(){
+  var d=clone(DEFAULTS);
+  try{
+    var raw=localStorage.getItem(DATA_KEY);
+    if(!raw) return d;
+    return sanitizeData(JSON.parse(raw));
+  }catch(e){ return d; }
+}
+var D=load();
+
 /* ---------- علامت خرید ---------- */
 var BK='yalda-bought-ids';
 var bought={};
-try{ bought=JSON.parse(localStorage.getItem(BK)||'{}')||{}; }catch(e){ bought={}; }
+try{ bought=sanitizeBought(JSON.parse(localStorage.getItem(BK)||'{}')); }catch(e){ bought={}; }
 try{ /* مهاجرت از نسخهٔ قبل (اندیس‌های عددی) */
   var ob=JSON.parse(localStorage.getItem('yalda-bought-1405')||'null');
   if(ob){ Object.keys(ob).forEach(function(ix){ var it=D.items[+ix]; if(it) bought[it.id]=true; });
@@ -832,28 +879,42 @@ function persistBought(){ try{ localStorage.setItem(BK, JSON.stringify(bought));
 function applyTexts(){
   $all('[data-t]').forEach(function(el){ el.textContent=D.texts[el.getAttribute('data-t')]||''; });
   document.title=D.texts.docTitle||'لیست قیمت شب یلدا';
-  $all('[data-href=cta]').forEach(function(a){ a.href=D.ctaUrl; });
+  /* لیست سفید پروتکل: javascript: و schemeهای خطرناک هرگز وارد href نمی‌شوند */
+  $all('[data-href=cta]').forEach(function(a){ a.href=safeUrl(D.ctaUrl, DEFAULTS.ctaUrl); });
 }
 
 /* ---------- اعمال تصاویر ---------- */
 function applyImages(){
   var hi=$('#heroImg'), hs=$('#heroSvgs');
-  if(D.images.hero){ hi.src=D.images.hero; hi.style.display='block'; hs.style.display='none'; }
-  else{ hi.style.display='none'; hs.style.display='block'; }
+  var heroOk=isImg(D.images.hero), logoOk=isImg(D.images.logo);
+  if(heroOk){ hi.src=D.images.hero; hi.style.display='block'; hs.style.display='none'; }
+  else{ hi.removeAttribute('src'); hi.style.display='none'; hs.style.display='block'; }
   ['navLogo','footLogo'].forEach(function(id){
     var slot=document.getElementById(id);
     var im=slot.querySelector('img'), sv=slot.querySelector('svg');
-    if(D.images.logo){ im.src=D.images.logo; im.style.display='block'; sv.style.display='none'; }
-    else{ im.style.display='none'; sv.style.display='block'; }
+    if(logoOk){ im.src=D.images.logo; im.style.display='block'; sv.style.display='none'; }
+    else{ im.removeAttribute('src'); im.style.display='none'; sv.style.display='block'; }
   });
-  $('#prevHero').innerHTML=D.images.hero?'<img alt="">':'<svg viewBox="0 0 48 48" fill="none"><circle cx="24" cy="28" r="16" fill="#c62b45"/><path d="M16 10l8 7 8-7 4 8H12z" fill="#e9b949"/></svg>';
-  $('#prevLogo').innerHTML=D.images.logo?'<img alt="">':'<svg viewBox="0 0 48 48" fill="none"><circle cx="24" cy="26" r="12" fill="#e9b949"/><path d="M18 8h12v6H18z" fill="#c62b45"/></svg>';
+  /* پیش‌نمایش‌های پنل — ساخت تصویر با DOM API */
+  var ph=$('#prevHero'); ph.textContent='';
+  if(heroOk){ var i1=document.createElement('img'); i1.alt=''; i1.src=D.images.hero; ph.appendChild(i1); }
+  else ph.innerHTML='<svg viewBox="0 0 48 48" fill="none"><circle cx="24" cy="28" r="16" fill="#c62b45"/><path d="M16 10l8 7 8-7 4 8H12z" fill="#e9b949"/></svg>';
+  var pl=$('#prevLogo'); pl.textContent='';
+  if(logoOk){ var i2=document.createElement('img'); i2.alt=''; i2.src=D.images.logo; pl.appendChild(i2); }
+  else pl.innerHTML='<svg viewBox="0 0 48 48" fill="none"><circle cx="24" cy="26" r="12" fill="#e9b949"/><path d="M18 8h12v6H18z" fill="#c62b45"/></svg>';
 }
 
 /* ---------- ساخت کارت‌های اقلام ---------- */
-function iconHtml(it, small){
-  if(it.img) return '<img class="ci" src="'+it.img+'" alt="'+esc(it.n)+'">';
+/* تصویر آیتم دیگر در رشتهٔ HTML درج نمی‌شود؛ درج امن با DOM API در applyItemImg */
+function iconHtml(it){
   return '<svg viewBox="0 0 48 48" fill="none" aria-hidden="true">'+(IC[it.ic]||IC.pome)+'</svg>';
+}
+function applyItemImg(slot, it, cls){
+  if(!slot||!it||!it.img||!isImg(it.img)) return;
+  slot.textContent='';
+  var im=document.createElement('img');
+  im.className=cls||'ci'; im.alt=it.n; im.src=it.img;
+  slot.appendChild(im);
 }
 function renderItems(){
   var g=$('#grid'); g.innerHTML='';
@@ -871,6 +932,7 @@ function renderItems(){
       (disc?('<div class="off-line"><s>'+faNum(it.old)+'</s><span class="offb">'+faNum(disc)+'٪ تخفیف</span></div>'):'')+
       '</div>'+
       '<span class="tick"><svg viewBox="0 0 24 24" fill="none"><path d="M4 12.5l5 5L20 6.5" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
+    applyItemImg(d.querySelector('.ic'), it);
     function flip(){
       if(bought[it.id]) delete bought[it.id]; else bought[it.id]=true;
       d.classList.toggle('bought', !!bought[it.id]);
@@ -894,7 +956,8 @@ $('#reset').addEventListener('click', function(){
 /* ---------- شمارش معکوس ---------- */
 function tick(){
   var box=$('#count');
-  var t=new Date(D.countdown).getTime();
+  var iso=cdIso(D.countdown);
+  var t=iso?new Date(iso).getTime():NaN;
   if(isNaN(t)){ box.style.display='none'; return; }
   box.style.display='flex';
   var dif=t-Date.now();
@@ -954,6 +1017,7 @@ function buildItemRows(){
         '<svg viewBox="0 0 24 24" fill="none"><path d="M4 8h3l2-3h6l2 3h3v12H4z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="14" r="3.5" stroke="currentColor" stroke-width="2"/></svg></button>'+
       '<button class="ibtn danger idel" type="button" title="حذف قلم" aria-label="حذف قلم">'+
         '<svg viewBox="0 0 24 24" fill="none"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m3 0-1 13a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L6 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
+    applyItemImg(r.querySelector('.ithumb'), it);
     r.querySelector('.iphoto').addEventListener('click', function(){
       pendingPhotoIdx=idx; $('#fileItem').click();
     });
@@ -1049,7 +1113,7 @@ var TS=[
  ['heroTitle','تیتر اصلی','in'],['heroAccent','کلمهٔ طلایی تیتر','in'],
  ['heroSub','زیرتیتر','ta'],
  ['btn1','متن دکمهٔ نخست','in'],['btn2','متن دکمهٔ دوم','in'],
- ['countdown','زمان شمارش معکوس (به وقت محلی)','dt'],
+ ['countdown','زمان شمارش معکوس (به وقت ایران — تهران)','dt'],
  ['sec','بخش اقلام'],
  ['itemsTitle','تیتر اقلام','in'],['itemsAccent','تیتر پررنگ اقلام','in'],
  ['itemsDesc','توضیح بخش اقلام','ta'],
@@ -1169,10 +1233,11 @@ $('#fileImport').addEventListener('change', function(){
   fr.onload=function(){
     try{
       var s=JSON.parse(fr.result);
-      var ld=s.landing||s;
+      var ld=s&&s.landing?s.landing:s;
       if(!ld||!Array.isArray(ld.items)||!ld.texts) throw new Error('bad');
-      localStorage.setItem(DATA_KEY, JSON.stringify(ld));
-      if(s.bought) localStorage.setItem(BK, JSON.stringify(s.bought));
+      /* پاک‌سازی کامل پیش از ذخیره — همان مسیر درست‌سازی که load هم می‌گذرد */
+      localStorage.setItem(DATA_KEY, JSON.stringify(sanitizeData(ld)));
+      if(s.bought) localStorage.setItem(BK, JSON.stringify(sanitizeBought(s.bought)));
       location.reload();
     }catch(e){ toast('این فایل پشتیبان معتبر نیست'); }
   };

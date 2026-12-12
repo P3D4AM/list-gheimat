@@ -2,7 +2,16 @@
  * Render — ساخت سند (صفحات A4) با صفحه‌بندی خودکار، تم فصلی و سبک طراحی
  * ------------------------------------------------------------------ */
 'use strict';
+var VAL = window.PriceValidate;
 var docRoot, docScaleEl;
+
+/* درج امن تصویر: src فقط پس از اعتبارسنجی Data URL مجاز + escape صفت
+   (عمق دفاعی: حتی اگر اعتبارسنجی خطا کند، خروج از صفت ممکن نیست) */
+function safeImg(src, cls) {
+  var s = VAL.imgSrc(src);
+  if (!s) return '';
+  return '<img' + (cls ? ' class="' + cls + '"' : '') + ' src="' + esc(s) + '" alt="">';
+}
 
 function scheduleDocRender() { clearTimeout(scheduleDocRender._t); scheduleDocRender._t = setTimeout(renderDoc, 250); }
 
@@ -66,7 +75,7 @@ function companyInitial() { return (state.company.name || '•').trim().charAt(0
 
 function headFirstHtml(theme) {
   var c = state.company;
-  var logo = c.logo ? '<img src="' + c.logo + '" alt="">' : '<span class="noimg">' + esc(companyInitial()) + '</span>';
+  var logo = safeImg(c.logo) || '<span class="noimg">' + esc(companyInitial()) + '</span>';
   var coSub = c.address && c.address.length > 66 ? c.address.slice(0, 64) + '…' : (c.address || '');
   var title = state.settings.docTitle || 'لیست قیمت';
   return '<div class="p-head"><div class="row">' +
@@ -83,7 +92,7 @@ function headFirstHtml(theme) {
 }
 function headSlimHtml(theme) {
   var c = state.company;
-  var logo = c.logo ? '<img src="' + c.logo + '" alt="">' : '<span class="noimg">' + esc(companyInitial()) + '</span>';
+  var logo = safeImg(c.logo) || '<span class="noimg">' + esc(companyInitial()) + '</span>';
   return '<div class="p-head-slim"><div class="row">' +
     '<div class="logo">' + logo + '</div>' +
     '<div><div class="co">' + esc(c.name || 'نام شرکت شما') + '</div>' +
@@ -93,7 +102,7 @@ function headSlimHtml(theme) {
 }
 function footHtml() {
   var c = state.company, items = contactItems();
-  var logo = c.logo ? '<img src="' + c.logo + '" alt="">' : '<span class="noimg">' + esc(companyInitial()) + '</span>';
+  var logo = safeImg(c.logo) || '<span class="noimg">' + esc(companyInitial()) + '</span>';
   var parts = items.map(function (it) {
     return '<span class="f-item">' + icon(it.i, 11) + esc(it.t) + '</span>';
   }).join('<span class="f-sep">|</span>');
@@ -138,7 +147,7 @@ function priceEls(p, cur) {
 }
 function cardHtml(p, theme) {
   var cur = state.settings.currency, pe = priceEls(p, cur);
-  var ph = p.photo ? '<img src="' + p.photo + '" alt="">' : '<div class="ph">' + esc((p.name || '؟').trim().charAt(0)) + '</div>';
+  var ph = safeImg(p.photo) || '<div class="ph">' + esc((p.name || '؟').trim().charAt(0)) + '</div>';
   var curLabel = (cur === 'usd' || cur === 'eur') ? '' : '<span class="cur">' + esc(U.CURRENCIES[cur].label) + '</span>';
   var meta = [];
   if (p.brand) meta.push('<span>' + icon('gem', 10) + esc(p.brand) + '</span>');
@@ -167,7 +176,7 @@ function tableHeadHtml() {
 }
 function tableRowHtml(p, idx, theme) {
   var cur = state.settings.currency;
-  var img = p.photo ? '<img class="timg" src="' + p.photo + '" alt="">' : '<div class="tph">' + esc((p.name || '؟').trim().charAt(0)) + '</div>';
+  var img = safeImg(p.photo, 'timg') || '<div class="tph">' + esc((p.name || '؟').trim().charAt(0)) + '</div>';
   /* خانهٔ قیمت: همیشه دو خطِ هم‌قد — خط «قیمت قبل + درصد» (خالی اگر تخفیف نیست) و خط «عدد درشت» */
   var oldLine = '<div class="t-old"></div>';
   if (p.oldPrice && p.oldPrice > (p.price || 0) && p.oldPrice > 0) {
@@ -197,7 +206,7 @@ function catTitleHtml(name, cont, count) {
 /* ---------- ردیف جدولیِ موبایل (کارت افقی تمام‌عرض؛ همهٔ فیلدها حفظ می‌شود) ---------- */
 function mrowHtml(p, idx) {
   var cur = state.settings.currency, pe = priceEls(p, cur);
-  var ph = p.photo ? '<img src="' + p.photo + '" alt="">' : '<div class="ph">' + esc((p.name || '؟').trim().charAt(0)) + '</div>';
+  var ph = safeImg(p.photo) || '<div class="ph">' + esc((p.name || '؟').trim().charAt(0)) + '</div>';
   var curLabel = (cur === 'usd' || cur === 'eur') ? '' : '<span class="cur">' + esc(U.CURRENCIES[cur].label) + '</span>';
   var meta = [];
   if (p.brand) meta.push('<span>' + icon('gem', 10) + esc(p.brand) + '</span>');

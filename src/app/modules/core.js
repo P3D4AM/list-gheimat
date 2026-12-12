@@ -3,6 +3,7 @@
  * ------------------------------------------------------------------ */
 'use strict';
 var U = window.PriceUtils;
+var VAL = window.PriceValidate;
 var STORE_KEY = 'pricelist_fa_v1';
 
 /* ---------------- آیکون‌های SVG ---------------- */
@@ -70,18 +71,19 @@ function blankState() {
 var state = null;
 var saveTimer = null;
 
+/* اعتبارسنجی کامل ساختاری (whitelist + نوع + محدوده + تصاویر Data URL)؛
+   دادهٔ ناقص/آلوده پاک‌سازی می‌شود نه این‌که کل اطلاعات کاربر دور ریخته شود. */
 function loadState() {
   try {
     var raw = localStorage.getItem(STORE_KEY);
     if (!raw) return null;
     var obj = JSON.parse(raw);
-    if (!obj || typeof obj !== 'object' || !obj.company || !Array.isArray(obj.products)) return null;
-    var base = blankState();
-    obj.company = Object.assign(base.company, obj.company);
-    obj.settings = Object.assign(base.settings, obj.settings);
-    obj.categories = Array.isArray(obj.categories) ? obj.categories : [];
-    obj.meta = Object.assign(base.meta, obj.meta || {});
-    return obj;
+    var res = VAL.validateState(obj);
+    if (!res.ok) return null;
+    if (res.report.dropped > 0) {
+      try { console.warn('دادهٔ ذخیره‌شده دارای ' + res.report.dropped + ' مورد نامعتبر بود که حذف شد.'); } catch (e) { }
+    }
+    return res.state;
   } catch (e) { return null; }
 }
 function persist() {

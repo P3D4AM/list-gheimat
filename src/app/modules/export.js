@@ -2,6 +2,7 @@
  * Export — خروجی PDF / چاپ / Excel / PowerPoint / پشتیبان‌گیری
  * ------------------------------------------------------------------ */
 'use strict';
+var VAL = window.PriceValidate;
 
 var overlayEl;
 function showOverlay(msg) {
@@ -155,28 +156,38 @@ function backupJSON() {
   downloadBlob(JSON.stringify(payload, null, 1), 'application/json', fname);
   toast('فایل پشتیبان دانلود شد');
 }
+/* بازیابی پشتیبان — اعتبارسنجی کامل ساختاری قبل از جایگزینی؛
+   فایل مخرب/خراب/ناسازگار هرگز وارد state نمی‌شود و اطلاعات فعلی دست‌نخورده می‌ماند. */
 function restoreJSON(file) {
+  if (!file) return;
   var reader = new FileReader();
   reader.onload = function () {
-    try {
-      var obj = JSON.parse(reader.result);
-      var st = obj && obj.state ? obj.state : obj;
-      if (!st || !st.company || !Array.isArray(st.products)) throw new Error('bad');
-      confirmDialog('بازیابی پشتیبان', 'اطلاعات فعلی با محتوای فایل پشتیبان جایگزین می‌شود. ادامه می‌دهید؟', function () {
-        var base = blankState();
-        st.company = Object.assign(base.company, st.company);
-        st.settings = Object.assign(base.settings, st.settings);
-        st.categories = Array.isArray(st.categories) ? st.categories : [];
-        st.meta = Object.assign(base.meta, st.meta || { demoDismissed: true });
-        state = st;
-        persist();
-        renderAll();
-        toast('اطلاعات با موفقیت بازیابی شد');
-      });
-    } catch (e) {
-      toast('فایل پشتیبان معتبر نیست', 'err');
+    var obj;
+    try { obj = JSON.parse(reader.result); }
+    catch (e) { toast('فایل پشتیبان معتبر نیست — محتوای JSON خراب است.', 'err', 5000); return; }
+
+    var res = VAL.validateState(obj);
+    if (!res.ok || !res.state) {
+      toast('ساختار این فایل با این برنامه سازگار نیست (اطلاعات شرکت/محصولات یافت نشد).', 'err', 6000);
+      return;
     }
+    var rep = res.report;
+    var notes = [];
+    if (rep.version > VAL.SCHEMA_VERSION) notes.push('نسخهٔ فایل پشتیبان جدید‌تر از نسخهٔ برنامه است؛ موارد ناشناخته نادیده گرفته می‌شود');
+    if (rep.dropped > 0) notes.push(U.faDigits(rep.dropped) + ' مورد نامعتبر در فایل حذف می‌شود');
+    if (rep.version > 0 && rep.version < VAL.SCHEMA_VERSION) notes.push('فایل پشتیبان قدیمی است و به‌صورت خودکار به‌روزرسانی می‌شود');
+
+    var msg = 'اطلاعات فعلی با محتوای فایل پشتیبان جایگزین می‌شود. ادامه می‌دهید؟' +
+      (notes.length ? '\n\n• ' + notes.join('\n• ') : '') +
+      '\n(' + U.faDigits(res.state.products.length) + ' محصول، ' + U.faDigits(res.state.categories.length) + ' دسته)';
+    confirmDialog('بازیابی پشتیبان', msg, function () {
+      state = res.state;
+      persist();
+      renderAll();
+      toast('اطلاعات با موفقیت بازیابی شد' + (rep.dropped > 0 ? ' — موارد نامعتبر حذف شد' : ''));
+    });
   };
+  reader.onerror = function () { toast('خواندن فایل پشتیبان ناموفق بود.', 'err'); };
   reader.readAsText(file);
 }
 

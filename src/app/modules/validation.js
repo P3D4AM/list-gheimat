@@ -1,0 +1,322 @@
+/* ------------------------------------------------------------------
+ * Validation — اعتبارسنجی ساختاری داده‌ها، امنیت URL و تصاویر Data URL
+ * محیط: مرورگر و Node (بدون وابستگی به DOM — قابل تست واحد)
+ *
+ * اصول:
+ *  - دادهٔ ورودی (localStorage یا فایل پشتیبان) هرگز «مطمئن» فرض نمی‌شود.
+ *  - اعتبارسنجی = انتخاب فیلدهای مجاز (whitelist) + بررسی نوع/محدوده + پاک‌سازی.
+ *  - دادهٔ نامعتبر: فیلد حذف/جایگزین می‌شود؛ کل داده هرگز بی‌دلیل دور ریخته نمی‌شود.
+ *  - گزارش تغییرات (report) برای پیام شفاف به کاربر برمی‌گردد.
+ * ------------------------------------------------------------------ */
+(function (g) {
+  'use strict';
+
+  /* ---------------- ثابت‌ها ---------------- */
+  var SCHEMA_VERSION = 1;           // نسخهٔ اسکیمای state اپ اصلی (فیلدهای v1.1.0)
+  var LANDING_SCHEMA_VERSION = 2;   // نسخهٔ اسکیمای دادهٔ لندینگ مناسبتی
+
+  var MAX = {
+    companyField: 200, docTitle: 200, catName: 80,
+    name: 160, brand: 120, unit: 60, warranty: 120, desc: 2000,
+    address: 500, id: 64, cats: 200, prods: 5000,
+    imgDataUrl: 5 * 1024 * 1024,   // ~۵ مگابایت پایهٔ۶۴
+    landingText: 3000, landingItems: 200,
+  };
+
+  /* MIMEهای مجاز برای تصاویر درون‌سازی‌شده (خروجی processImage همین‌هاست) */
+  var IMG_RE = /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+\/=\s]+$/;
+  var SVG_B64_RE = /^data:image\/svg\+xml;base64,[A-Za-z0-9+\/=\s]+$/;
+  var SVG_UTF8_RE = /^data:image\/svg\+xml;charset=utf-8,[!-~]+$/; /* فقط کاراکترهای چاپی URI-safe */
+
+  /* پروتکل‌های مجاز لینک (موجه نیستیم؛ بقیهٔ schemeها رد می‌شوند) */
+  var URL_OK_RE = /^(https?:\/\/|mailto:|tel:)/i;
+  var URL_REL_OK_RE = /^(#|\/|\.\.?\/)/;
+
+  var CURRENCIES = ['toman', 'rial', 'usd', 'eur'];
+  var SEASONS = ['auto', 'spring', 'summer', 'autumn', 'winter'];
+  var STYLES = ['modern', 'minimal', 'lux', 'dark'];
+  var LAYOUTS = ['cards', 'table'];
+
+  /* ---------------- ابزار پایه ---------------- */
+  function type(v) { return Object.prototype.toString.call(v).slice(8, -1).toLowerCase(); }
+  function isObj(v) { return v !== null && type(v) === 'object'; }
+
+  /* متن امن: رشته + حذف کاراکترهای کنترلی (به‌جز نویسهٔ خط جدید) + سقف طول */
+  function cleanText(v, max) {
+    if (v === null || v === undefined) return '';
+    var s = String(v)
+      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+      .replace(/^\s+|\s+$/g, '');
+    if (max && s.length > max) s = s.slice(0, max);
+    return s;
+  }
+  function num(v, min, max, fallback) {
+    var n = Number(v);
+    if (typeof v === 'number' || (typeof v === 'string' && /^\s*[\d.,،\s]+\s*$/.test(v))) n = Number(String(v).replace(/[,،\s]/g, ''));
+    if (!isFinite(n)) return fallback;
+    if (n < min) n = min;
+    if (n > max) n = max;
+    return n;
+  }
+  function boolOr(v, fb) { return v === true || v === false ? v : fb; }
+
+  /* شناسهٔ یکتای کوتاه و امن (برای idهای جامانده) */
+  var uidCounter = 0;
+  function genId(prefix) {
+    uidCounter++;
+    return (prefix || 'x') + 'g' + Date.now().toString(36) + '-' + uidCounter + '-' + Math.floor(Math.random() * 1296).toString(36);
+  }
+
+  /* ---------------- تصاویر ---------------- */
+  /* فقط Data URL تصویری با MIME مجاز؛ طول محدود؛ بدون امکان خروج از صفت src */
+  function isImage(v) {
+    if (typeof v !== 'string' || !v) return false;
+    if (v.length > MAX.imgDataUrl) return false;
+    if (IMG_RE.test(v) || SVG_B64_RE.test(v) || SVG_UTF8_RE.test(v)) {
+      /* svg در <img> اسکریپت اجرا نمی‌کند؛ b64/URI-encode هم قابل خروج از صفت نیست */
+      return true;
+    }
+    return false;
+  }
+  /* مقدار امن برای درج در صفت src (رشتهٔ نهایی ازescape برای عمق دفاعی هم می‌گذرد) */
+  function imgSrc(v) { return isImage(v) ? v : ''; }
+
+  /* ---------------- URL ---------------- */
+  function safeUrl(v, fallback) {
+    if (typeof v !== 'string') return fallback || '';
+    var s = v.trim().replace(/[\u0000-\u001F\u007F]/g, '');
+    if (!s || URL_OK_RE.test(s) || URL_REL_OK_RE.test(s)) return s || (fallback || '');
+    /* بدون پروتکل ولی شبیه دامنه (github.com/x) → https */
+    if (/^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}(\/|$|\?)/i.test(s)) return 'https://' + s;
+    return fallback || '';
+  }
+
+  /* ---------------- تاریخ/زمان شمارش معکوس ----------------
+     مقدار بدون افست (خروجی input[type=datetime-local]) به‌عنوان وقت ایران (+۰۳:۳۰)
+     تفسیر می‌شود تا شمارش مستقل از منطقهٔ زمانی دستگاه، درست باشد. */
+  function parseCountdown(v) {
+    if (typeof v !== 'string') return null;
+    var s = v.trim();
+    var m = s.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/);
+    if (m) {
+      var iso = m[1] + '-' + m[2] + '-' + m[3] + 'T' + m[4] + ':' + m[5] + ':' + (m[6] || '00') + '+03:30';
+      var t = new Date(iso).getTime();
+      return isNaN(t) ? null : iso;
+    }
+    /* مقدار با افست یا Z صریح: همان‌طور که هست */
+    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?([+-]\d{2}:\d{2}|Z)$/.test(s)) {
+      var t2 = new Date(s).getTime();
+      return isNaN(t2) ? null : s;
+    }
+    return null;
+  }
+
+  /* ================= اسکیمای اپ اصلی ================= */
+  var COMPANY_FIELDS = ['name', 'logo', 'tagline', 'phone', 'mobile', 'email', 'website', 'instagram', 'telegram', 'address'];
+
+  function validCompany(raw) {
+    var c = { name: '', logo: '', tagline: '', phone: '', mobile: '', email: '', website: '', instagram: '', telegram: '', address: '' };
+    if (!isObj(raw)) return c;
+    COMPANY_FIELDS.forEach(function (f) {
+      if (f === 'logo') { c.logo = isImage(raw.logo) ? raw.logo : ''; return; }
+      if (typeof raw[f] === 'string') {
+        c[f] = cleanText(raw[f], f === 'address' ? MAX.address : MAX.companyField);
+      }
+    });
+    return c;
+  }
+
+  function validSettings(raw) {
+    var s = { currency: 'toman', season: 'auto', layout: 'cards', style: 'modern', docTitle: 'لیست قیمت محصولات', mobile: true };
+    if (!isObj(raw)) return s;
+    if (CURRENCIES.indexOf(raw.currency) >= 0) s.currency = raw.currency;
+    if (SEASONS.indexOf(raw.season) >= 0) s.season = raw.season;
+    if (LAYOUTS.indexOf(raw.layout) >= 0) s.layout = raw.layout;
+    if (STYLES.indexOf(raw.style) >= 0) s.style = raw.style;
+    if (raw.docTitle !== undefined) s.docTitle = cleanText(raw.docTitle, MAX.docTitle) || s.docTitle;
+    s.mobile = boolOr(raw.mobile, true);
+    return s;
+  }
+
+  function validCategories(raw, report) {
+    var out = [];
+    if (type(raw) !== 'array') return out;
+    var seen = {};
+    for (var i = 0; i < raw.length && out.length < MAX.cats; i++) {
+      var c = raw[i];
+      if (!isObj(c)) { report.dropped++; continue; }
+      var name = cleanText(c.name, MAX.catName);
+      if (!name) { report.dropped++; continue; }
+      var id = typeof c.id === 'string' && c.id.length <= MAX.id ? c.id : genId('c');
+      while (seen[id]) id = genId('c');
+      seen[id] = true;
+      out.push({ id: id, name: name });
+    }
+    if (raw.length > MAX.cats) report.dropped += raw.length - MAX.cats;
+    return out;
+  }
+
+  function validProducts(raw, catIds, report) {
+    var out = [];
+    if (type(raw) !== 'array') return out;
+    for (var i = 0; i < raw.length && out.length < MAX.prods; i++) {
+      var p = raw[i];
+      if (!isObj(p)) { report.dropped++; continue; }
+      var name = cleanText(p.name, MAX.name);
+      if (!name) { report.dropped++; continue; }
+      var item = {
+        id: (typeof p.id === 'string' && p.id.length <= MAX.id) ? p.id : genId('p'),
+        name: name,
+        catId: (p.catId === null || p.catId === undefined) ? null :
+          ((typeof p.catId === 'string' && catIds[p.catId]) ? p.catId : null),
+        price: (p.price === null || p.price === undefined || p.price === '') ? null : num(p.price, 0, 1e15, 0),
+        oldPrice: (p.oldPrice === null || p.oldPrice === undefined || p.oldPrice === '') ? null : num(p.oldPrice, 0, 1e15, null),
+        unit: cleanText(p.unit, MAX.unit),
+        brand: cleanText(p.brand, MAX.brand),
+        warranty: cleanText(p.warranty, MAX.warranty),
+        available: boolOr(p.available, true),
+        desc: cleanText(p.desc, MAX.desc),
+        photo: isImage(p.photo) ? p.photo : '',
+      };
+      out.push(item);
+    }
+    if (raw.length > MAX.prods) report.dropped += raw.length - MAX.prods;
+    return out;
+  }
+
+  /* validateState(raw) → {ok, state, report}
+     ok=false فقط وقتی ورود اصلاً state نیست (نه آبجکت، یا محصولات/شرکت کاملاً ناموجود) */
+  function validateState(raw) {
+    var report = { dropped: 0, sanitized: 0, version: 0 };
+    if (!isObj(raw)) return { ok: false, state: null, report: report };
+    if (raw.state && isObj(raw.state)) raw = raw.state; /* پشتیبان کامل {app,v,state} */
+
+    var state = {
+      v: SCHEMA_VERSION,
+      company: validCompany(raw.company),
+      settings: validSettings(raw.settings),
+      categories: [],
+      products: [],
+      meta: { seeded: '', demoDismissed: true },
+    };
+    var catIds = {};
+    state.categories = validCategories(raw.categories, report);
+    state.categories.forEach(function (c) { catIds[c.id] = true; });
+    state.products = validProducts(raw.products, catIds, report);
+
+    /* حداقل محتوا برای معتبر بودن: نه شرکت خالی نه هیچ محصول/دسته‌ای → احتمالاً دادهٔ بیربط */
+    var hasAny = state.products.length || state.categories.length || state.company.name;
+    if (!hasAny && !(type(raw.products) === 'array' && raw.products.length === 0 && isObj(raw.company))) {
+      return { ok: false, state: null, report: report };
+    }
+
+    if (isObj(raw.meta)) {
+      state.meta.seeded = cleanText(raw.meta.seeded, 20);
+      state.meta.demoDismissed = boolOr(raw.meta.demoDismissed, true);
+    }
+    report.version = typeof raw.v === 'number' ? raw.v : 0;
+    return { ok: true, state: state, report: report };
+  }
+
+  /* ================= اسکیمای لندینگ مناسبتی ================= */
+  var LANDING_ITEM_FIELDS = { id: MAX.id, n: MAX.name, u: MAX.unit, c: MAX.catName, ic: 40, img: MAX.imgDataUrl };
+
+  function validLandingTexts(raw, defaults) {
+    var out = {};
+    Object.keys(defaults).forEach(function (k) {
+      out[k] = typeof raw[k] === 'string'
+        ? cleanText(raw[k], MAX.landingText)
+        : defaults[k];
+    });
+    return out;
+  }
+
+  function validLandingItems(raw, icons, report) {
+    var out = [];
+    if (type(raw) !== 'array') return out;
+    var seen = {};
+    for (var i = 0; i < raw.length && out.length < MAX.landingItems; i++) {
+      var it = raw[i];
+      if (!isObj(it)) { report.dropped++; continue; }
+      var name = cleanText(it.n, MAX.name);
+      if (!name) { report.dropped++; continue; }
+      var id = (typeof it.id === 'string' && it.id.length <= MAX.id && !seen[it.id]) ? it.id : genId('i');
+      seen[id] = true;
+      var oldV = (it.old === '' || it.old === null || it.old === undefined || isNaN(Number(it.old))) ? '' : num(it.old, 0, 1e15, 0);
+      out.push({
+        id: id,
+        n: name,
+        p: num(it.p, 0, 1e15, 0),
+        old: oldV,
+        u: cleanText(it.u, MAX.unit),
+        c: cleanText(it.c, MAX.catName),
+        ic: (typeof it.ic === 'string' && icons[it.ic]) ? it.ic : 'pome',
+        img: isImage(it.img) ? it.img : '',
+      });
+    }
+    if (raw.length > MAX.landingItems) report.dropped += raw.length - MAX.landingItems;
+    return out;
+  }
+
+  function validLandingPdf(raw, defaults) {
+    var out = {};
+    Object.keys(defaults).forEach(function (k) {
+      out[k] = raw[k] === undefined ? !!defaults[k] : !!raw[k];
+    });
+    return out;
+  }
+
+  /* validateLanding(raw, defaults, icons) → D امن (شماتیک v2 لندینگ) */
+  function validateLanding(raw, defaults, icons) {
+    var report = { dropped: 0, sanitized: 0 };
+    var d = {
+      v: LANDING_SCHEMA_VERSION,
+      texts: validLandingTexts(isObj(raw) && isObj(raw.texts) ? raw.texts : {}, defaults.texts),
+      countdown: defaults.countdown,
+      ctaUrl: safeUrl(isObj(raw) ? raw.ctaUrl : '', defaults.ctaUrl),
+      items: [],
+      images: { hero: '', logo: '' },
+      pdf: {},
+    };
+    if (isObj(raw)) {
+      var cd = parseCountdown(String(raw.countdown || ''));
+      if (cd) d.countdown = String(raw.countdown).trim();
+      d.items = validLandingItems(raw.items, icons, report);
+      if (isObj(raw.images)) {
+        d.images.hero = isImage(raw.images.hero) ? raw.images.hero : '';
+        d.images.logo = isImage(raw.images.logo) ? raw.images.logo : '';
+      }
+      d.pdf = validLandingPdf(isObj(raw.pdf) ? raw.pdf : {}, defaults.pdf);
+    }
+    if (!d.items.length) d.items = JSON.parse(JSON.stringify(defaults.items));
+    d.report = report;
+    return d;
+  }
+
+  /* علامت‌های خرید: فقط نگاشت string→true */
+  function validBought(raw) {
+    var out = {};
+    if (isObj(raw)) {
+      Object.keys(raw).forEach(function (k) {
+        if (typeof k === 'string' && k.length <= MAX.id && raw[k]) out[k] = true;
+      });
+    }
+    return out;
+  }
+
+  g.PriceValidate = {
+    SCHEMA_VERSION: SCHEMA_VERSION,
+    LANDING_SCHEMA_VERSION: LANDING_SCHEMA_VERSION,
+    MAX: MAX,
+    cleanText: cleanText,
+    num: num,
+    isImage: isImage,
+    imgSrc: imgSrc,
+    safeUrl: safeUrl,
+    parseCountdown: parseCountdown,
+    validateState: validateState,
+    validateLanding: validateLanding,
+    validBought: validBought,
+    genId: genId,
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
