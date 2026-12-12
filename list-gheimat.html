@@ -157,442 +157,279 @@ main{flex:1;padding:20px 22px 40px;max-width:1240px;width:100%;margin:0 auto}
 .photo-prev.ph{border:2px dashed #cbd5e1;display:flex;align-items:center;justify-content:center;color:#94a3b8;background:#f8fafc;cursor:pointer;transition:all .15s}
 .photo-prev.ph:hover{border-color:var(--accent);background:var(--accent-tint)}
 
-/* ================= پیش‌نمایش ================= */
+/* ================= پیش‌نمایش و خروجی (موتور قالب) ================= */
 .preview-bar{display:flex;flex-direction:column;gap:10px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:13px 18px;margin-bottom:6px}
 .pb-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .seg{display:flex;background:#f1f5f9;border-radius:10px;padding:3px;gap:2px}
 .seg button{padding:6.5px 15px;font-size:12.5px;font-weight:600;color:#6b7280;border-radius:8px;display:flex;align-items:center;gap:6px}
 .seg button.active{background:#fff;color:var(--accent-dark);box-shadow:0 1px 3px rgba(0,0,0,.12)}
-/* ردیف سبک‌ها: چیپ‌های جمع با نمونهٔ رنگ */
-.style-seg{flex-wrap:wrap}
-.style-seg button{padding:5.5px 12px;font-size:12px}
-.sw{width:11px;height:11px;border-radius:3.5px;display:inline-block;flex:none;box-shadow:inset 0 0 0 1px rgba(0,0,0,.06)}
-.sw-modern{background:linear-gradient(135deg,#2F9E63,#1E6B44)}
-.sw-minimal{background:#fff;border:1.5px solid #9CA3AF}
-.sw-lux{background:linear-gradient(135deg,#242C3C 55%,#A8853B 55%)}
-.sw-dark{background:#141B29;border:1.5px solid #2C3A57}
-.season-pills{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
-.season-pill{display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 14px;border-radius:11px;border:1.5px solid var(--line);background:#fff;font-size:12.5px;font-weight:600;color:#4b5563;min-width:76px}
-.season-pill small{font-size:9.5px;font-weight:400;color:#9ca3af}
-.season-pill.active{border-color:var(--accent);background:var(--accent-tint);color:var(--accent-dark)}
-.season-pill:hover{border-color:#b6c9c0}
-.mf-pill{display:inline-flex;align-items:center;gap:7px;padding:8px 16px;border-radius:11px;border:1.5px solid var(--line);background:#fff;font-size:12.5px;font-weight:600;color:#4b5563;transition:all .15s}
-.mf-pill:hover{border-color:#b6c9c0}
-.mf-pill.active{border-color:var(--accent);background:var(--accent-tint);color:var(--accent-dark)}
+.seg button:disabled{opacity:.38;cursor:not-allowed}
 .bar-title{font-size:12px;font-weight:700;color:#9ca3af;margin-inline-start:8px}
 .export-actions{display:flex;gap:8px;flex-wrap:wrap;margin-inline-start:auto}
+
+/* گالری قالب‌ها */
+.tpl-gallery{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 8px;scrollbar-width:thin}
+.tpl-card{flex:none;width:148px;border:1.5px solid var(--line);border-radius:12px;background:#fff;cursor:pointer;overflow:hidden;transition:border-color .15s,box-shadow .15s;position:relative}
+.tpl-card:hover{border-color:#b6c9c0;box-shadow:0 3px 12px rgba(15,23,42,.10)}
+.tpl-card.active{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-tint)}
+.tpl-card.disabled{opacity:.55}
+.tpl-thumb{height:84px;position:relative;overflow:hidden;border-bottom:1px solid var(--line)}
+.tpl-thumb .tt-bg{position:absolute;inset:0}
+.tpl-thumb .tt-bar{position:absolute;top:9px;right:10px;left:26%;height:9px;border-radius:3px;background:rgba(255,255,255,.75)}
+.tpl-thumb .tt-line{position:absolute;height:4px;border-radius:2px;background:rgba(0,0,0,.16)}
+.tpl-thumb .tt-l1{top:28px;right:10px;left:40%}
+.tpl-thumb .tt-l2{top:37px;right:10px;left:52%}
+.tpl-thumb .tt-grid{position:absolute;bottom:10px;right:10px;left:10px;height:26px;border-radius:5px;background:rgba(255,255,255,.82);display:flex;gap:3px;padding:3px}
+.tpl-thumb .tt-cell{flex:1;background:rgba(15,23,42,.10);border-radius:3px}
+.tpl-thumb .tt-cell.c1{background:rgba(15,23,42,.22)}
+.tpl-thumb .tt-cell.c2{background:rgba(15,23,42,.06)}
+.tpl-info{padding:7px 10px 9px}
+.tpl-name{font-size:12.5px;font-weight:700;color:#1f2937;display:flex;align-items:center;gap:5px}
+.tpl-desc{font-size:10px;color:#6b7280;line-height:1.5;height:30px;overflow:hidden;margin-top:2px}
+.tpl-chips{display:flex;gap:4px;margin-top:5px;flex-wrap:wrap}
+.tpl-chip{font-size:9px;padding:2px 6px;border-radius:99px;background:#f1f5f9;color:#64748b;font-weight:600}
+.tpl-chip.ready{background:#ecfdf5;color:#065f46}
+.tpl-chip.cat{background:#eef2ff;color:#3730a3}
+
+/* ناوبری صفحه */
+.pagenav{display:inline-flex;align-items:center;gap:6px;background:#f1f5f9;border-radius:10px;padding:3px}
+.pagenav button{width:30px;height:26px;border-radius:7px;display:flex;align-items:center;justify-content:center;color:#475569}
+.pagenav button.active,.pagenav button:not(:disabled):hover{background:#fff;color:var(--accent-dark);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.pagenav button:disabled{opacity:.35;cursor:not-allowed}
+.pagenav .pind{min-width:64px;text-align:center;font-size:12px;font-weight:700;color:var(--accent-dark)}
+
+/* کارت تنظیمات پیشرفته */
+.adv-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;background:#f8fafc;border:1px dashed var(--line);border-radius:11px;padding:10px 14px;font-size:12.5px;font-weight:700;color:#475569;cursor:pointer}
+.adv-toggle:hover{border-color:#b6c9c0}
+.adv-body{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px 22px;padding:12px 4px 4px}
+.adv-body[hidden]{display:none}
+.adv-f{display:flex;flex-direction:column;gap:6px}
+.adv-f label{font-size:11.5px;font-weight:700;color:#475569}
+.adv-f .hint{font-size:10.5px}
+.adv-check{display:flex;align-items:center;gap:9px;font-size:12px;color:#374151;padding:3px 0}
+.adv-num{display:flex;align-items:center;gap:8px}
+.adv-num input[type=range]{flex:1}
+.adv-num .val{font-size:11px;font-weight:700;color:var(--accent-dark);min-width:38px;text-align:center}
+
+/* مدیریت پس‌زمینه */
+.bg-slots{display:grid;grid-template-columns:repeat(3,minmax(150px,1fr));gap:10px;padding:12px 4px 4px}
+.bg-slot{border:1.5px solid var(--line);border-radius:12px;padding:9px;display:flex;flex-direction:column;gap:7px}
+.bg-slot .bprev{height:64px;border-radius:8px;background:#f1f5f9 center/cover no-repeat;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;color:#94a3b8;font-size:10.5px}
+.bg-slot .bprev.has{background-size:cover}
+.bg-slot .bname{font-size:11.5px;font-weight:700;color:#374151;display:flex;justify-content:space-between;align-items:center}
+.bg-slot .bhint{font-size:9.5px;color:#94a3b8;line-height:1.6}
+.bg-slot .bbtns{display:flex;gap:6px}
+.bg-slot .bbtns .btn{flex:1;justify-content:center;padding:5px 8px;font-size:10.5px}
+.bg-note{font-size:11px;color:#64748b;background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:9px 13px;margin-top:10px;line-height:1.9}
 
 /* سند پیش‌نمایش — خارج از برنامه */
 #docWrap{max-width:1240px;margin:0 auto;padding:14px 22px 46px}
 body:not(.show-doc) #docWrap{position:fixed;top:0;left:-40000px;visibility:hidden}
 .doc-scale{transform-origin:top center;margin:0 auto;width:793px}
-
-/* ================= سند (صفحات A4) ================= */
-.doc{--p:#2F9E63;--pd:#1E6B44;--tint:#EAF7EF;--band:#D8F0E2;--acc:#E05C8A;--price:#1E6B44;--soft:#F7FBF9;--zebra:#F1F8F3;--grid:#D3E6DA;
-  --gold:#A8853B;--gold-l:#E3C77E;--gold-band:#E3D9C2;--gold-bg:#FFFDF6;
-  --dk-bg:#141B29;--dk-card:#1B2436;--dk-line:#2C3A57;--dk-ink:#E7ECF5;--dk-sub:#93A1B5}
-.doc[data-theme=summer]{--p:#F59F00;--pd:#8A5A00;--tint:#FFF7E0;--band:#FFEFC4;--acc:#1E88E5;--price:#B45309;--soft:#FFFBF2;--zebra:#FFF6E0;--grid:#EDDCB2}
-.doc[data-theme=autumn]{--p:#C2410C;--pd:#7C2D12;--tint:#FDF1E7;--band:#F6E3D3;--acc:#A16207;--price:#9A3412;--soft:#FEF9F5;--zebra:#FAF0E7;--grid:#E5CDB6}
-.doc[data-theme=winter]{--p:#1F5F8B;--pd:#123E5C;--tint:#E8F1F8;--band:#D6E7F3;--acc:#0E9BB5;--price:#123E5C;--soft:#F5F9FC;--zebra:#EEF5FA;--grid:#CDDFEA}
-
-.page{width:793px;height:1121px;background:#fff;margin:0 auto 20px;box-shadow:0 4px 22px rgba(15,23,42,.16);display:flex;flex-direction:column;position:relative;overflow:hidden;font-size:10.5px;color:#1f2937}
-.page:last-child{margin-bottom:0}
 #docWrap{background:#dde3ea;border-radius:16px;overflow:auto;min-height:200px}
 body:not(.show-doc) #docWrap{min-height:0}
 
-/* ---------- سبک مدرن (پیش‌فرض) ---------- */
-.p-head{flex:none;padding:28px 40px 0;position:relative;background:linear-gradient(180deg,var(--tint) 0,#fff 82%)}
-.p-head .row{display:flex;align-items:center;gap:16px}
-.p-head .logo{width:66px;height:66px;border-radius:16px;border:1px solid var(--band);background:#fff;box-shadow:0 3px 10px rgba(15,23,42,.08);display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none}
-.p-head .logo img{width:100%;height:100%;object-fit:contain}
-.p-head .logo .noimg{font-size:25px;font-weight:700;color:var(--p)}
-.p-head .co-name{font-size:21px;font-weight:700;color:#111827;line-height:1.35}
-.p-head .co-tag{font-size:11px;font-weight:500;color:var(--pd);margin-top:2px}
-.p-head .co-sub{font-size:10px;color:#6b7280;margin-top:3px}
-.p-head .doc-block{margin-inline-start:auto;text-align:left}
-.p-head .doc-title{font-size:23px;font-weight:700;color:var(--pd);line-height:1.2}
-.p-head .season-chip{display:inline-flex;align-items:center;gap:6px;background:linear-gradient(135deg,var(--p),var(--pd));color:#fff;font-size:11px;font-weight:600;border-radius:99px;padding:4.5px 13px;margin-top:8px}
-.p-head .date{font-size:10px;color:#6b7280;margin-top:6px}
-.p-band{height:58px;position:relative;overflow:hidden}
-.p-band svg{position:absolute;inset:0;width:100%;height:100%}
+/* ================= سند — موتور قالب حرفه‌ای =================
+ * پالت/تایپوگرافی از متغیرهای --pd* می‌آید (قالب انتخابی کاربر).
+ * پس‌زمینه = دارایی کاربر یا جایگزین امن قالب؛ محتوا فقط داخل مناطق امن. */
+.doc{--pfs:13.5px;--dn:1;color:#1f2937}
+.page{width:794px;height:1123px;margin:0 auto 20px;box-shadow:0 4px 22px rgba(15,23,42,.16);position:relative;overflow:hidden;background:var(--pd-bg,#fff)}
+.page:last-child{margin-bottom:0}
+.rg{position:absolute;overflow:hidden}
+.bg-layer{position:absolute;inset:0;z-index:0;background:var(--pd-bg,#fff)}
+.bg-layer img{width:100%;height:100%;object-fit:cover;display:block}
+.decor-svg{position:absolute;inset:0;width:100%;height:100%}
+.rg-head{z-index:2}
+.rg-content{z-index:2}
+.rg-promo{z-index:2}
+.rg-foot{z-index:2}
 
-/* سربرگ صفحات بعد */
-.p-head-slim{flex:none;padding:0 40px;border-top:6px solid var(--p)}
-.p-head-slim .row{display:flex;align-items:center;gap:10px;padding:10px 0 9px;border-bottom:1px solid var(--band)}
-.p-head-slim .logo{width:32px;height:32px;border-radius:8px;border:1px solid var(--band);display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none;background:#fff}
-.p-head-slim .logo img{width:100%;height:100%;object-fit:contain}
-.p-head-slim .logo .noimg{font-size:13px;font-weight:700;color:var(--p)}
-.p-head-slim .co{font-size:12.5px;font-weight:700;color:#374151}
-.p-head-slim .doc-t{font-size:10px;color:#6b7280}
-.p-head-slim .season-mini{margin-inline-start:auto;font-size:9.5px;font-weight:600;color:var(--pd);background:var(--tint);border-radius:99px;padding:2.5px 11px}
+/* ---------- سرصفحهٔ صفحهٔ اول ---------- */
+.hf-row{display:flex;align-items:flex-start;gap:1.1em;height:100%}
+.hf-logo{flex:none;width:3.6em;height:3.6em;border-radius:14px;background:var(--pd-tint);display:flex;align-items:center;justify-content:center;overflow:hidden;box-shadow:0 2px 10px rgba(15,23,42,.10)}
+.hf-logo img{width:100%;height:100%;object-fit:contain}
+.hf-logo .noimg{width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:1.7em;border-radius:inherit}
+.hf-id{flex:1;min-width:0;overflow:hidden}
+.hf-co{font-size:1.32em;font-weight:800;color:var(--pd-text,#1f2937);line-height:1.5}
+.hf-tag{font-size:.92em;color:var(--pd-accent,#6b7280);margin-top:.2em;font-weight:600}
+.hf-doc{text-align:left;flex:none;max-width:46%}
+.hf-title{font-size:1.5em;font-weight:800;color:var(--pd,#2f9e63);line-height:1.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hf-chips{display:flex;flex-wrap:wrap;gap:.35em;margin-top:.4em;justify-content:flex-end}
+.hf-chips .chip{display:inline-flex;align-items:center;gap:.3em;font-size:.72em;font-weight:600;color:var(--pd-text,#374151);background:var(--pd-tint);border-radius:99px;padding:.3em .7em}
+.hf-rule{height:3px;border-radius:99px;margin-top:.8em;opacity:.9}
+/* سرصفحهٔ صفحات بعد */
+.hs-row{display:flex;align-items:center;gap:.7em;height:100%}
+.hs-logo{flex:none;width:2.1em;height:2.1em;border-radius:9px;background:var(--pd-tint);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.hs-logo img{width:100%;height:100%;object-fit:contain}
+.hs-logo .noimg{width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:1.05em;border-radius:inherit}
+.hs-co{font-size:.98em;font-weight:700;color:var(--pd-text,#1f2937);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.hs-sep{color:var(--pd-accent,#9ca3af);margin:0 .35em}
+.hs-doc{font-weight:500;color:var(--pd-accent,#6b7280)}
+.hs-cont{margin-inline-start:auto;font-size:.74em;font-weight:700;color:var(--pd,#2f9e63);background:var(--pd-tint);border-radius:99px;padding:.32em .8em;white-space:nowrap}
 
-/* بدنه صفحه */
-.p-content{flex:1;padding:14px 40px 10px;overflow:hidden;display:flex;flex-direction:column}
+/* ---------- پیام تبلیغاتی + پانویس ---------- */
+.promo-chip{display:flex;align-items:center;justify-content:center;gap:.45em;height:100%;font-size:.88em;font-weight:700;color:var(--pd,#2f9e63);background:var(--pd-tint);border-radius:99px;padding:0 1em;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.p-foot{display:flex;flex-direction:column;justify-content:center;gap:.18em;height:100%;color:var(--pd-text,#4b5563)}
+.p-foot .l1{display:flex;align-items:center;justify-content:center;gap:.5em;flex-wrap:nowrap;overflow:hidden;white-space:nowrap}
+.p-foot .f-name{font-weight:800;color:var(--pd-text,#1f2937)}
+.p-foot .f-item{display:inline-flex;align-items:center;gap:.3em;font-size:.95em}
+.p-foot .f-sep{color:var(--pd-accent,#cbd5e1)}
+.p-foot .f-page{margin-inline-start:auto;font-weight:800;font-size:.92em;color:var(--pd,#2f9e63);background:var(--pd-tint);border-radius:99px;padding:.22em .75em;flex:none}
+.p-foot .l2{display:flex;align-items:center;gap:.35em;font-size:.88em;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;justify-content:center}
+.p-foot .l2 svg{flex:none}
 
-/* خلاصهٔ سند */
-.doc-intro{display:flex;gap:9px;align-items:center;margin:3px 0 13px;font-size:9.5px;color:var(--pd)}
-.doc-intro .di-item{display:inline-flex;gap:5px;align-items:center;background:var(--tint);border-radius:99px;padding:3.5px 11px;font-weight:600}
-.doc-intro .di-sep{width:3px;height:3px;border-radius:50%;background:var(--band)}
+/* ---------- عنوان دسته ---------- */
+.cat-title{display:flex;align-items:center;gap:.6em;margin:0 0 .9em}
+.cat-title .cbar{width:.45em;height:1.35em;border-radius:4px;flex:none}
+.cat-title .ctext{font-size:1.12em;font-weight:800;color:var(--pd-text,#1f2937);white-space:nowrap}
+.cat-title .cnum{font-size:.8em;font-weight:600;color:var(--pd-accent,#6b7280);background:var(--pd-tint);padding:.2em .65em;border-radius:99px;white-space:nowrap}
+.cat-title .cline{flex:1;height:1px;background:var(--pd-band,#e5e7eb)}
+.cat-title.cont{margin-top:.2em}
+.cat-title.ed .ed-idx{font-size:1.9em;font-weight:800;line-height:1;opacity:.95}
+.cat-title.ed .ed-name{font-size:1.35em;font-weight:800;color:var(--pd-text,#111)}
+.cat-title.ed .ed-line{flex:1;height:2px;border-radius:2px;opacity:.85}
+.cat-title.ed .ed-n{font-size:.85em;font-weight:700;color:var(--pd-accent,#9ca3af)}
 
-/* عنوان دسته */
-.cat-title{display:flex;align-items:center;gap:10px;margin:5px 0 12px}
-.cat-title .cbar{width:6px;height:24px;border-radius:4px;background:linear-gradient(180deg,var(--p),var(--pd))}
-.cat-title .ctext{font-size:16px;font-weight:700;color:var(--pd)}
-.cat-title .cnum{font-size:9.5px;font-weight:600;color:var(--pd);background:var(--tint);border-radius:99px;padding:2px 10px}
-.cat-title .cline{flex:1;height:2px;background:linear-gradient(90deg,var(--band),transparent);border-radius:2px}
-.cat-title.cont{opacity:.8}
-.cat-title.cont .ctext{font-size:12.5px;font-weight:600}
+/* ---------- جدول حرفه‌ای ---------- */
+.ptable{width:100%;border-collapse:collapse;font-size:.95em;table-layout:fixed}
+.ptable th{background:var(--pd,#2f9e63);color:var(--pd-on,#fff);font-weight:700;padding:.55em .55em;text-align:center;font-size:.92em;white-space:nowrap;overflow:hidden}
+.ptable th:first-child{border-start-start-radius:8px;border-end-start-radius:8px}
+.ptable th:last-child{border-start-end-radius:8px;border-end-end-radius:8px}
+.ptable td{border-bottom:1px solid var(--pd-band,#e5e7eb);padding:.5em .55em;vertical-align:middle;color:var(--pd-text,#1f2937)}
+.ptable tbody tr{break-inside:avoid}
+.ptable tbody tr:nth-child(even){background:var(--pd-soft,rgba(0,0,0,.02))}
+.ptable.flip tbody tr:nth-child(odd){background:var(--pd-soft,rgba(0,0,0,.02))}
+.ptable .ta-r{text-align:right}
+.ptable .c-idx{width:3.4em;text-align:center;color:var(--pd-accent,#6b7280);font-weight:700}
+.ptable .c-code{width:6.5em;text-align:center;font-size:.88em;color:var(--pd-accent,#64748b);direction:ltr}
+.ptable .c-img{width:5.4em}
+.ptable .timg,.ptable .tph{width:4.4em;height:4.4em;border-radius:8px;object-fit:cover;display:flex;align-items:center;justify-content:center}
+.ptable .tph{background:var(--pd-tint);color:var(--pd,#2f9e63);font-weight:800;font-size:1.4em}
+.ptable .c-name .tn{font-weight:700;line-height:1.6;overflow-wrap:break-word}
+.ptable .c-name .tb{font-size:.8em;color:var(--pd-accent,#6b7280);margin-top:.15em}
+.ptable .tdesc{font-size:.84em;color:var(--pd-accent,#4b5563);line-height:1.7;overflow-wrap:break-word}
+.ptable .c-unit,.ptable .c-war{width:7em;text-align:center;font-size:.88em}
+.ptable .c-av{width:6.5em;text-align:center;font-size:.86em;white-space:nowrap}
+.ptable .tprice{width:11.5em;text-align:left}
+.ptable .t-old{height:1.25em;white-space:nowrap;overflow:hidden}
+.ptable .t-old .old{text-decoration:line-through;color:#9ca3af;font-size:.88em}
+.ptable .t-old .toff{background:#ef4444;color:#fff;font-size:.78em;font-weight:800;border-radius:99px;padding:.1em .5em;margin-inline-start:.4em}
+.ptable .t-now .now{font-size:1.28em;font-weight:800;color:var(--pd-price,#111827);white-space:nowrap}
+.av-dot{width:.55em;height:.55em;border-radius:50%;display:inline-block;margin-inline-end:.35em}
+.av-dot.on{background:#10b981}
+.av-dot.off{background:#ef4444}
 
-/* کارت محصول */
-.cards{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-.pcard{border:1px solid var(--band);border-radius:14px;overflow:hidden;background:#fff;display:flex;flex-direction:column;box-shadow:0 2px 8px rgba(15,23,42,.05);break-inside:avoid}
-.pcard-img{height:166px;position:relative;background:var(--soft);overflow:hidden}
+/* ---------- کارت محصول ---------- */
+.cards{display:grid;grid-template-columns:repeat(var(--pcard-per,3),1fr);align-items:stretch}
+.pcard{flex:1 1 0;min-width:0;background:#fff;border:1px solid var(--pd-band,#e5e7eb);border-radius:var(--pcard-radius,14px);overflow:hidden;display:flex;flex-direction:column;box-shadow:0 2px 9px rgba(15,23,42,.07)}
+.doc[data-status=catalog] .pcard,.doc[data-decor=lux] .pcard{box-shadow:0 2px 12px rgba(15,23,42,.10)}
+.pcard-img{position:relative;aspect-ratio:var(--pcard-ratio,3/2);background:var(--pd-tint);overflow:hidden}
 .pcard-img img{width:100%;height:100%;object-fit:cover;display:block}
-.pcard-img .ph{width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:44px;font-weight:700;color:var(--p);opacity:.55;background:linear-gradient(135deg,var(--tint),var(--soft))}
-.avail{position:absolute;top:9px;left:9px;font-size:9px;font-weight:700;border-radius:99px;padding:3px 10px;color:#fff;display:inline-flex;align-items:center;gap:4px}
-.avail::before{content:'';width:5px;height:5px;border-radius:50%;background:#fff}
-.avail.on{background:rgba(22,163,74,.92)}
-.avail.off{background:rgba(220,38,38,.92)}
-.off-badge{position:absolute;bottom:9px;right:9px;background:var(--acc);color:#fff;font-size:10.5px;font-weight:700;border-radius:99px;padding:3px 11px}
-.pcard-body{padding:10px 13px 11px;display:flex;flex-direction:column;flex:1}
-.pcard-name{font-size:13.5px;font-weight:700;color:#111827;display:flex;align-items:baseline;gap:7px}
-.pcard-name .unit{font-size:9.5px;color:#9ca3af;font-weight:400}
-.pcard-meta{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:4.5px;font-size:9px;color:#6b7280}
-.pcard-meta span{display:inline-flex;align-items:center;gap:3.5px}
-.pcard-meta svg{color:var(--p)}
-.pm-sep{color:#d1d5db}
-.pcard-desc{font-size:10px;color:#6b7280;line-height:1.8;margin-top:5px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;flex:1}
-.pcard-price{margin-top:8px;display:flex;align-items:baseline;gap:8px;border-top:1px dashed var(--band);padding-top:8px}
-.pcard-price .old{font-size:10.5px;color:#9ca3af;text-decoration:line-through}
-.pcard-price .now{font-size:16.5px;font-weight:700;color:var(--price)}
-.pcard-price .cur{font-size:10px;color:#6b7280}
-.pcard-price .off2{margin-inline-start:auto;font-size:9px;font-weight:700;color:#fff;background:var(--acc);border-radius:99px;padding:2.5px 9px}
+.pcard-img .ph{width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:2.2em;font-weight:800;color:var(--pd,#2f9e63);background:var(--pd-tint)}
+.pcard-img .avail{position:absolute;bottom:.5em;right:.5em;font-size:.72em;font-weight:700;padding:.25em .7em;border-radius:99px;background:rgba(16,185,129,.93);color:#fff}
+.pcard-img .avail.off{background:rgba(239,68,68,.93)}
+.pcard-img .off-badge{position:absolute;top:.55em;left:.55em;background:#ef4444;color:#fff;font-weight:800;font-size:.95em;padding:.28em .6em;border-radius:9px;box-shadow:0 2px 8px rgba(239,68,68,.4)}
+.pcard-body{padding:.75em .85em .8em;display:flex;flex-direction:column;gap:.32em;flex:1}
+.pcard-name{font-weight:800;font-size:1.02em;line-height:1.65;color:var(--pd-text,#1f2937);overflow-wrap:break-word;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.pcard-name .unit{font-weight:600;font-size:.8em;color:var(--pd-accent,#6b7280)}
+.pcard-meta{display:flex;flex-wrap:wrap;gap:.15em .5em;font-size:.78em;color:var(--pd-accent,#64748b);overflow:hidden;max-height:2.6em}
+.pcard-meta svg{vertical-align:-2px}
+.pcard-meta .pm-sep{color:#cbd5e1}
+.pcard-desc{font-size:.82em;color:var(--pd-accent,#6b7280);line-height:1.7;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:break-word;text-overflow:ellipsis}
+.pcard-price{margin-top:auto;display:flex;align-items:center;gap:.45em;flex-wrap:wrap;padding-top:.3em}
+.pcard-price .now{font-size:1.32em;font-weight:800;color:var(--pd-price,#111827);white-space:nowrap}
+.pcard-price .old{text-decoration:line-through;color:#9ca3af;font-size:.88em}
+.pcard-price .cur{font-size:.82em;font-weight:700;color:var(--pd-accent,#6b7280)}
+.pcard-price .off2{background:#ef4444;color:#fff;font-size:.75em;font-weight:800;border-radius:99px;padding:.22em .6em}
+.pcard-price .now:empty{display:none}
 
-/* جدول — شبکهٔ هماهنگ: خطوط عمودی و افقی هم‌رنگ، zebraٔ مشخص، تراز ثابت */
-.ptable{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;border:1px solid var(--grid);border-radius:11px;overflow:hidden}
-.ptable th{background:linear-gradient(180deg,var(--p),var(--pd));color:#fff;font-size:10.5px;font-weight:600;padding:8.5px 7px;text-align:center;border-bottom:1px solid var(--pd)}
-.ptable th.ta-r{text-align:right}
-.ptable th:first-child{border-radius:0 10px 0 0}
-.ptable th:last-child{border-radius:10px 0 0 0}
-.ptable th + th{border-inline-start:1px solid rgba(255,255,255,.28)}
-.ptable td{border-bottom:1px solid var(--grid);padding:6.5px 7px;vertical-align:middle;font-size:10.5px;height:42px}
-.ptable tbody tr:last-child td{border-bottom:none}
-.ptable td + td{border-inline-start:1px solid var(--grid)}
-.ptable:not(.flip) tr:nth-child(even) td{background:var(--zebra)}
-.ptable.flip tr:nth-child(odd) td{background:var(--zebra)}
-.ptable .c-idx{width:26px;text-align:center;color:#9ca3af}
-.ptable .c-img{width:48px}
-.ptable .c-name{width:148px}
-.ptable .c-unit{width:44px;text-align:center;color:#4b5563;font-size:10px}
-.ptable .c-war{width:56px;text-align:center;font-size:9.5px;color:#4b5563}
-.ptable .c-av{width:54px;text-align:center}
-.ptable .c-price{width:120px}
-.ptable .tn{font-weight:700;color:#111827;font-size:10.8px;line-height:1.45}
-.ptable .tb{font-size:8.8px;color:var(--p);margin-top:2px;font-weight:500}
-.ptable img.timg{width:40px;height:40px;border-radius:9px;object-fit:cover;display:block;margin:0 auto}
-.ptable .tph{width:40px;height:40px;border-radius:9px;background:var(--tint);color:var(--p);font-weight:700;font-size:16px;display:flex;align-items:center;justify-content:center;margin:0 auto}
-.ptable .av-dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-inline-end:4px}
-.ptable .av-dot.on{background:#16a34a}
-.ptable .av-dot.off{background:#dc2626}
-/* خانهٔ قیمت: دو خطِ هم‌قد — خط اول همیشه رزرو می‌شود تا ریتم ستون یکنواخت بماند */
-.ptable .tprice{text-align:right}
-.ptable .t-old{display:flex;align-items:center;justify-content:flex-end;gap:6px;height:14px;margin-bottom:1px}
-.ptable .t-old .old{font-size:9px;color:#9ca3af;text-decoration:line-through;white-space:nowrap}
-.ptable .toff{font-size:8.5px;font-weight:700;color:#fff;background:var(--acc);border-radius:99px;padding:1px 7px;white-space:nowrap}
-.ptable .t-now{display:flex;justify-content:flex-end}
-.ptable .t-now .now{font-size:12px;font-weight:700;color:var(--price);white-space:nowrap;line-height:17px}
-.ptable .tdesc{color:#4b5563;font-size:9.8px;line-height:1.65;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+/* ---------- جدول موبایل (ردیف کارتی تمام‌عرض) ---------- */
+.mrow{border:1px solid var(--pd-band,#e5e7eb);border-radius:12px;background:#fff;padding:.7em .8em;display:flex;flex-direction:column;gap:.55em;box-shadow:0 1px 7px rgba(15,23,42,.05)}
+.mrow-top{display:flex;gap:.8em}
+.mrow-img{flex:none;width:5.2em;height:5.2em;border-radius:10px;overflow:hidden;background:var(--pd-tint)}
+.mrow-img img{width:100%;height:100%;object-fit:cover}
+.mrow-img .ph{width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:1.8em;font-weight:800;color:var(--pd,#2f9e63)}
+.mrow-info{flex:1;min-width:0}
+.mrow-name{font-weight:800;font-size:1.06em;line-height:1.65;color:var(--pd-text,#1f2937);overflow-wrap:break-word}
+.mrow-name .mnum{display:inline-flex;width:1.55em;height:1.55em;align-items:center;justify-content:center;background:var(--pd-tint);color:var(--pd,#2f9e63);border-radius:6px;font-size:.82em;margin-inline-end:.45em;font-weight:800}
+.mrow-meta{display:flex;flex-wrap:wrap;gap:.4em;font-size:.8em;color:var(--pd-accent,#64748b);margin-top:.25em}
+.mrow-meta .msep{color:#cbd5e1}
+.mrow-desc{font-size:.85em;color:var(--pd-accent,#6b7280);line-height:1.7;margin-top:.3em;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:break-word}
+.mrow-price{display:flex;align-items:center;gap:.5em;flex-wrap:wrap;border-top:1px dashed var(--pd-band,#e5e7eb);padding-top:.5em}
+.mrow-price .now{font-size:1.5em;font-weight:800;color:var(--pd-price,#111827)}
+.mrow-price .old{text-decoration:line-through;color:#9ca3af;font-size:.9em}
+.mrow-price .cur{font-size:.85em;font-weight:700;color:var(--pd-accent,#6b7280)}
+.mrow-price .off2{background:#ef4444;color:#fff;font-size:.78em;font-weight:800;border-radius:99px;padding:.22em .6em}
+.mrow-price .mav{margin-inline-start:auto;font-size:.78em;font-weight:700;border-radius:99px;padding:.25em .7em;background:#ecfdf5;color:#065f46}
+.mrow-price .mav.off{background:#fef2f2;color:#991b1b}
+.mrow-price .now:empty{display:none}
 
-/* یادداشت خالی */
-.doc-empty{margin:auto;text-align:center;color:#9ca3af}
-.doc-empty .big{font-size:16px;font-weight:600;margin-bottom:6px}
+/* ---------- موتور مجله‌ای (Editorial) ---------- */
+.doc[data-layout=editorial] .rg-content{letter-spacing:-.01em}
+.ed-block{margin-bottom:1em}
+.ed-hero{display:flex;gap:1.4em;align-items:stretch}
+.doc[data-format=mobile] .ed-hero{flex-direction:column;gap:.9em}
+.ed-hero-media{flex:0 0 52%;max-width:52%;border-radius:10px;overflow:hidden;background:var(--pd-tint);display:flex;align-items:center;justify-content:center;min-height:10em}
+.doc[data-format=mobile] .ed-hero-media{flex:1 1 auto;max-width:100%;min-height:13em}
+.ed-hero-media img{width:100%;height:100%;object-fit:cover}
+.ed-photoph{display:flex;align-items:center;justify-content:center;font-size:3.2em;font-weight:800;padding:1.6em;border-radius:10px}
+.ed-hero-text{flex:1;display:flex;flex-direction:column;justify-content:center;gap:.5em;min-width:0}
+.ed-kicker{font-size:.8em;font-weight:800;letter-spacing:.08em;color:var(--pd-accent,#9ca3af)}
+.ed-hero-name{font-size:1.85em;font-weight:800;line-height:1.5;color:var(--pd-text,#111);overflow-wrap:break-word}
+.doc[data-format=mobile] .ed-hero-name{font-size:1.5em}
+.ed-hero-desc{font-size:.92em;line-height:1.9;color:var(--pd-accent,#4b5563);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:break-word}
+.ed-hero-foot{display:flex;align-items:center;gap:.8em;margin-top:.4em;flex-wrap:wrap}
+.ed-avail{font-size:.78em;font-weight:800;border-radius:99px;padding:.3em .8em;background:#ecfdf5;color:#065f46}
+.ed-avail.off{background:#fef2f2;color:#991b1b}
+.ed-price{display:flex;align-items:baseline;gap:.4em;flex-wrap:wrap}
+.ed-price .now{font-size:1.35em;font-weight:800;color:var(--pd-price,#111)}
+.ed-price.big .now{font-size:2em}
+.ed-price .old{text-decoration:line-through;color:#9ca3af;font-size:.92em}
+.ed-price .cur{font-size:.82em;font-weight:700;color:var(--pd-accent,#6b7280)}
+.ed-price .off2{background:#ef4444;color:#fff;font-size:.75em;font-weight:800;border-radius:99px;padding:.22em .6em}
+.ed-price .now:empty{display:none}
+.ed-feature{display:flex;gap:1.1em;align-items:center}
+.ed-feature.flip{flex-direction:row-reverse}
+.ed-feature-media{flex:0 0 34%;max-width:34%;border-radius:10px;overflow:hidden;background:var(--pd-tint);aspect-ratio:1/1;display:flex;align-items:center;justify-content:center}
+.ed-feature-media img{width:100%;height:100%;object-fit:cover}
+.ed-feature-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:.4em}
+.ed-feature-name{font-size:1.35em;font-weight:800;line-height:1.55;color:var(--pd-text,#111);overflow-wrap:break-word}
+.ed-feature-desc{font-size:.88em;line-height:1.85;color:var(--pd-accent,#4b5563);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:break-word}
+.ed-duo{display:flex;gap:1.1em}
+.doc[data-format=mobile] .ed-duo{flex-direction:column}
+.ed-duo-item{flex:1;min-width:0;display:flex;gap:.9em;align-items:center;border-top:2px solid var(--pd-band,#e5e7eb);padding-top:.85em}
+.ed-duo-item.text{border-top:2px solid var(--pd,#2f9e63)}
+.ed-duo-media{flex:0 0 30%;max-width:30%;aspect-ratio:3/4;border-radius:9px;overflow:hidden;background:var(--pd-tint)}
+.ed-duo-media img{width:100%;height:100%;object-fit:cover}
+.ed-duo-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:.3em}
+.ed-duo-initial{font-size:2.1em;font-weight:800;color:var(--pd-accent,#9ca3af);line-height:1}
+.ed-duo-name{font-size:1.12em;font-weight:800;color:var(--pd-text,#111);line-height:1.6;overflow-wrap:break-word}
+.ed-duo-desc{font-size:.82em;line-height:1.8;color:var(--pd-accent,#6b7280);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:break-word}
+.ed-stripblock{display:flex;flex-direction:column}
+.ed-strip{display:flex;align-items:center;gap:.8em;border-bottom:1px solid var(--pd-band,#e5e7eb);padding:.62em 0}
+.ed-strip:last-child{border-bottom:none}
+.ed-strip-img{width:3.2em;height:3.2em;border-radius:8px;object-fit:cover;flex:none;background:var(--pd-tint)}
+.ed-strip-initial{width:3.2em;height:3.2em;border-radius:8px;background:var(--pd-tint);color:var(--pd,#2f9e63);font-weight:800;font-size:1.3em;display:flex;align-items:center;justify-content:center;flex:none}
+.ed-strip-name{flex:1;min-width:0;font-weight:700;font-size:.98em;color:var(--pd-text,#111);overflow-wrap:break-word;line-height:1.6}
+.ed-strip-desc{display:block;font-size:.78em;font-weight:400;color:var(--pd-accent,#9ca3af);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.ed-strip .ed-price{flex:none}
+.ed-strip .ed-price .now{font-size:1.05em}
 
-/* پانویس */
-.p-foot{flex:none;margin:0 40px;border-top:3px solid var(--p);background:linear-gradient(180deg,var(--tint),#fff);padding:7.5px 15px 6.5px;position:relative}
-.p-foot .l1{display:flex;align-items:center;gap:11px;flex-wrap:wrap}
-.p-foot .f-logo{width:25px;height:25px;border-radius:7px;background:#fff;border:1px solid var(--band);display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none}
-.p-foot .f-logo img{width:100%;height:100%;object-fit:contain}
-.p-foot .f-logo .noimg{font-size:11px;font-weight:700;color:var(--p)}
-.p-foot .f-name{font-size:11px;font-weight:700;color:var(--pd)}
-.p-foot .f-sep{color:var(--band)}
-.p-foot .f-item{display:inline-flex;align-items:center;gap:4px;font-size:9px;color:#4b5563;white-space:nowrap}
-.p-foot .f-item svg{color:var(--p)}
-.p-foot .f-page{margin-inline-start:auto;font-size:9px;color:#4b5563;background:#fff;border:1px solid var(--band);border-radius:99px;padding:2px 11px;white-space:nowrap;min-width:84px;justify-content:center;text-align:center}
-/* عرض شمارهٔ صفحه از قبل رزرو می‌شود تا درج شماره، ارتفاع پانویس را بعد از صفحه‌بندی عوض نکند */
-.p-foot .l2{font-size:8.5px;color:#6b7280;text-align:center;margin-top:3.5px;display:flex;align-items:center;justify-content:center;gap:4px}
+/* ---------- حالت خالی ---------- */
+.doc-empty{text-align:center;color:#6b7280;padding:2.5em 1em;font-size:.95em;display:flex;flex-direction:column;gap:.7em}
+.doc-empty .big{font-size:1.35em;font-weight:800;color:var(--pd-text,#1f2937)}
 
-/* حالت خالی پانویس */
-.p-foot.none{border-top-color:var(--band)}
-.p-foot.none .l1{justify-content:center;color:#9ca3af}
-
-/* ---------- سبک مینیمال ---------- */
-.doc[data-style=minimal] .p-head{background:#fff;padding:34px 40px 16px;border-bottom:1px solid #e5e9f0}
-.doc[data-style=minimal] .p-band{display:none}
-.doc[data-style=minimal] .p-head .logo{border:none;box-shadow:none;background:var(--soft);border-radius:12px}
-.doc[data-style=minimal] .p-head .doc-title{color:#111827}
-.doc[data-style=minimal] .p-head .season-chip{background:var(--soft);color:var(--pd)}
-.doc[data-style=minimal] .p-head-slim{border-top:2px solid var(--pd)}
-.doc[data-style=minimal] .p-head-slim .row{border-bottom:1px solid #e5e9f0}
-.doc[data-style=minimal] .doc-intro .di-item{background:#f6f7f9;color:#4b5563}
-.doc[data-style=minimal] .doc-intro{color:#4b5563}
-.doc[data-style=minimal] .doc-intro .di-sep{background:#d8dde5}
-.doc[data-style=minimal] .pcard{border:none;box-shadow:none;background:transparent}
-.doc[data-style=minimal] .pcard-img{height:158px;border-radius:10px;border:1px solid #eef0f4}
-.doc[data-style=minimal] .pcard-body{padding:9px 2px 6px}
-.doc[data-style=minimal] .pcard-name{font-size:13px}
-.doc[data-style=minimal] .pcard-meta svg{color:#9ca3af}
-.doc[data-style=minimal] .pcard-price{border-top:none;padding-top:4px;margin-top:4px}
-.doc[data-style=minimal] .pcard-price .now{font-size:17px;color:#111827}
-.doc[data-style=minimal] .pcard-price .off2{background:none;color:var(--acc);padding:0}
-.doc[data-style=minimal] .off-badge{background:#111827}
-.doc[data-style=minimal] .cat-title .cbar{display:none}
-.doc[data-style=minimal] .cat-title .ctext{color:#111827;font-size:15px}
-.doc[data-style=minimal] .cat-title .cnum{background:none;padding:0;color:#9ca3af}
-.doc[data-style=minimal] .cat-title .cline{height:1px;background:#e5e9f0}
-/* جدول مینیمال: بدون هیچ خط عمودی — فقط خطوط افقی مویین */
-.doc[data-style=minimal] .ptable{border:none;border-radius:0;border-bottom:2px solid #e5e9f0;overflow:visible}
-.doc[data-style=minimal] .ptable th{background:#fff;color:#111827;border-bottom:2.5px solid #111827;border-radius:0}
-.doc[data-style=minimal] .ptable th + th{border-inline-start:none}
-.doc[data-style=minimal] .ptable th:first-child,.doc[data-style=minimal] .ptable th:last-child{border-radius:0}
-.doc[data-style=minimal] .ptable td{border-bottom-color:#eceff4}
-.doc[data-style=minimal] .ptable td + td{border-inline-start:none}
-.doc[data-style=minimal] .ptable:not(.flip) tr:nth-child(even) td,.doc[data-style=minimal] .ptable.flip tr:nth-child(odd) td{background:#fff}
-.doc[data-style=minimal] .ptable .tb{color:#6b7280}
-.doc[data-style=minimal] .ptable .t-now .now{color:#111827}
-.doc[data-style=minimal] .p-foot{border-top:1px solid #e2e7ee;background:#fff}
-.doc[data-style=minimal] .p-foot .f-page{background:#f8fafc}
-
-/* ---------- سبک لوکس ---------- */
-.doc[data-style=lux] .p-head{background:linear-gradient(135deg,#242C3C 0%,#151B28 75%);padding:32px 40px 24px}
-.doc[data-style=lux] .p-head .logo{border:1.5px solid var(--gold);background:#202836;box-shadow:none}
-.doc[data-style=lux] .p-head .logo .noimg{color:var(--gold-l)}
-.doc[data-style=lux] .p-head .co-name{color:#fff}
-.doc[data-style=lux] .p-head .co-tag{color:var(--gold-l)}
-.doc[data-style=lux] .p-head .co-sub{color:#9aa6bb}
-.doc[data-style=lux] .p-head .doc-title{color:var(--gold-l)}
-.doc[data-style=lux] .p-head .season-chip{background:transparent;border:1px solid var(--gold);color:var(--gold-l)}
-.doc[data-style=lux] .p-head .date{color:#9aa6bb}
-.doc[data-style=lux] .p-band{height:11px;background:linear-gradient(90deg,var(--gold),var(--gold-l) 50%,var(--gold))}
-.doc[data-style=lux] .p-band svg{display:none}
-.doc[data-style=lux] .p-head-slim{border-top:none;background:linear-gradient(135deg,#242C3C,#151B28)}
-.doc[data-style=lux] .p-head-slim .row{border-bottom:1px solid rgba(168,133,59,.5)}
-.doc[data-style=lux] .p-head-slim .logo{background:#202836;border-color:var(--gold)}
-.doc[data-style=lux] .p-head-slim .logo .noimg{color:var(--gold-l)}
-.doc[data-style=lux] .p-head-slim .co{color:#fff}
-.doc[data-style=lux] .p-head-slim .doc-t{color:#9aa6bb}
-.doc[data-style=lux] .p-head-slim .season-mini{background:transparent;border:1px solid var(--gold);color:var(--gold-l)}
-.doc[data-style=lux] .doc-intro{color:#5c4a1e}
-.doc[data-style=lux] .doc-intro .di-item{background:var(--gold-bg);border:1px solid var(--gold-band);color:#8A6D2F}
-.doc[data-style=lux] .doc-intro .di-sep{background:var(--gold-band)}
-.doc[data-style=lux] .pcard{border:1px solid var(--gold-band);background:var(--gold-bg)}
-.doc[data-style=lux] .pcard-img{background:#F7F2E5}
-.doc[data-style=lux] .pcard-name{color:#242C3C}
-.doc[data-style=lux] .pcard-meta svg{color:var(--gold)}
-.doc[data-style=lux] .pcard-meta{color:#7a6a45}
-.doc[data-style=lux] .pcard-desc{color:#7a6a45}
-.doc[data-style=lux] .pcard-price{border-top-color:var(--gold-band)}
-.doc[data-style=lux] .pcard-price .now{color:#8A6D2F}
-.doc[data-style=lux] .pcard-price .cur{color:#7a6a45}
-.doc[data-style=lux] .off-badge{background:#8A6D2F}
-.doc[data-style=lux] .pcard-price .off2{background:#8A6D2F}
-.doc[data-style=lux] .cat-title .cbar{background:linear-gradient(180deg,var(--gold-l),var(--gold))}
-.doc[data-style=lux] .cat-title .ctext{color:#242C3C}
-.doc[data-style=lux] .cat-title .cnum{background:#F4EEDD;color:#8A6D2F}
-.doc[data-style=lux] .cat-title .cline{background:var(--gold-band)}
-.doc[data-style=lux] .ptable th{background:linear-gradient(180deg,#2B3446,#1B2231)}
-.doc[data-style=lux] .ptable td{border-bottom-color:var(--gold-band)}
-.doc[data-style=lux] .ptable td + td{border-inline-start-color:var(--gold-band)}
-.doc[data-style=lux] .ptable:not(.flip) tr:nth-child(even) td,.doc[data-style=lux] .ptable.flip tr:nth-child(odd) td{background:#FBF8F0}
-.doc[data-style=lux] .ptable .tb{color:#8A6D2F}
-.doc[data-style=lux] .ptable .t-now .now{color:#8A6D2F}
-.doc[data-style=lux] .p-foot{border-top:3px double var(--gold);background:#FBF7EC}
-.doc[data-style=lux] .p-foot .f-item{color:#5c4a1e}
-.doc[data-style=lux] .p-foot .f-item svg{color:var(--gold)}
-.doc[data-style=lux] .p-foot .f-name{color:#242C3C}
-.doc[data-style=lux] .p-foot .f-logo{border-color:var(--gold-band)}
-.doc[data-style=lux] .p-foot .f-page{background:#fff;border-color:var(--gold-band);color:#5c4a1e}
-.doc[data-style=lux] .p-foot .l2{color:#8a7a52}
-.doc[data-style=lux] .p-foot .f-sep{color:var(--gold-band)}
-
-/* ---------- سبک تیره ---------- */
-.doc[data-style=dark] .page{background:var(--dk-bg);color:var(--dk-ink)}
-.doc[data-style=dark] .p-head{background:linear-gradient(180deg,var(--dk-card) 0,var(--dk-bg) 85%)}
-.doc[data-style=dark] .p-head .logo{background:var(--dk-card);border-color:var(--dk-line)}
-.doc[data-style=dark] .p-head .co-name{color:#F3F6FB}
-.doc[data-style=dark] .p-head .co-tag{color:var(--p)}
-.doc[data-style=dark] .p-head .co-sub{color:var(--dk-sub)}
-.doc[data-style=dark] .p-head .doc-title{color:var(--p)}
-.doc[data-style=dark] .p-head .date{color:var(--dk-sub)}
-.doc[data-style=dark] .p-head-slim{border-top-color:var(--p)}
-.doc[data-style=dark] .p-head-slim .row{border-bottom-color:var(--dk-line)}
-.doc[data-style=dark] .p-head-slim .logo{background:var(--dk-card)}
-.doc[data-style=dark] .p-head-slim .co{color:var(--dk-ink)}
-.doc[data-style=dark] .p-head-slim .doc-t{color:var(--dk-sub)}
-.doc[data-style=dark] .p-head-slim .season-mini{background:var(--dk-card);color:var(--p)}
-.doc[data-style=dark] .doc-intro{color:var(--p)}
-.doc[data-style=dark] .doc-intro .di-item{background:var(--dk-card);color:var(--p)}
-.doc[data-style=dark] .doc-intro .di-sep{background:var(--dk-line)}
-.doc[data-style=dark] .pcard{background:var(--dk-card);border-color:var(--dk-line)}
-.doc[data-style=dark] .pcard-img{background:#101828}
-.doc[data-style=dark] .pcard-name{color:#F3F6FB}
-.doc[data-style=dark] .pcard-name .unit{color:var(--dk-sub)}
-.doc[data-style=dark] .pcard-meta{color:var(--dk-sub)}
-.doc[data-style=dark] .pcard-meta svg{color:var(--p)}
-.doc[data-style=dark] .pm-sep{color:var(--dk-line)}
-.doc[data-style=dark] .pcard-desc{color:var(--dk-sub)}
-.doc[data-style=dark] .pcard-price{border-top-color:var(--dk-line)}
-.doc[data-style=dark] .pcard-price .now{color:var(--p)}
-.doc[data-style=dark] .pcard-price .old{color:#7c8aa0}
-.doc[data-style=dark] .pcard-price .cur{color:var(--dk-sub)}
-.doc[data-style=dark] .cat-title .ctext{color:#F3F6FB}
-.doc[data-style=dark] .cat-title .cnum{background:var(--dk-card);color:var(--p)}
-.doc[data-style=dark] .cat-title .cline{background:var(--dk-line)}
-.doc[data-style=dark] .ptable th{background:var(--pd)}
-.doc[data-style=dark] .ptable{border-color:var(--dk-line)}
-.doc[data-style=dark] .ptable td{border-bottom-color:var(--dk-line);color:#DCE4F0}
-.doc[data-style=dark] .ptable td + td{border-inline-start-color:var(--dk-line)}
-.doc[data-style=dark] .ptable:not(.flip) tr:nth-child(even) td,.doc[data-style=dark] .ptable.flip tr:nth-child(odd) td{background:#182135}
-.doc[data-style=dark] .ptable .c-idx{color:var(--dk-sub)}
-.doc[data-style=dark] .ptable .c-unit,.doc[data-style=dark] .ptable .c-war{color:var(--dk-sub)}
-.doc[data-style=dark] .ptable .tn{color:#F3F6FB}
-.doc[data-style=dark] .ptable .tb{color:var(--p)}
-.doc[data-style=dark] .ptable .tdesc{color:var(--dk-sub)}
-.doc[data-style=dark] .ptable .t-now .now{color:var(--p)}
-.doc[data-style=dark] .ptable .t-old .old{color:#7c8aa0}
-.doc[data-style=dark] .ptable .toff{background:var(--acc)}
-.doc[data-style=dark] .p-foot{border-top-color:var(--p);background:#10151F}
-.doc[data-style=dark] .p-foot .f-item{color:#B9C4D6}
-.doc[data-style=dark] .p-foot .f-item svg{color:var(--p)}
-.doc[data-style=dark] .p-foot .f-name{color:var(--dk-ink)}
-.doc[data-style=dark] .p-foot .f-logo{background:var(--dk-card);border-color:var(--dk-line)}
-.doc[data-style=dark] .p-foot .f-page{background:var(--dk-card);border-color:var(--dk-line);color:#A6B2C5}
-.doc[data-style=dark] .p-foot .l2{color:var(--dk-sub)}
-.doc[data-style=dark] .p-foot .f-sep{color:var(--dk-line)}
-.doc[data-style=dark] .doc-empty{color:var(--dk-sub)}
-
-/* ---------- نسخهٔ موبایل: صفحهٔ باریک هم‌اندازهٔ گوشی (خواندن بدون زوم، فقط اسکرول) ---------- */
-.doc[data-mobile=on] .page{width:430px;height:932px;font-size:12.5px}
-
-/* سربرگ صفحهٔ اول */
-.doc[data-mobile=on] .p-head{padding:16px 18px 0}
-.doc[data-mobile=on] .p-head .row{flex-wrap:wrap;gap:8px 12px}
-.doc[data-mobile=on] .p-head .logo{width:52px;height:52px;border-radius:13px}
-.doc[data-mobile=on] .p-head .logo .noimg{font-size:20px}
-.doc[data-mobile=on] .p-head .co-name{font-size:19px}
-.doc[data-mobile=on] .p-head .co-tag{font-size:11.5px;margin-top:1px}
-.doc[data-mobile=on] .p-head .co-sub{font-size:10.5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.doc[data-mobile=on] .p-head .doc-block{flex-basis:100%;margin:8px 0 0;margin-inline-start:0;text-align:center;display:flex;flex-direction:column;align-items:center;gap:5px}
-.doc[data-mobile=on] .p-head .doc-title{font-size:20px}
-.doc[data-mobile=on] .p-head .season-chip{font-size:11.5px;margin-top:0;padding:4px 14px}
-.doc[data-mobile=on] .p-head .date{font-size:10.5px;margin-top:0}
-.doc[data-mobile=on] .p-band{height:14px;background:linear-gradient(90deg,var(--p),var(--pd))}
-.doc[data-mobile=on] .p-band svg{display:none}
-
-/* سربرگ بقیهٔ صفحات */
-.doc[data-mobile=on] .p-head-slim{padding:0 18px}
-.doc[data-mobile=on] .p-head-slim .row{padding:8px 0 7px;gap:8px}
-.doc[data-mobile=on] .p-head-slim .logo{width:30px;height:30px}
-.doc[data-mobile=on] .p-head-slim .logo .noimg{font-size:12px}
-.doc[data-mobile=on] .p-head-slim .co{font-size:13px}
-.doc[data-mobile=on] .p-head-slim .doc-t{font-size:10.5px}
-.doc[data-mobile=on] .p-head-slim .season-mini{font-size:10px}
-
-/* بدنه و خلاصهٔ سند */
-.doc[data-mobile=on] .p-content{padding:12px 18px 8px}
-.doc[data-mobile=on] .doc-intro{flex-wrap:wrap;row-gap:6px;font-size:10.5px;margin:2px 0 11px}
-.doc[data-mobile=on] .doc-intro .di-item{padding:4px 12px}
-.doc[data-mobile=on] .doc-intro .di-sep{display:none}
-.doc[data-mobile=on] .doc-empty .big{font-size:15px}
-
-/* عنوان دسته */
-.doc[data-mobile=on] .cat-title{margin:4px 0 10px;gap:8px}
-.doc[data-mobile=on] .cat-title .cbar{height:20px;width:5px}
-.doc[data-mobile=on] .cat-title .ctext{font-size:15.5px}
-.doc[data-mobile=on] .cat-title .cnum{font-size:10px}
-.doc[data-mobile=on] .cat-title.cont .ctext{font-size:12px}
-
-/* کارت‌ها: تک‌ستونه با عکس بزرگ */
-.doc[data-mobile=on] .cards{grid-template-columns:1fr;gap:13px}
-.doc[data-mobile=on] .pcard-img{height:215px}
-.doc[data-mobile=on] .pcard-body{padding:11px 14px 12px}
-.doc[data-mobile=on] .pcard-name{font-size:16px}
-.doc[data-mobile=on] .pcard-name .unit{font-size:11px}
-.doc[data-mobile=on] .pcard-meta{font-size:11px;margin-top:5px}
-.doc[data-mobile=on] .pcard-desc{font-size:12px;line-height:1.85}
-.doc[data-mobile=on] .pcard-price{gap:9px;padding-top:9px;margin-top:9px}
-.doc[data-mobile=on] .pcard-price .now{font-size:20px}
-.doc[data-mobile=on] .pcard-price .old{font-size:12.5px}
-.doc[data-mobile=on] .pcard-price .cur{font-size:11.5px}
-.doc[data-mobile=on] .pcard-price .off2{font-size:11px}
-.doc[data-mobile=on] .avail{font-size:10.5px;top:10px;left:10px}
-.doc[data-mobile=on] .off-badge{font-size:12.5px;bottom:10px;right:10px}
-
-/* ردیف جدولیِ موبایل: کارت افقی تمام‌عرض (همهٔ فیلدها حفظ می‌شود) */
-.mrow{border:1px solid var(--band);border-radius:14px;background:#fff;overflow:hidden;box-shadow:0 2px 8px rgba(15,23,42,.05);break-inside:avoid;flex-shrink:0}
-.mrow + .mrow{margin-top:11px}
-.mrow-top{display:flex;gap:12px;padding:12px 13px 0}
-.mrow-img{width:84px;height:84px;border-radius:11px;flex:none;position:relative;overflow:hidden;background:var(--soft)}
-.mrow-img img{width:100%;height:100%;object-fit:cover;display:block}
-.mrow-img .ph{width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:700;color:var(--p);opacity:.55;background:linear-gradient(135deg,var(--tint),var(--soft))}
-.mrow-info{flex:1;min-width:0;display:flex;flex-direction:column}
-.mrow-name{font-size:15px;font-weight:700;color:#111827;line-height:1.5;display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
-.mrow-name .mnum{font-size:10.5px;font-weight:700;color:var(--pd);background:var(--tint);border-radius:99px;padding:1.5px 9px;flex:none}
-.mrow-name .unit{font-size:10.5px;color:#9ca3af;font-weight:400}
-.mrow-meta{display:flex;flex-wrap:wrap;gap:4px 7px;margin-top:4px;font-size:11px;color:#6b7280;align-items:center}
-.mrow-meta span{display:inline-flex;align-items:center;gap:3.5px}
-.mrow-meta svg{color:var(--p)}
-.mrow-meta .msep{color:#d1d5db}
-.mrow-desc{font-size:11.5px;color:#6b7280;line-height:1.75;margin-top:5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.mrow-price{display:flex;align-items:center;gap:8px;padding:8px 13px 11px;margin-top:9px;border-top:1px dashed var(--band)}
-.mrow-price .old{font-size:12px;color:#9ca3af;text-decoration:line-through;white-space:nowrap}
-.mrow-price .now{font-size:18.5px;font-weight:700;color:var(--price);white-space:nowrap}
-.mrow-price .cur{font-size:11px;color:#6b7280}
-.mrow-price .toff{font-size:10.5px;font-weight:700;color:#fff;background:var(--acc);border-radius:99px;padding:2px 9px;white-space:nowrap}
-.mrow-price .mav{margin-inline-start:auto;font-size:10.5px;font-weight:700;border-radius:99px;padding:2.5px 11px;color:#fff;white-space:nowrap}
-.mrow-price .mav.on{background:rgba(22,163,74,.92)}
-.mrow-price .mav.off{background:rgba(220,38,38,.92)}
-
-/* پانویس */
-.doc[data-mobile=on] .p-foot{margin:0 18px;padding:7px 12px 6px}
-.doc[data-mobile=on] .p-foot .l1{gap:5px 9px}
-.doc[data-mobile=on] .p-foot .f-logo{width:22px;height:22px}
-.doc[data-mobile=on] .p-foot .f-name{font-size:11.5px}
-.doc[data-mobile=on] .p-foot .f-item{font-size:10px}
-.doc[data-mobile=on] .p-foot .f-page{font-size:10px;min-width:94px}
-.doc[data-mobile=on] .p-foot .l2{font-size:9.5px}
-
-/* هویت رنگی سبک‌ها در نسخهٔ موبایل */
-.doc[data-style=lux][data-mobile=on] .p-band{background:linear-gradient(90deg,var(--gold),var(--gold-l) 50%,var(--gold))}
-.doc[data-style=lux][data-mobile=on] .mrow{border-color:var(--gold-band);background:var(--gold-bg)}
-.doc[data-style=lux][data-mobile=on] .mrow-img{background:#F7F2E5}
-.doc[data-style=lux][data-mobile=on] .mrow-img .ph{background:linear-gradient(135deg,#F7F2E5,#FFFDF6)}
-.doc[data-style=lux][data-mobile=on] .mrow-name{color:#242C3C}
-.doc[data-style=lux][data-mobile=on] .mrow-name .mnum{background:var(--gold-bg);color:#8A6D2F}
-.doc[data-style=lux][data-mobile=on] .mrow-meta,.doc[data-style=lux][data-mobile=on] .mrow-desc{color:#7a6a45}
-.doc[data-style=lux][data-mobile=on] .mrow-meta svg{color:var(--gold)}
-.doc[data-style=lux][data-mobile=on] .mrow-price{border-top-color:var(--gold-band)}
-.doc[data-style=lux][data-mobile=on] .mrow-price .now{color:#8A6D2F}
-.doc[data-style=lux][data-mobile=on] .mrow-price .cur{color:#7a6a45}
-.doc[data-style=lux][data-mobile=on] .mrow-price .toff{background:#8A6D2F}
-.doc[data-style=minimal][data-mobile=on] .mrow{border:none;box-shadow:none;background:transparent}
-.doc[data-style=minimal][data-mobile=on] .mrow + .mrow{margin-top:6px}
-.doc[data-style=minimal][data-mobile=on] .mrow-img{border:1px solid #eef0f4}
-.doc[data-style=minimal][data-mobile=on] .mrow-price{border-top:none;padding-top:4px;margin-top:4px}
-.doc[data-style=minimal][data-mobile=on] .mrow-price .now{color:#111827}
-.doc[data-style=minimal][data-mobile=on] .mrow-price .toff{background:none;color:var(--acc);padding:0}
-.doc[data-style=minimal][data-mobile=on] .mrow-name .mnum{background:#f6f7f9;color:#4b5563}
-.doc[data-style=minimal][data-mobile=on] .mrow-meta svg{color:#9ca3af}
-.doc[data-style=dark][data-mobile=on] .mrow{background:var(--dk-card);border-color:var(--dk-line)}
-.doc[data-style=dark][data-mobile=on] .mrow-img{background:#101828}
-.doc[data-style=dark][data-mobile=on] .mrow-name{color:#F3F6FB}
-.doc[data-style=dark][data-mobile=on] .mrow-name .unit{color:var(--dk-sub)}
-.doc[data-style=dark][data-mobile=on] .mrow-name .mnum{background:var(--dk-card);color:var(--p)}
-.doc[data-style=dark][data-mobile=on] .mrow-meta,.doc[data-style=dark][data-mobile=on] .mrow-desc{color:var(--dk-sub)}
-.doc[data-style=dark][data-mobile=on] .mrow-meta svg{color:var(--p)}
-.doc[data-style=dark][data-mobile=on] .mrow-price{border-top-color:var(--dk-line)}
-.doc[data-style=dark][data-mobile=on] .mrow-price .now{color:var(--p)}
-.doc[data-style=dark][data-mobile=on] .mrow-price .old{color:#7c8aa0}
-.doc[data-style=dark][data-mobile=on] .mrow-price .cur{color:var(--dk-sub)}
+/* ---------- قالب‌های خاص: تنظیم ظریف بدون تغییر موتور ---------- */
+.doc[data-tpl=luxury-gold] .pcard{background:#181820;border-color:#33333d}
+.doc[data-tpl=luxury-gold] .mrow{background:#181820;border-color:#33333d}
+.doc[data-tpl=luxury-gold] .hf-chips .chip{background:rgba(212,175,55,.16);color:#e5c96b}
+.doc[data-tpl=luxury-gold] .ptable th{color:#0d0d10}
+.doc[data-tpl=editorial-magazine] .pcard{border-radius:4px}
+.doc[data-tpl=classic-formal] .pcard{border-radius:8px}
+.doc[data-tpl=classic-formal] .hf-co{font-weight:700}
+/* موبایل: تایپ درشت‌تر برای خواندن بدون زوم (چیدمان مستقل — نه A4 کوچک‌شده) */
+.doc[data-format=mobile] .rg-content{font-size:calc(var(--pfs) * 1.22)}
+.doc[data-format=mobile] .hf-doc{max-width:52%}
 
 /* ================= تم تیرهٔ خود برنامه ================= */
 body.dark{background:#0D1220;color:#E5EAF3}
@@ -803,44 +640,19 @@ body.printonly .print-hint{position:fixed;bottom:14px;left:50%;transform:transla
               <option value="eur">یورو</option>
             </select>
           </div>
-          <div class="field">
-            <label>تم فصلی (پالت رنگ)</label>
-            <select id="f-season">
-              <option value="auto">خودکار (بر اساس تاریخ امروز)</option>
-              <option value="spring">بهار</option>
-              <option value="summer">تابستان</option>
-              <option value="autumn">پاییز</option>
-              <option value="winter">زمستان</option>
-            </select>
-            <div class="hint">در تب «پیش‌نمایش و خروجی» هم می‌توانید فصل را عوض کنید.</div>
-          </div>
-          <div class="field">
-            <label>سبک طراحی خروجی</label>
-            <select id="f-style">
-              <option value="modern">مدرن — رنگی و گرادیانی</option>
-              <option value="minimal">مینیمال — ساده و خلوت</option>
-              <option value="lux">لوکس — شکیل و رسمی</option>
-              <option value="dark">تیره — زمینهٔ تیره</option>
-            </select>
-            <div class="hint">هر سبک با هر ۴ تم فصلی ترکیب می‌شود (۱۶ حالت).</div>
-          </div>
-          <div class="field">
-            <label>نسخهٔ موبایل (بدون نیاز به زوم)</label>
-            <div style="display:flex;align-items:center;gap:10px;padding-top:5px">
-              <label class="switch"><input type="checkbox" id="f-mobile" checked><span class="sl"></span></label>
-              <span style="font-size:12.5px;color:#4b5563">صفحه‌بندی هم‌اندازهٔ گوشی</span>
-            </div>
-            <div class="hint">صفحه‌های خروجی باریک و بلند (هم‌نسبت صفحهٔ گوشی) ساخته می‌شوند؛ مشخصات و قیمت‌ها بدون زوم و فقط با اسکرول خوانده می‌شوند. برای چاپ روی کاغذ A4 آن را خاموش کنید.</div>
-          </div>
           <div class="field full">
             <label>عنوان سند</label>
             <input type="text" id="f-docTitle" placeholder="لیست قیمت محصولات">
-            <div class="hint">این عنوان در سربرگ خروجی‌ها نمایش داده می‌شود.</div>
+            <div class="hint">این عنوان در سرصفحهٔ خروجی‌ها (PDF، PNG، PowerPoint) نمایش داده می‌شود.</div>
+          </div>
+          <div class="field full" style="grid-column:1/-1;background:var(--accent-tint);border:1px dashed var(--accent);border-radius:11px;padding:11px 14px;font-size:12.5px;line-height:2">
+            <i data-icon="info"></i>
+            <b>قالب گرافیکی، قالب‌بندی صفحه (A4 عمودی/افقی، موبایل) و چیدمان محتوا (جدولی/کارتی/مجله‌ای) در تبٔ «پیش‌نمایش و خروجی» انتخاب می‌شند.</b>
           </div>
         </div>
       </div>
 
-      <div class="card">
+            <div class="card">
         <h3><i data-icon="layers"></i> داده‌های نمونه و شروع از صفر</h3>
         <div class="sub">دادهٔ نمونهٔ حوزهٔ تجهیزات پزشکی زیبایی را هر وقت خواستید دوباره بارگذاری کنید، یا همهٔ داده‌ها را پاک کنید و لیست قیمت واقعی خودتان را بسازید.</div>
         <div class="demo-manage">
@@ -899,36 +711,76 @@ body.printonly .print-hint{position:fixed;bottom:14px;left:50%;transform:transla
     <section class="panel" id="tab-preview">
       <div class="preview-bar">
         <div class="pb-row">
-          <span class="bar-title">فصل:</span>
-          <div class="season-pills">
-            <button class="season-pill" data-season="auto" id="pillAuto"><i data-icon="calendar"></i> خودکار<small></small></button>
-            <button class="season-pill" data-season="spring"><i data-icon="sprout"></i> بهار<small>تم سبز</small></button>
-            <button class="season-pill" data-season="summer"><i data-icon="sun"></i> تابستان<small>تم آفتابی</small></button>
-            <button class="season-pill" data-season="autumn"><i data-icon="leaf"></i> پاییز<small>تم اُخرایی</small></button>
-            <button class="season-pill" data-season="winter"><i data-icon="snow"></i> زمستان<small>تم آبی</small></button>
+          <span class="bar-title">قالب:</span>
+          <div class="tpl-gallery" id="tplGallery" aria-label="گالری قالب‌ها"></div>
+        </div>
+        <div class="pb-row">
+          <span class="bar-title">قالب‌بندی:</span>
+          <div class="seg" id="formatSeg">
+            <button data-format="a4p" title="210×297 میلی‌متر — رندر 2480×3508"><i data-icon="table"></i> A4 عمودی</button>
+            <button data-format="a4l" title="297×210 میلی‌متر — رندر 3508×2480"><i data-icon="table"></i> A4 افقی</button>
+            <button data-format="mobile" title="نسبت 9:16 — رندر 1440×2560؛ برای پیام‌رسان‌ها"><i data-icon="mobile"></i> موبایل</button>
           </div>
           <span class="bar-title">چیدمان:</span>
-          <div class="seg">
-            <button data-layout="cards"><i data-icon="grid"></i> کارتی</button>
-            <button data-layout="table"><i data-icon="table"></i> جدولی</button>
+          <div class="seg" id="layoutSeg">
+            <button data-layout="table" title="جدول رسمی — مناسب لیست‌های طولانی"><i data-icon="table"></i> جدولی</button>
+            <button data-layout="cards" title="کارت محصول — مناسب کاتالوگ تصویری"><i data-icon="grid"></i> کارتی</button>
+            <button data-layout="editorial" title="چیدمان مجله‌ای — نامتقارن و ممتاز"><i data-icon="layers"></i> مجله‌ای</button>
           </div>
-          <button class="mf-pill" id="pillMobile" title="صفحه‌بندی هم‌اندازهٔ گوشی — خواندن بدون زوم"><i data-icon="mobile"></i> موبایل</button>
+          <div class="pagenav">
+            <button id="pgPrev" title="صفحهٔ قبل"><i data-icon="up"></i></button>
+            <span class="pind" id="pgInd">—</span>
+            <button id="pgNext" title="صفحهٔ بعد"><i data-icon="down"></i></button>
+          </div>
           <div class="export-actions">
-            <button class="btn btn-primary" id="btnPDF"><i data-icon="download"></i> دانلود PDF</button>
-            <button class="btn btn-outline" id="btnPrint"><i data-icon="printer"></i> چاپ / ذخیرهٔ PDF</button>
-            <button class="btn btn-ghost" id="btnExcel"><i data-icon="file"></i> Excel</button>
-            <button class="btn btn-ghost" id="btnPPT"><i data-icon="ppt"></i> PowerPoint</button>
+            <button class="btn btn-primary" id="btnPDF" title="پروندهٔ PDF با ابعاد دقیق قالب‌بندی"><i data-icon="download"></i> PDF</button>
+            <button class="btn btn-outline" id="btnPNG" title="تصویر PNG از صفحهٔ فعلی با رزولوشن کامل"><i data-icon="image"></i> PNG</button>
+            <button class="btn btn-outline" id="btnZIP" title="همهٔ صفحات به‌صورت PNG درون یک فایل ZIP"><i data-icon="download"></i> ZIP تصاویر</button>
+            <button class="btn btn-outline" id="btnPrint" title="چاپ برداری / ذخیرهٔ PDF مرورگر"><i data-icon="printer"></i> چاپ</button>
+            <button class="btn btn-ghost" id="btnExcel" title="خروجی ساختاری داده (قابل فیلتر/مرتب)"><i data-icon="file"></i> Excel</button>
+            <button class="btn btn-ghost" id="btnPPT" title="اسلایدهای قابل ویرایش"><i data-icon="ppt"></i> PowerPoint</button>
             <button class="btn btn-ghost" id="btnBackup2" title="دریافت فایل پشتیبان JSON"><i data-icon="save"></i></button>
           </div>
         </div>
-        <div class="pb-row">
-          <span class="bar-title">سبک:</span>
-          <div class="seg style-seg">
-            <button data-styleb="modern"><span class="sw sw-modern"></span>مدرن</button>
-            <button data-styleb="minimal"><span class="sw sw-minimal"></span>مینیمال</button>
-            <button data-styleb="lux"><span class="sw sw-lux"></span>لوکس</button>
-            <button data-styleb="dark"><span class="sw sw-dark"></span>تیره</button>
+        <button class="adv-toggle" id="advToggle"><span><i data-icon="info"></i> تنظیمات محتوا، مناطق امن و پس‌زمینه‌ها</span><span id="advState">نمایش</span></button>
+        <div class="adv-body" id="advBody" hidden>
+          <div class="adv-f">
+            <label>عنوان سند</label>
+            <input type="text" id="a-docTitle" placeholder="لیست قیمت محصولات">
           </div>
+          <div class="adv-f">
+            <label>پیام تبلیغاتی (اختیاری — زیر لیست درج می‌شود)</label>
+            <input type="text" id="a-promo" placeholder="مثلاً: تا پایان ماه ۱۰٪ تخفیف افتتاحیه">
+          </div>
+          <div class="adv-f">
+            <label>فیلدهای نمایش</label>
+            <span class="adv-check"><label class="switch"><input type="checkbox" id="a-showBrand" checked><span class="sl"></span></label>برند / سازنده</span>
+            <span class="adv-check"><label class="switch"><input type="checkbox" id="a-showWarranty" checked><span class="sl"></span></label>گارانتی</span>
+            <span class="adv-check"><label class="switch"><input type="checkbox" id="a-showUnit" checked><span class="sl"></span></label>واحد فروش</span>
+            <span class="adv-check"><label class="switch"><input type="checkbox" id="a-showCode"><span class="sl"></span></label>کد کالا</span>
+            <span class="adv-check"><label class="switch"><input type="checkbox" id="a-showImages" checked><span class="sl"></span></label>تصویر محصولات</span>
+            <span class="adv-check"><label class="switch"><input type="checkbox" id="a-showDate" checked><span class="sl"></span></label>تاریخ سرصفحه</span>
+            <span class="adv-check"><label class="switch"><input type="checkbox" id="a-currencyWord" checked><span class="sl"></span></label>کلمهٔ واحد پول</span>
+          </div>
+          <div class="adv-f">
+            <label>اندازهٔ متن <span class="val" id="v-fontScale"></span></label>
+            <span class="adv-num"><input type="range" id="a-fontScale" min="0.8" max="1.25" step="0.05"></span>
+            <span class="hint">صفحه‌بندی خودکار جبران می‌کند؛ بریدن/هم‌پوشانی رخ نمی‌دهد.</span>
+          </div>
+          <div class="adv-f">
+            <label>تراکم عناصر <span class="val" id="v-density"></span></label>
+            <span class="adv-num"><input type="range" id="a-density" min="0.75" max="1.3" step="0.05"></span>
+            <span class="hint">فاصلهٔ کارت‌ها/بلوک‌ها در قالب انتخابی.</span>
+          </div>
+          <div class="adv-f">
+            <label>حاشیهٔ امن محتوا <span class="val" id="v-contentPad"></span></label>
+            <span class="adv-num"><input type="range" id="a-contentPad" min="0.5" max="1.6" step="0.1"></span>
+            <span class="hint">محتوا را از تزیینات لبهٔ پس‌زمینه دورتر نگاه می‌دارد.</span>
+          </div>
+        </div>
+        <div class="bg-slots" id="bgSlots" hidden></div>
+        <div class="bg-note" id="bgNote" hidden>
+          <b>پس‌زمینه‌ها فقط هویت بصری‌اند:</b> تصویر پس‌زمینه نباید هیچ متن، عدد، قیمت، نام محصول، جدول، خط شبکه یا لوگو داشته باشد — این‌ها را خود برنامه با دادهٔ واقعی شما می‌سازد. تصویر را با ابزار تولید تصویر (مانند Nano Banana) در همان قالب‌بندی انتخابی بسازید: <b>A4 عمودی 2480×3508</b>، <b>A4 افقی 3508×2480</b>، <b>موبایل 1440×2560</b>. پس‌زمینهٔ ناموجود هرگز قالب را نمی‌شکند؛ جایگزین امن (گرادیان + موتیف قالب) استفاده می‌شود.
         </div>
       </div>
       <p style="font-size:12px;color:#6b7280;margin-top:12px" id="previewNote"></p>
@@ -961,6 +813,11 @@ body.printonly .print-hint{position:fixed;bottom:14px;left:50%;transform:transla
             <option value="کارتن"></option><option value="متر"></option><option value="لیتر"></option>
             <option value="کیلوگرم"></option><option value="سرویس"></option>
           </datalist>
+        </div>
+        <div class="field">
+          <label>کد کالا <span style="color:#9ca3af;font-weight:400">(اختیاری)</span></label>
+          <input type="text" id="p-code" placeholder="مثلاً: LG-810">
+          <div class="hint">در چیدمان جدولی/کارتی و Excel درج می‌شود.</div>
         </div>
         <div class="field">
           <label>برند / کشور سازنده <span style="color:#9ca3af;font-weight:400">(اختیاری)</span></label>
@@ -1035,8 +892,8 @@ body.printonly .print-hint{position:fixed;bottom:14px;left:50%;transform:transla
       <div class="help-steps">
         <div class="help-step"><span class="n">۱</span><p>در تب <b>«شرکت و تنظیمات»</b> نام شرکت، لوگو، شماره‌های تماس و واحد پول را وارد کنید. همه‌چیز به‌صورت خودکار ذخیره می‌شود.</p></div>
         <div class="help-step"><span class="n">۲</span><p>در تب <b>«دسته‌بندی‌ها»</b> دسته‌های محصولات را بسازید و در تب <b>«محصولات»</b> محصول‌ها را همراه عکس، قیمت، تخفیف، برند/سازنده، گارانتی، واحد فروش و موجودی اضافه کنید.</p></div>
-        <div class="help-step"><span class="n">۳</span><p>در تب <b>«پیش‌نمایش و خروجی»</b> فصل (پالت رنگی)، سبک طراحی (مدرن، مینیمال، لوکس، تیره)، گزینهٔ <b>«موبایل»</b> (صفحه‌بندی هم‌اندازهٔ گوشی؛ بدون نیاز به زوم، فقط اسکرول) و چیدمان کارتی/جدولی را انتخاب کنید و خروجی بگیرید. مشخصات شرکت به‌صورت خودکار در پانویس هر صفحه درج می‌شود.</p></div>
-        <div class="help-step"><span class="n">۴</span><p>با دکمهٔ <b>«چاپ / ذخیرهٔ PDF»</b> پنجرهٔ چاپ مرورگر باز می‌شود؛ مقصد را <b>Save as PDF / ذخیره به‌صورت PDF</b> بگذارید تا PDF با کیفیت متن چاپی (قابل جست‌وجو) بگیرید. دکمهٔ «دانلود PDF» هم خروجی مستقیم می‌دهد.</p></div>
+        <div class="help-step"><span class="n">۳</span><p>در تب <b>«پیش‌نمایش و خروجی»</b> قالب گرافیکی را از گالری انتخاب کنید، قالب‌بندی صفحه (<b>A4 عمودی</b>، <b>A4 افقی</b> یا <b>موبایل 9:16</b>) و چیدمان محتوا (<b>جدولی</b>، <b>کارتی</b> یا <b>مجله‌ای</b>) را تعیین کنید. با «تنظیمات محتوا» فیلدها، اندازهٔ متن و پیام تبلیغاتی را تغییر دهید و در «پس‌زمینه‌ها» تصویر هویت بصری خود را برای هر قالب‌بندی وارد کنید (بدون متن و جدول — محتوای متنی را خود برنامه می‌سازد).</p></div>
+        <div class="help-step"><span class="n">۴</span><p>خروجی‌ها: <b>PDF</b> (ابعاد دقیق قالب‌بندی)، <b>PNG</b> (تصویر صفحهٔ فعلی)، <b>ZIP تصاویر</b> (همهٔ صفحات)، <b>Excel</b> (دادهٔ ساختاری)، <b>PowerPoint</b> (اسلایدهای قابل ویرایش) و <b>چاپ</b> (PDF برداری مرورگر با متن قابل جست‌وجو). پیش‌نمایش دقیقاً همان چیزی است که در خروجی می‌رود.</p></div>
       </div>
       <div class="help-note">
         این برنامه یک فایل مستقل است و بدون اینترنت کار می‌کند. اطلاعات در همین مرورگر ذخیره می‌شود؛ برای انتقال به سیستم دیگر از <b>پشتیبان‌گیری</b> (دریافت و بازیابی فایل JSON) استفاده کنید.
@@ -1237,7 +1094,7 @@ body.printonly .print-hint{position:fixed;bottom:14px;left:50%;transform:transla
   'use strict';
 
   /* ---------------- ثابت‌ها ---------------- */
-  var SCHEMA_VERSION = 1;           // نسخهٔ اسکیمای state اپ اصلی (فیلدهای v1.1.0)
+  var SCHEMA_VERSION = 2;           // v2: settings.template/format/backgrounds/preview + products.code (موتور پیش‌نمایش حرفه‌ای)
   var LANDING_SCHEMA_VERSION = 2;   // نسخهٔ اسکیمای دادهٔ لندینگ مناسبتی
 
   var MAX = {
@@ -1266,7 +1123,10 @@ body.printonly .print-hint{position:fixed;bottom:14px;left:50%;transform:transla
   var CURRENCIES = ['toman', 'rial', 'usd', 'eur'];
   var SEASONS = ['auto', 'spring', 'summer', 'autumn', 'winter'];
   var STYLES = ['modern', 'minimal', 'lux', 'dark'];
-  var LAYOUTS = ['cards', 'table'];
+  var LAYOUTS = ['cards', 'table', 'editorial'];   /* v2: موتور سوم (مجله‌ای) */
+  var FORMAT_KEYS = ['a4p', 'a4l', 'mobile'];       /* v2: سه قالب‌بندی مستقل */
+  var PREVIEW_NUMS = { fontScale: [0.8, 1.25], density: [0.75, 1.3], contentPad: [0.5, 1.6] };
+  var MAX_CODE = 40;                                 /* کد کالا (SKU) */
 
   /* ---------------- ابزار پایه ---------------- */
   function type(v) { return Object.prototype.toString.call(v).slice(8, -1).toLowerCase(); }
@@ -1372,15 +1232,66 @@ body.printonly .print-hint{position:fixed;bottom:14px;left:50%;transform:transla
     return c;
   }
 
+  /* پس‌زمینه‌های کاربر: { tplId: { a4p:img, a4l:img, mobile:img } } — فقط تصویر امن، سقف ۳ قالب‌بندی */
+  function validBackgrounds(raw) {
+    var out = {};
+    if (!isObj(raw)) return out;
+    Object.keys(raw).forEach(function (tid) {
+      if (typeof tid !== 'string' || tid.length > MAX.id || !/^[a-z0-9][a-z0-9\-]*$/.test(tid)) return;
+      var slot = raw[tid];
+      if (!isObj(slot)) return;
+      var clean = {};
+      FORMAT_KEYS.forEach(function (fk) {
+        if (isImage(slot[fk])) clean[fk] = slot[fk];
+      });
+      if (Object.keys(clean).length) out[tid] = clean;
+    });
+    return out;
+  }
+
+  /* تنظیمات پیش‌نمایش (کارت «تنظیمات پیشرفته») — همه با مقدار پیش‌فرض امن */
+  function validPreviewOpts(raw) {
+    var d = {
+      fontScale: 1, density: 1, contentPad: 1,
+      showBrand: true, showWarranty: true, showUnit: true, showCode: false,
+      showImages: true, showDate: true, currencyWord: true, promo: '',
+    };
+    if (!isObj(raw)) return d;
+    ['showBrand', 'showWarranty', 'showUnit', 'showCode', 'showImages', 'showDate', 'currencyWord']
+      .forEach(function (k) { d[k] = boolOr(raw[k], d[k]); });
+    Object.keys(PREVIEW_NUMS).forEach(function (k) {
+      var lo = PREVIEW_NUMS[k][0], hi = PREVIEW_NUMS[k][1];
+      d[k] = Math.round(num(raw[k], lo, hi, 1) * 100) / 100;
+    });
+    d.promo = cleanText(raw.promo, 200);
+    return d;
+  }
+
   function validSettings(raw) {
-    var s = { currency: 'toman', season: 'auto', layout: 'cards', style: 'modern', docTitle: 'لیست قیمت محصولات', mobile: true };
-    if (!isObj(raw)) return s;
+    var s = {
+      currency: 'toman', season: 'auto', layout: 'cards', style: 'modern',
+      docTitle: 'لیست قیمت محصولات', mobile: true,
+      /* v2 — موتور قالب */
+      template: null, format: null, backgrounds: {}, preview: validPreviewOpts(null),
+    };
+    if (!isObj(raw)) { s.template = 'modern-geometric'; s.format = 'a4p'; return s; }
     if (CURRENCIES.indexOf(raw.currency) >= 0) s.currency = raw.currency;
     if (SEASONS.indexOf(raw.season) >= 0) s.season = raw.season;
     if (LAYOUTS.indexOf(raw.layout) >= 0) s.layout = raw.layout;
     if (STYLES.indexOf(raw.style) >= 0) s.style = raw.style;
     if (raw.docTitle !== undefined) s.docTitle = cleanText(raw.docTitle, MAX.docTitle) || s.docTitle;
     s.mobile = boolOr(raw.mobile, true);
+    /* v2 */
+    if (typeof raw.template === 'string' && raw.template.length <= MAX.id &&
+      /^[a-z0-9][a-z0-9\-]*$/.test(raw.template)) s.template = raw.template;
+    else s.template = 'modern-geometric';
+    if (FORMAT_KEYS.indexOf(raw.format) >= 0) s.format = raw.format;
+    else if (raw.mobile === true) s.format = 'mobile';   /* مهاجرت: نسخهٔ قدیمی موبایل=روشن */
+    else if (raw.mobile === false) s.format = 'a4p';
+    else s.format = 'a4p';
+    s.backgrounds = validBackgrounds(raw.backgrounds);
+    s.preview = validPreviewOpts(raw.preview);
+    s.mobile = s.format === 'mobile';   /* mirror: برنامه‌های قدیمی mobile را می‌خوانند */
     return s;
   }
 
@@ -1423,6 +1334,7 @@ body.printonly .print-hint{position:fixed;bottom:14px;left:50%;transform:transla
         available: boolOr(p.available, true),
         desc: cleanText(p.desc, MAX.desc),
         photo: isImage(p.photo) ? p.photo : '',
+        code: cleanText(p.code, MAX_CODE),   /* v2: کد کالا (اختیاری) */
       };
       out.push(item);
     }
@@ -1566,6 +1478,346 @@ body.printonly .print-hint{position:fixed;bottom:14px;left:50%;transform:transla
     genId: genId,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
+
+
+/* ------------------------------------------------------------------
+ * Templates — موتور قالب: قالب‌بندی صفحات، رجیستری ۲۰ قالب، مناطق امن محتوا
+ *
+ * لایه‌های جداشده (بخش ۵ مأموریت):
+ *   Background  — تصویر پس‌زمینهٔ کاربر (Nano Banana) یا جایگزین امن CSS/SVG
+ *   Decorative  — موتیف‌های تزئینی برداریِ خودِ قالب (بدون متن/جدول/قیمت)
+ *   Content     — موتورهای چیدمان (table/cards/editorial) در مناطق امن
+ *   Data        — محصولات واقعی کاربر (هیچ دادهٔ هاردکد اینجا نیست)
+ *   Typography  — تنظیمات فونت/مقیاس هر قالب
+ *   Pagination  — قواعد صفحه‌بندی هر قالب/قالب‌بندی
+ *
+ * افزودن قالب جدید = افزودن یک شیء T به آرایهٔ TEMPLATES (بدون تغییر موتور).
+ * ------------------------------------------------------------------ */
+'use strict';
+/* سازگاری Node (تست واحد): بدون DOM کار می‌کند */
+var LG_G = (typeof window !== 'undefined') ? window : globalThis;
+function escAttr(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+/* ============ ۱) قالب‌بندی‌های صفحه (Section 3) ============ */
+/* w/h: پیکسل CSS پیش‌نمایش (۹۶dpi) — rw/rh: رزولوشن رندر خروجی — pt: اندازهٔ PDF */
+var FORMATS = {
+  a4p: {
+    key: 'a4p', name: 'A4 عمودی', sub: '۲۱۰×۲۹۷ میلی‌متر',
+    w: 794, h: 1123, rw: 2480, rh: 3508,
+    pt: 595.28, ptH: 841.89, ratio: 'a4p',
+  },
+  a4l: {
+    key: 'a4l', name: 'A4 افقی', sub: '۲۹۷×۲۱۰ میلی‌متر',
+    w: 1123, h: 794, rw: 3508, rh: 2480,
+    pt: 841.89, ptH: 595.28, ratio: 'a4l',
+  },
+  mobile: {
+    key: 'mobile', name: 'موبایل (۹:۱۶)', sub: '۱۴۴۰×۲۵۶۰ پیکسل',
+    w: 432, h: 768, rw: 1440, rh: 2560,
+    pt: 324, ptH: 576, ratio: 'mob',
+  },
+};
+var FORMAT_KEYS = ['a4p', 'a4l', 'mobile'];
+
+function fmt(key) { return FORMATS[key] || FORMATS.a4p; }
+function exportScale(key) { var f = fmt(key); return f.rw / f.w; } /* ضریب رندر خروجی */
+
+/* ============ ۲) مناطق امن محتوا (Section 8) ============ */
+/* مختصات نسبی ۰..۱؛ مستقل از رزولوشن. هر قالب/قالب‌بندی مجموعهٔ خودش را دارد. */
+function R(x, y, w, h) { return { x: x, y: y, w: w, h: h }; }
+
+/* مناطق پیش‌فرض هر قالب‌بندی (پس‌زمینهٔ تزئینی لبه‌ها را اشغال می‌کند؛ محتوا داخل حاشیهٔ امن می‌ماند) */
+var DEFAULT_REGIONS = {
+  a4p: {
+    logo: R(0.06, 0.052, 0.88, 0.10),
+    meta: R(0.06, 0.162, 0.88, 0.052),
+    content: R(0.058, 0.235, 0.884, 0.675),
+    promo: R(0.06, 0.912, 0.88, 0.036),
+    footer: R(0.06, 0.948, 0.88, 0.048),
+  },
+  a4l: {
+    logo: R(0.05, 0.058, 0.90, 0.115),
+    meta: R(0.05, 0.178, 0.90, 0.05),
+    content: R(0.048, 0.245, 0.904, 0.645),
+    promo: R(0.05, 0.90, 0.90, 0.04),
+    footer: R(0.05, 0.942, 0.90, 0.05),
+  },
+  mobile: {
+    logo: R(0.075, 0.048, 0.85, 0.115),
+    meta: R(0.075, 0.172, 0.85, 0.06),
+    content: R(0.07, 0.25, 0.86, 0.655),
+    promo: R(0.075, 0.908, 0.85, 0.042),
+    footer: R(0.075, 0.95, 0.85, 0.044),
+  },
+};
+
+/* نرمال‌سازی/گیراندن مناطق — ورودی ناامن هرگز صفحه را نمی‌شکند */
+function resolveRegions(tpl, formatKey) {
+  var def = (tpl.regions && tpl.regions[formatKey]) || DEFAULT_REGIONS[formatKey];
+  var out = {};
+  Object.keys(DEFAULT_REGIONS[formatKey]).forEach(function (k) {
+    var r = def[k] || DEFAULT_REGIONS[formatKey][k];
+    function cl(v, fb) { return (typeof v === 'number' && isFinite(v) && v >= 0 && v <= 1) ? Math.min(1, v) : fb; }
+    var dr = DEFAULT_REGIONS[formatKey][k];
+    out[k] = {
+      x: cl(r.x, dr.x), y: cl(r.y, dr.y),
+      w: cl(r.w, dr.w), h: cl(r.h, dr.h),
+    };
+    /* پوشش و بریدگی منطقی: محتوا هرگز از صفحه بیرون نمی‌رود */
+    out[k].w = Math.min(out[k].w, 1 - out[k].x);
+    out[k].h = Math.min(out[k].h, 1 - out[k].y);
+  });
+  return out;
+}
+
+/* ============ ۳) موتیف‌های تزئینی برداری (بدون متن/قیمت/جدول) ============ */
+function decorSvg(tpl, w, h) {
+  var p = tpl.palette;
+  var k = tpl.decor || 'soft';
+  var s = '<svg class="decor-svg" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none" aria-hidden="true">';
+  if (k === 'geometric') {
+    s += '<circle cx="' + (w - 40) + '" cy="34" r="120" fill="' + p.primary + '" fill-opacity="0.07"/>' +
+      '<circle cx="' + (w - 40) + '" cy="34" r="64" fill="' + p.primary + '" fill-opacity="0.05"/>' +
+      '<path d="M0,' + h + ' L' + (w * 0.22) + ',' + (h * 0.86) + ' L' + (w * 0.46) + ',' + h + ' Z" fill="' + p.dark + '" fill-opacity="0.05"/>' +
+      '<path d="M' + w + ',0 L' + (w * 0.72) + ',' + (h * 0.10) + ' L' + w + ',' + (h * 0.22) + ' Z" fill="' + p.primary + '" fill-opacity="0.06"/>';
+  } else if (k === 'editorial') {
+    s += '<rect x="0" y="0" width="' + w + '" height="' + (h * 0.30) + '" fill="' + p.dark + '" fill-opacity="0.045"/>' +
+      '<circle cx="' + (w * 0.12) + '" cy="' + (h * 0.315) + '" r="' + (w * 0.035) + '" fill="' + p.accent + '" fill-opacity="0.5"/>' +
+      '<path d="M' + (w * 0.55) + ',' + (h * 0.30) + ' h' + (w * 0.30) + '" stroke="' + p.accent + '" stroke-opacity="0.5" stroke-width="1.5"/>';
+  } else if (k === 'lux') {
+    s += '<path d="M0,4 L' + w + ',4" stroke="' + p.gold + '" stroke-opacity="0.55" stroke-width="2"/>' +
+      '<path d="M0,' + (h - 4) + ' L' + w + ',' + (h - 4) + '" stroke="' + p.gold + '" stroke-opacity="0.55" stroke-width="2"/>' +
+      '<circle cx="' + (w * 0.5) + '" cy="' + (h * 0.5) + '" r="' + (w * 0.42) + '" fill="none" stroke="' + p.gold + '" stroke-opacity="0.10" stroke-width="1"/>';
+  } else if (k === 'tech') {
+    s += '<path d="M0,0 L' + (w * 0.3) + ',0" stroke="' + p.primary + '" stroke-opacity="0.4" stroke-width="3"/>' +
+      '<g stroke="' + p.primary + '" stroke-opacity="0.08">';
+    for (var i = 1; i <= 6; i++) {
+      var yy = (h * 0.30) + i * (h * 0.09);
+      s += '<path d="M0,' + yy + ' L' + w + ',' + yy + '"/>';
+    }
+    s += '</g>';
+  } else if (k === 'nature') {
+    s += '<path d="M0,' + (h * 0.9) + ' q' + (w * 0.25) + ',-' + (h * 0.09) + ' ' + (w * 0.5) + ',0 t' + (w * 0.5) + ',0 L' + w + ',' + h + ' L0,' + h + ' Z" fill="' + p.primary + '" fill-opacity="0.06"/>' +
+      '<circle cx="' + (w * 0.16) + '" cy="' + (h * 0.86) + '" r="14" fill="' + p.primary + '" fill-opacity="0.12"/>' +
+      '<circle cx="' + (w * 0.24) + '" cy="' + (h * 0.91) + '" r="9" fill="' + p.primary + '" fill-opacity="0.10"/>';
+  } else { /* soft (پیش‌فرض) */
+    s += '<circle cx="' + (w * 0.92) + '" cy="' + (h * 0.06) + '" r="' + (w * 0.13) + '" fill="' + p.primary + '" fill-opacity="0.06"/>' +
+      '<circle cx="' + (w * 0.05) + '" cy="' + (h * 0.95) + '" r="' + (w * 0.16) + '" fill="' + p.dark + '" fill-opacity="0.05"/>';
+  }
+  s += '</svg>';
+  return s;
+}
+
+/* ============ ۴) جایگزین امن پس‌زمینه (Section 7) ============ */
+/* قالب بدون دارایی کاربر هرگز نمی‌شکند — گرادیان/موتیف هویت بصری قالب را می‌سازد */
+function fallbackBgCss(tpl) {
+  var p = tpl.palette;
+  if (tpl.decor === 'lux') {
+    return 'linear-gradient(160deg,' + p.soft + ' 0%,' + p.tint + ' 55%,' + p.soft + ' 100%)';
+  }
+  if (tpl.decor === 'editorial') {
+    return 'linear-gradient(180deg,' + p.tint + ' 0%,' + p.bg + ' 34%,' + p.bg + ' 100%)';
+  }
+  if (tpl.decor === 'tech') {
+    return 'linear-gradient(135deg,' + p.bg + ' 0%,' + p.tint + ' 60%,' + p.bg + ' 100%)';
+  }
+  return 'linear-gradient(168deg,' + p.tint + ' 0%,' + p.bg + ' 42%,' + p.soft + ' 100%)';
+}
+
+/* ============ ۵) رجیستری قالب‌ها (Sections 5+6) ============ */
+/* status:
+   'ready'   — قالب کامل: پالت/تایپوگرافی/مناطق/قواعد صفحه‌بندی نهایی + پشتیبانی سه چیدمان
+   'catalog' — ثبت‌شده در کاتالوگ با هویت بصری مشخص؛ در انتظار پس‌زمینهٔ گرافیکی کاربر
+               (با جایگزین امن کار می‌کند و دادهٔ کاربر را از دست نمی‌دهد) */
+
+function TPL_BASE(id, name, desc, category, palette, decor, opts) {
+  return {
+    id: id, version: 1, name: name, desc: desc, category: category,
+    status: (opts && opts.status) || 'catalog',
+    formats: (opts && opts.formats) || FORMAT_KEYS,
+    layouts: (opts && opts.layouts) || { preferred: 'cards', supported: ['table', 'cards', 'editorial'] },
+    palette: palette,
+    decor: decor,
+    fonts: (opts && opts.fonts) || { scale: 1, headScale: 1.12, priceScale: 1 },
+    spacing: (opts && opts.spacing) || { blockGap: 14, lineGap: 8, radius: 14 },
+    cards: (opts && opts.cards) || { perRow: { a4p: 3, a4l: 4, mobile: 1 }, imgRatio: 2 / 1 },
+    pagination: (opts && opts.pagination) || {
+      keepTitleWithFirst: true, repeatTableHead: true, minFill: 0.35,
+    },
+    effects: (opts && opts.effects) || { shadows: true },
+    regions: (opts && opts.regions) || null, /* null = پیش‌فرض قالب‌بندی */
+    compat: { appMin: '1.3.0' },
+  };
+}
+
+var TEMPLATES = [
+  /* ---------- سه قالب مرجع کامل (Section 15) ---------- */
+  TPL_BASE('classic-formal', 'کلاسیک رسمی', 'جدول رسمی با سطرهای راه‌راه و تایپوگرافی اداری؛ مناسب لیست‌های طولانی و رسمی',
+    'permanent',
+    { primary: '#1f3a5f', dark: '#15293f', tint: '#eef2f7', band: '#dde6f0', soft: '#f7f9fc', bg: '#ffffff', text: '#1a2433', accent: '#8a6d2f', gold: '#b9962f', price: '#15293f', onPrimary: '#ffffff' },
+    'soft',
+    { status: 'ready', layouts: { preferred: 'table', supported: ['table', 'cards', 'editorial'] },
+      fonts: { scale: 0.97, headScale: 1.05, priceScale: 1 },
+      spacing: { blockGap: 12, lineGap: 6, radius: 8 }, effects: { shadows: false },
+      cards: { perRow: { a4p: 3, a4l: 5, mobile: 1 }, imgRatio: 2 / 1 } }),
+  TPL_BASE('modern-geometric', 'مدرن هندسی', 'کارت‌های رنگی با هندسهٔ ساده و سایهٔ نرم؛ مناسب کاتالوگ تصویری',
+    'permanent',
+    { primary: '#2563eb', dark: '#1e40af', tint: '#e8effc', band: '#d3e2fb', soft: '#f5f8fe', bg: '#ffffff', text: '#111827', accent: '#f59f00', gold: '#f59f00', price: '#1e40af', onPrimary: '#ffffff' },
+    'geometric',
+    { status: 'ready', layouts: { preferred: 'cards', supported: ['table', 'cards', 'editorial'] },
+      fonts: { scale: 1, headScale: 1.15, priceScale: 1.05 },
+      spacing: { blockGap: 14, lineGap: 8, radius: 16 },
+      cards: { perRow: { a4p: 3, a4l: 4, mobile: 1 }, imgRatio: 2 / 1 } }),
+  TPL_BASE('editorial-magazine', 'مجله‌ای', 'چیدمان نامتقارن با تصویر بزرگ و فضای سفید کنترل‌شده؛ برای لیست‌های ممتاز',
+    'permanent',
+    { primary: '#111111', dark: '#000000', tint: '#f3efe9', band: '#e7e0d5', soft: '#faf8f4', bg: '#fdfcf9', text: '#141414', accent: '#b45309', gold: '#a16207', price: '#111111', onPrimary: '#f7f4ee' },
+    'editorial',
+    { status: 'ready', layouts: { preferred: 'editorial', supported: ['cards', 'editorial', 'table'] },
+      fonts: { scale: 1.03, headScale: 1.3, priceScale: 1.1 },
+      spacing: { blockGap: 22, lineGap: 10, radius: 4 },
+      cards: { perRow: { a4p: 3, a4l: 4, mobile: 1 }, imgRatio: 2 / 1 },
+      pagination: { keepTitleWithFirst: true, repeatTableHead: false, minFill: 0.4 } }),
+
+  /* ---------- فصلی (۴) ---------- */
+  TPL_BASE('seasonal-spring', 'بهار', 'شکوفه، سبز تازه و صورتی — حال‌وهوای نوروز', 'seasonal',
+    { primary: '#2f9e63', dark: '#1e6b44', tint: '#eaf7ef', band: '#d8f0e2', soft: '#f7fbf9', bg: '#ffffff', text: '#14231b', accent: '#e05c8a', gold: '#7c8f3f', price: '#1e6b44', onPrimary: '#ffffff' },
+    'nature', { layouts: { preferred: 'cards', supported: ['table', 'cards', 'editorial'] } }),
+  TPL_BASE('seasonal-summer', 'تابستان', 'فیروزه‌ای، آبی و آفتاب — حس تازگی', 'seasonal',
+    { primary: '#0e9bb5', dark: '#155e75', tint: '#e0f5f9', band: '#c7edf5', soft: '#f4fbfd', bg: '#ffffff', text: '#0f2430', accent: '#f59f00', gold: '#f59f00', price: '#155e75', onPrimary: '#ffffff' },
+    'geometric', { layouts: { preferred: 'cards', supported: ['table', 'cards', 'editorial'] } }),
+  TPL_BASE('seasonal-autumn', 'پاییز', 'مسی، نارنجی و برگ — حال‌وهوای گرم', 'seasonal',
+    { primary: '#c2410c', dark: '#7c2d12', tint: '#fdf1e7', band: '#f6e3d3', soft: '#fef9f5', bg: '#ffffff', text: '#2b1608', accent: '#a16207', gold: '#a16207', price: '#9a3412', onPrimary: '#ffffff' },
+    'nature', { layouts: { preferred: 'cards', supported: ['table', 'cards', 'editorial'] } }),
+  TPL_BASE('seasonal-winter', 'زمستان', 'آبی یخی، نقره‌ای و بلورین', 'seasonal',
+    { primary: '#1f5f8b', dark: '#123e5c', tint: '#e8f1f8', band: '#d6e7f3', soft: '#f5f9fc', bg: '#ffffff', text: '#0f2029', accent: '#0e9bb5', gold: '#7c9dae', price: '#123e5c', onPrimary: '#ffffff' },
+    'soft', { layouts: { preferred: 'cards', supported: ['table', 'cards', 'editorial'] } }),
+
+  /* ---------- مناسبتی (۸) ---------- */
+  TPL_BASE('occasion-yalda', 'شب یلدا', 'سرمه‌ای شب، انار و طلایی — بلندترین شب سال', 'occasion',
+    { primary: '#7f1d1d', dark: '#450a0a', tint: '#fdecec', band: '#f9d9d9', soft: '#fff7f7', bg: '#fffafa', text: '#2b0b0b', accent: '#e11d48', gold: '#d4a017', price: '#7f1d1d', onPrimary: '#fff5f5' },
+    'lux', { layouts: { preferred: 'cards', supported: ['table', 'cards', 'editorial'] } }),
+  TPL_BASE('occasion-nowruz', 'نوروز', 'سبزی سفرهٔ هفت‌سین و طلایی بهار', 'occasion',
+    { primary: '#15803d', dark: '#14532d', tint: '#ecf7ef', band: '#d9f0e0', soft: '#f8fcf9', bg: '#ffffff', text: '#122b18', accent: '#0369a1', gold: '#d4a017', price: '#14532d', onPrimary: '#ffffff' },
+    'nature', { layouts: { preferred: 'cards', supported: ['table', 'cards', 'editorial'] } }),
+  TPL_BASE('occasion-ramadan', 'ماه رمضان', 'هلال، بنفش شب و روشنایی فانوس', 'occasion',
+    { primary: '#4c3a91', dark: '#312e81', tint: '#efecfb', band: '#ddd8f3', soft: '#f8f7fd', bg: '#ffffff', text: '#1e1b3a', accent: '#b45309', gold: '#c2973f', price: '#312e81', onPrimary: '#ffffff' },
+    'soft', { layouts: { preferred: 'cards', supported: ['table', 'cards', 'editorial'] } }),
+  TPL_BASE('occasion-valentine', 'روز عشق', 'قرمز رمانتیک و گل‌سرخ', 'occasion',
+    { primary: '#be123c', dark: '#881337', tint: '#fdeef2', band: '#f8dce4', soft: '#fff7f9', bg: '#ffffff', text: '#3b0a1a', accent: '#e11d48', gold: '#d4a017', price: '#881337', onPrimary: '#ffffff' },
+    'soft', { layouts: { preferred: 'cards', supported: ['cards', 'editorial'] } }),
+  TPL_BASE('occasion-women', 'روز زن', 'سرخابی ملایم و شکوفهٔ بهاری', 'occasion',
+    { primary: '#a21caf', dark: '#701a75', tint: '#fbeaf9', band: '#f5d8f0', soft: '#fdf5fc', bg: '#ffffff', text: '#3b0d33', accent: '#db2777', gold: '#c2973f', price: '#701a75', onPrimary: '#ffffff' },
+    'nature', { layouts: { preferred: 'cards', supported: ['table', 'cards', 'editorial'] } }),
+  TPL_BASE('occasion-engineer', 'روز مهندس', 'آبی فنی و خطوط پلان', 'occasion',
+    { primary: '#0f6fde', dark: '#1e3a8a', tint: '#e9f1fc', band: '#d4e5fa', soft: '#f5f9ff', bg: '#ffffff', text: '#0f1f33', accent: '#f59f00', gold: '#94a3b8', price: '#1e3a8a', onPrimary: '#ffffff' },
+    'tech', { layouts: { preferred: 'table', supported: ['table', 'cards'] } }),
+  TPL_BASE('occasion-teacher', 'روز معلم', 'سبز تخته‌سیاه و کرم کتاب', 'occasion',
+    { primary: '#3f6212', dark: '#365314', tint: '#f3f8e8', band: '#e5efd3', soft: '#fafbf4', bg: '#ffffff', text: '#22300f', accent: '#b45309', gold: '#a16207', price: '#365314', onPrimary: '#ffffff' },
+    'soft', { layouts: { preferred: 'table', supported: ['table', 'cards'] } }),
+  TPL_BASE('occasion-discount', 'جشنوارهٔ تخفیف', 'قرمز-نارنجی پرانرژی برای کمپین‌های فروش', 'occasion',
+    { primary: '#dc2626', dark: '#991b1b', tint: '#fdeceb', band: '#fbd5d3', soft: '#fff6f5', bg: '#ffffff', text: '#370b0b', accent: '#ea580c', gold: '#f59f00', price: '#991b1b', onPrimary: '#ffffff' },
+    'geometric', { layouts: { preferred: 'cards', supported: ['table', 'cards', 'editorial'] } }),
+
+  /* ---------- تجاری دائمی (۸ — سه مورد مرجع بالا + این ۵) ---------- */
+  TPL_BASE('luxury-gold', 'لوکس مشکی‌طلایی', 'مشکی مخملی با خطوط طلایی؛ حس برند گران‌قیمت', 'permanent',
+    { primary: '#1b1b1f', dark: '#0d0d10', tint: '#f4f0e6', band: '#e8dfc9', soft: '#faf8f2', bg: '#101014', text: '#f2ecdd', accent: '#d4af37', gold: '#d4af37', price: '#e5c96b', onPrimary: '#f2ecdd' },
+    'lux', { layouts: { preferred: 'cards', supported: ['table', 'cards', 'editorial'] },
+      fonts: { scale: 1, headScale: 1.2, priceScale: 1.08 } }),
+  TPL_BASE('minimal-white', 'مینیمال سفید', 'سفید خالص، خط‌های نازک و فضای خلوت', 'permanent',
+    { primary: '#111827', dark: '#0b0f19', tint: '#f6f7f9', band: '#eceff3', soft: '#fafbfc', bg: '#ffffff', text: '#111827', accent: '#6b7280', gold: '#9ca3af', price: '#111827', onPrimary: '#ffffff' },
+    'soft', { layouts: { preferred: 'table', supported: ['table', 'cards'] },
+      spacing: { blockGap: 18, lineGap: 10, radius: 6 }, effects: { shadows: false } }),
+  TPL_BASE('tech-industrial', 'تکنولوژیک و صنعتی', 'فولادی، آبی مکانیکی و خطوط دقیق', 'permanent',
+    { primary: '#374151', dark: '#1f2937', tint: '#eef1f5', band: '#dde3ea', soft: '#f7f8fa', bg: '#ffffff', text: '#111827', accent: '#0e9bb5', gold: '#64a5b8', price: '#1f2937', onPrimary: '#ffffff' },
+    'tech', { layouts: { preferred: 'table', supported: ['table', 'cards'] } }),
+  TPL_BASE('medical-care', 'پزشکی و سلامت', 'فیروزه‌ای ملایم و سفید بهداشتی', 'permanent',
+    { primary: '#0891b2', dark: '#155e75', tint: '#e6f7fb', band: '#cdecf7', soft: '#f4fcfe', bg: '#ffffff', text: '#0c2a33', accent: '#10b981', gold: '#7dd3c0', price: '#155e75', onPrimary: '#ffffff' },
+    'soft', { layouts: { preferred: 'table', supported: ['table', 'cards', 'editorial'] },
+      spacing: { blockGap: 12, lineGap: 8, radius: 12 } }),
+  TPL_BASE('beauty-cosmetics', 'زیبایی و آرایشی', 'رزگلد ملایم و کرم برای برندهای زیبایی', 'permanent',
+    { primary: '#be185d', dark: '#9d174d', tint: '#fceff5', band: '#f8dce9', soft: '#fef6fa', bg: '#ffffff', text: '#3d0b24', accent: '#db2777', gold: '#d4a017', price: '#9d174d', onPrimary: '#ffffff' },
+    'nature', { layouts: { preferred: 'cards', supported: ['table', 'cards', 'editorial'] } }),
+  TPL_BASE('nature-organic', 'طبیعت و ارگانیک', 'سبز گیاهی، قهوه‌ای خاک و بافت طبیعی', 'permanent',
+    { primary: '#4d7c0f', dark: '#3f6212', tint: '#f0f7e6', band: '#e0eed0', soft: '#f9fcf4', bg: '#ffffff', text: '#1f2a0d', accent: '#a16207', gold: '#a16207', price: '#3f6212', onPrimary: '#ffffff' },
+    'nature', { layouts: { preferred: 'cards', supported: ['table', 'cards', 'editorial'] } }),
+];
+
+/* ============ ۶) حل‌کنندهٔ قالب ============ */
+var _tplCache = {};
+function getTemplate(id) {
+  if (_tplCache[id]) return _tplCache[id];
+  for (var i = 0; i < TEMPLATES.length; i++) {
+    if (TEMPLATES[i].id === id) { _tplCache[id] = TEMPLATES[i]; return TEMPLATES[i]; }
+  }
+  return null;
+}
+function defaultTemplateId() { return 'modern-geometric'; }
+function safeTemplate(id) {
+  var t = getTemplate(id);
+  return t || getTemplate(defaultTemplateId());
+}
+function safeLayoutFor(tpl, layout) {
+  if (tpl && tpl.layouts && tpl.layouts.supported && tpl.layouts.supported.indexOf(layout) >= 0) return layout;
+  return tpl ? tpl.layouts.preferred : 'cards';
+}
+/* اعتبارسنجی سازگاری قالب+قالب‌بندی (تست‌ها: Section 13) */
+function templateSupports(tplId, formatKey, layout) {
+  var t = getTemplate(tplId);
+  if (!t) return { ok: false, reason: 'unknown-template' };
+  var fmtOk = t.formats.indexOf(formatKey) >= 0;
+  var layOk = !layout || t.layouts.supported.indexOf(layout) >= 0;
+  if (!fmtOk) return { ok: false, reason: 'unsupported-format', supported: t.formats };
+  if (!layOk) return { ok: false, reason: 'unsupported-layout', supported: t.layouts.supported };
+  return { ok: true, template: t };
+}
+
+/* ============ ۷) پس‌زمینه‌های کاربر (Section 7) ============ */
+/* settings.backgrounds = { tplId: { a4p:url, a4l:url, mobile:url } }
+   url: Data URL (حالت مستقل) یا /files/images/custom/… (حالت موتور — مسیر نسبی) */
+function bgOf(state, tplId, formatKey) {
+  var bgs = (state && state.settings && state.settings.backgrounds) || {};
+  var slot = bgs[tplId] || {};
+  var v = slot[formatKey];
+  var V = (typeof window !== 'undefined') ? window.PriceValidate : globalThis.PriceValidate;
+  return (v && V && V.isImage(v)) ? v : '';
+}
+/* جایگزین امن: بدون دارایی، قالب با گرادیان+موتیف کار می‌کند */
+function bgLayersHtml(tpl, state, formatKey) {
+  var f = fmt(formatKey);
+  var user = bgOf(state, tpl.id, formatKey);
+  if (user) {
+    return '<div class="bg-layer user" style="background:' + fallbackBgCss(tpl) + '">' +
+      '<img src="' + escAttr(user) + '" alt=""></div>';
+  }
+  return '<div class="bg-layer fallback" style="background:' + fallbackBgCss(tpl) + '">' +
+    decorSvg(tpl, f.w, f.h) + '</div>';
+}
+
+/* رجیستری عمومی برای UI/تست‌ها */
+var LGTemplates = {
+  FORMATS: FORMATS,
+  FORMAT_KEYS: FORMAT_KEYS,
+  fmt: fmt,
+  exportScale: exportScale,
+  DEFAULT_REGIONS: DEFAULT_REGIONS,
+  resolveRegions: resolveRegions,
+  all: function () { return TEMPLATES.slice(); },
+  get: getTemplate,
+  safe: safeTemplate,
+  safeLayoutFor: safeLayoutFor,
+  templateSupports: templateSupports,
+  bgOf: bgOf,
+  bgLayersHtml: bgLayersHtml,
+  fallbackBgCss: fallbackBgCss,
+  decorSvg: decorSvg,
+  defaultId: defaultTemplateId,
+  readyCount: function () { return TEMPLATES.filter(function (t) { return t.status === 'ready'; }).length; },
+  totalCount: function () { return TEMPLATES.length; },
+};
+LG_G.LGTemplates = LGTemplates;
 
 
 /* ------------------------------------------------------------------
@@ -1828,7 +2080,9 @@ function blankState() {
   return {
     v: 1,
     company: { name: '', logo: '', tagline: '', phone: '', mobile: '', email: '', website: '', instagram: '', telegram: '', address: '' },
-    settings: { currency: 'toman', season: 'auto', layout: 'cards', style: 'modern', docTitle: 'لیست قیمت محصولات', mobile: true },
+    settings: { currency: 'toman', season: 'auto', layout: 'cards', style: 'modern', docTitle: 'لیست قیمت محصولات', mobile: false,
+      template: 'modern-geometric', format: 'a4p', backgrounds: {},
+      preview: { fontScale: 1, density: 1, contentPad: 1, showBrand: true, showWarranty: true, showUnit: true, showCode: false, showImages: true, showDate: true, currencyWord: true, promo: '' } },
     categories: [],
     products: [],
     meta: { seeded: '', demoDismissed: true },
@@ -2546,6 +2800,26 @@ async function seedDemo() {
     };
   }
 
+  /* رنگ‌ها از پالت قالب (فاز موتور پیش‌نمایش) — هم‌ارز ساختار styleColors */
+  function lum(hex6) {
+    var h = String(hex6 || '').replace('#', '');
+    if (h.length !== 6) return 0.5;
+    var r = parseInt(h.slice(0, 2), 16), gg = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
+    return (0.2126 * r + 0.7152 * gg + 0.0722 * b) / 255;
+  }
+  function paletteColors(P) {
+    var dark = lum(P.bg) < 0.45;
+    return {
+      slideBg: U.hex(P.bg), band: U.hex(P.primary), bandText: U.hex(P.onPrimary),
+      sub: dark ? U.hex(P.band) : 'FFFFFF', gold: U.hex(P.gold),
+      cardBg: dark ? U.hex(P.dark) : 'FFFFFF', cardLine: U.hex(P.band),
+      name: U.hex(P.text), desc: dark ? U.hex(P.band) : '6B7280', price: U.hex(P.price),
+      accent: U.hex(P.accent), foot: U.hex(P.dark), footText: U.hex(P.onPrimary),
+      title: U.hex(P.text), titleSub: dark ? U.hex(P.band) : '6B7280',
+      bandLine: U.hex(P.primary),
+    };
+  }
+
   function contactParts(company) {
     var p = [];
     if (company.phone) p.push('تلفن: ' + company.phone);
@@ -2694,16 +2968,17 @@ async function seedDemo() {
    * نسخهٔ موبایل: اسلایدهای عمودی هم‌اندازهٔ گوشی (۵×۱۰٫۸۳ اینچ)
    * هر محصول یک اسلاید تمام‌صفحه (کارتی) یا فهرست ۵تایی (جدولی) — خواندن بدون زوم
    * ================================================================ */
-  function buildMobile(pptx, state, ctx) {
+  function buildMobile(pptx, state, ctx, W, H) {
     var style = ctx.style || 'modern';
-    var C = styleColors(ctx.theme, style);
+    var C = ctx.palette ? paletteColors(ctx.palette) : styleColors(ctx.theme, style);
     ctx.colors = C;
-    pptx.defineLayout({ name: 'PHONE', width: 5, height: 10.83 });
-    pptx.layout = 'PHONE';
+    W = W || 5; H = H || 10.83;
+    var kH = H / 10.83;   /* مقیاس عمودی برای فرمت‌های بلندتر/کوتاه‌تر */
+    pptx.defineLayout({ name: 'LGPORTRAIT', width: W, height: H });
+    pptx.layout = 'LGPORTRAIT';
     pptx.author = ctx.company.name || '';
     pptx.title = 'لیست قیمت — ' + ctx.seasonLabel;
     pptx.rtlMode = true;
-    var W = 5, H = 10.83;
 
     function foot(slide) {
       slide.addShape(pptx.ShapeType.rect, { x: 0, y: H - 0.42, w: W, h: 0.42, fill: { color: C.foot } });
@@ -2739,7 +3014,7 @@ async function seedDemo() {
       s1.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: W, h: 0.14, fill: { color: C.band } });
       if (style === 'lux') s1.addShape(pptx.ShapeType.rect, { x: 0, y: 0.14, w: W, h: 0.05, fill: { color: 'A8853B' } });
     }
-    var ls = 1.55;
+    var ls = Math.min(W * 0.31, 1.55);
     if (ctx.company.logo) {
       s1.addImage({ data: ctx.company.logo, x: (W - ls) / 2, y: 0.78, w: ls, h: ls });
     } else {
@@ -2845,9 +3120,9 @@ async function seedDemo() {
             ]);
           });
           slide.addTable(rows, {
-            x: 0.2, y: 0.78, w: W - 0.4, colW: [1.35, 3.05],
+            x: 0.2, y: 0.78, w: W - 0.4, colW: [(W - 0.4) * 0.31, (W - 0.4) * 0.69],
             border: { type: 'solid', pt: 0.5, color: C.cardLine }, fontFace: FONT,
-            rowH: 1.72, valign: 'middle', margin: 0.05,
+            rowH: Math.max(1.1, (H - 1.2 - 0.42) / 6), valign: 'middle', margin: 0.05,
           });
           foot(slide);
         }
@@ -2857,14 +3132,14 @@ async function seedDemo() {
           var slide = pptx.addSlide();
           slide.background = { color: C.slideBg };
           band(slide, gr.name);
-          var im = 3.1;
+          var im = Math.min(W * 0.62, H * 0.34);
           if (p.photo) {
             slide.addImage({ data: p.photo, x: (W - im) / 2, y: 0.82, w: im, h: im, sizing: { type: 'cover', w: im, h: im } });
           } else {
             placeholderShape(pptx, slide, (W - im) / 2, 0.82, im, im, (p.name || ' ').trim().charAt(0), C);
           }
           slide.addText(p.name || '', {
-            x: 0.3, y: 4.12, w: W - 0.6, h: 0.62, fontFace: FONT, fontSize: 15.5, bold: true,
+            x: 0.3, y: 0.82 + im + 0.18, w: W - 0.6, h: 0.62, fontFace: FONT, fontSize: W > 6 ? 18 : 15.5, bold: true,
             color: C.name, align: 'right', valign: 'middle', rtlMode: true, wrap: true,
           });
           var sub = [];
@@ -2872,20 +3147,20 @@ async function seedDemo() {
           if (p.unit) sub.push('واحد: ' + p.unit);
           if (sub.length) {
             slide.addText(sub.join('  ·  '), {
-              x: 0.3, y: 4.78, w: W - 0.6, h: 0.3, fontFace: FONT, fontSize: 10.5,
+              x: 0.3, y: 0.82 + im + 0.84, w: W - 0.6, h: 0.3, fontFace: FONT, fontSize: 10.5,
               color: C.accent, align: 'right', valign: 'middle', rtlMode: true,
             });
           }
           var desc = p.desc || '';
           if (desc.length > 150) desc = desc.slice(0, 148) + '…';
           slide.addText(desc, {
-            x: 0.3, y: 5.16, w: W - 0.6, h: 1.1, fontFace: FONT, fontSize: 10.5,
+            x: 0.3, y: 0.82 + im + 1.2, w: W - 0.6, h: 1.1, fontFace: FONT, fontSize: 10.5,
             color: C.desc, align: 'right', valign: 'top', rtlMode: true, wrap: true,
           });
           var meta = p.available === false ? 'ناموجود' : 'موجود';
           if (p.warranty) meta += '  ·  گارانتی ' + p.warranty;
           slide.addText(meta, {
-            x: 0.3, y: 6.38, w: W - 0.6, h: 0.32, fontFace: FONT, fontSize: 11, bold: true,
+            x: 0.3, y: H - 0.42 - 2.3, w: W - 0.6, h: 0.32, fontFace: FONT, fontSize: 11, bold: true,
             color: p.available === false ? 'C0271B' : '1E7D46', align: 'right', valign: 'middle', rtlMode: true,
           });
           var runs = [];
@@ -2898,7 +3173,7 @@ async function seedDemo() {
           runs.push({ text: U.fmtPriceShort(p.price, ctx.currency), options: { fontSize: 23, bold: true, color: C.price } });
           runs.push({ text: curTxt, options: { fontSize: 11.5, color: C.desc } });
           slide.addText(runs, {
-            x: 0.3, y: 6.78, w: W - 0.6, h: 1.35, fontFace: FONT, align: 'right', valign: 'middle', rtlMode: true,
+            x: 0.3, y: H - 0.42 - 1.85, w: W - 0.6, h: 1.55, fontFace: FONT, align: 'right', valign: 'middle', rtlMode: true,
           });
           foot(slide);
         });
@@ -2906,12 +3181,15 @@ async function seedDemo() {
     });
   }
 
-  /* ctx = {theme, style, currency, currencyLabel, seasonLabel, dateStr, company, layout, mobile, docTitle} */
+  /* ctx = {template, palette, format, currency, currencyLabel, seasonLabel, dateStr, company, layout, docTitle, promo} */
   function build(pptx, state, ctx) {
-    var T = ctx.theme;
+    var T = ctx.theme || (ctx.template ? ctx.template.palette : null);
     var style = ctx.style || 'modern';
-    if (ctx.mobile) return buildMobile(pptx, state, ctx);
-    var C = styleColors(T, style);
+    /* سه قالب‌بندی مستقل: عمودی/موبایل → اسلایدهای عمودی هم‌اندازهٔ همان فرمت */
+    var fmt = ctx.format || (ctx.mobile ? 'mobile' : 'a4l');
+    if (fmt === 'mobile') return buildMobile(pptx, state, ctx, 5, 8.89);      /* 9:16 */
+    if (fmt === 'a4p') return buildMobile(pptx, state, ctx, 8.27, 11.69);     /* A4 عمودی */
+    var C = ctx.palette ? paletteColors(ctx.palette) : styleColors(T, style);
     ctx.colors = C;
     pptx.layout = 'LAYOUT_16x9';
     pptx.author = ctx.company.name || '';
@@ -2998,6 +3276,50 @@ async function seedDemo() {
     groups.forEach(function (gr) {
       if (ctx.layout === 'table') {
         for (var i = 0; i < gr.items.length; i += 8) addTableSlide(pptx, gr.items.slice(i, i + 8), gr.name, ctx, i / 8);
+      } else if (ctx.layout === 'editorial') {
+        /* مجله‌ای: هر محصول یک اسلاید «ویژه» — تصویر بزرگ یک‌سوم صفحه، تایپوگرافی نمایشی */
+        gr.items.forEach(function (p, pi) {
+          var slide = pptx.addSlide();
+          slide.background = { color: C.slideBg };
+          addBand(pptx, slide, C, style, gr.name, (ctx.seasonLabel || '') + (pi > 0 ? ' — ' + U.faDigits(pi + 1) : ''));
+          var imS = 3.4;
+          var imX = pi % 2 === 0 ? 10 - 0.45 - imS : 0.45;
+          if (p.photo) {
+            slide.addImage({ data: p.photo, x: imX, y: 1.05, w: imS, h: imS, sizing: { type: 'cover', w: imS, h: imS } });
+          } else {
+            placeholderShape(pptx, slide, imX, 1.05, imS, imS, (p.name || ' ').trim().charAt(0), C);
+          }
+          var txX = pi % 2 === 0 ? 0.55 : 0.55 + imS + 0.55;
+          var tw = 10 - txX - 0.55 - 0.1;
+          slide.addText(p.name || '', {
+            x: txX, y: 1.15, w: tw, h: 1.0, fontFace: FONT, fontSize: 24, bold: true,
+            color: C.name, align: 'right', valign: 'middle', rtlMode: true, wrap: true,
+          });
+          if (p.brand) slide.addText(p.brand, {
+            x: txX, y: 2.2, w: tw, h: 0.3, fontFace: FONT, fontSize: 11, color: C.accent,
+            align: 'right', valign: 'middle', rtlMode: true,
+          });
+          var desc = p.desc || '';
+          if (desc.length > 220) desc = desc.slice(0, 218) + '…';
+          slide.addText(desc, {
+            x: txX, y: 2.6, w: tw, h: 1.2, fontFace: FONT, fontSize: 11, color: C.desc,
+            align: 'right', valign: 'top', rtlMode: true, wrap: true,
+          });
+          var runs = [];
+          if (p.oldPrice && p.oldPrice > p.price) {
+            var pct = Math.round((1 - p.price / p.oldPrice) * 100);
+            runs.push({ text: U.fmtPriceShort(p.oldPrice, ctx.currency) + '  ', options: { fontSize: 13, strike: true, color: '9CA3AF' } });
+            runs.push({ text: U.faDigits(pct) + '٪ تخفیف', options: { fontSize: 12, bold: true, color: C.accent } });
+            runs.push({ text: '\\n' });
+          }
+          runs.push({ text: U.fmtPriceShort(p.price, ctx.currency), options: { fontSize: 30, bold: true, color: C.price } });
+          if (ctx.currency !== 'usd' && ctx.currency !== 'eur') runs.push({ text: '  ' + ctx.currencyLabel, options: { fontSize: 12, color: C.desc } });
+          slide.addText(runs, {
+            x: txX, y: 3.85, w: tw, h: 1.3, fontFace: FONT, align: 'right', valign: 'middle', rtlMode: true,
+          });
+          addFooter(pptx, slide, C, ctx.company, true);
+          slide.slideNumber = { x: 9.45, y: 5.29, fontFace: FONT, fontSize: 8, color: C.footText };
+        });
       } else {
         for (var j = 0; j < gr.items.length; j += 4) {
           var slide = pptx.addSlide();
@@ -3018,219 +3340,413 @@ async function seedDemo() {
 
 
 /* ------------------------------------------------------------------
- * Render — ساخت سند (صفحات A4) با صفحه‌بندی خودکار، تم فصلی و سبک طراحی
+ * ZipMini — ساخت فایل ZIP (روش Store، بدون فشرده‌سازی) برای خروجی
+ * چندصفحه‌ای PNG. PNG از قبل فشرده است؛ Store سریع و سازگار است.
+ * بدون وابستگی؛ محیط: مرورگر و Node. اسم فایل UTF-8 (پرچم 0x0800).
+ * ------------------------------------------------------------------ */
+(function (g) {
+  'use strict';
+
+  var CRC_TABLE = (function () {
+    var t = new Uint32Array(256);
+    for (var n = 0; n < 256; n++) {
+      var c = n;
+      for (var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      t[n] = c >>> 0;
+    }
+    return t;
+  })();
+
+  function crc32(bytes) {
+    var c = 0xFFFFFFFF;
+    for (var i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  function strBytes(s) {
+    /* UTF-8 */
+    var out = [], i = 0;
+    while (i < s.length) {
+      var code = s.codePointAt(i);
+      if (code <= 0x7F) out.push(code);
+      else if (code <= 0x7FF) {
+        out.push(0xC0 | (code >> 6), 0x80 | (code & 63));
+      } else if (code <= 0xFFFF) {
+        out.push(0xE0 | (code >> 12), 0x80 | ((code >> 6) & 63), 0x80 | (code & 63));
+      } else {
+        out.push(0xF0 | (code >> 18), 0x80 | ((code >> 12) & 63), 0x80 | ((code >> 6) & 63), 0x80 | (code & 63));
+        i++;
+      }
+      i++;
+    }
+    return new Uint8Array(out);
+  }
+
+  function dosDateTime(d) {
+    d = d || new Date();
+    var time = ((d.getHours() & 31) << 11) | ((d.getMinutes() & 63) << 5) | ((d.getSeconds() / 2) & 31);
+    var date = (((d.getFullYear() - 1980) & 127) << 9) | (((d.getMonth() + 1) & 15) << 5) | (d.getDate() & 31);
+    return { time: time, date: date };
+  }
+
+  function u16(v) { return [v & 255, (v >> 8) & 255]; }
+  function u32(v) { return [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255]; }
+
+  /* entries: [{name: string, data: Uint8Array}] → Uint8Array (فایل ZIP کامل) */
+  function build(entries) {
+    entries = entries || [];
+    if (!entries.length) throw new Error('no entries');
+    var dt = dosDateTime(new Date());
+    var parts = [];
+    var central = [];
+    var offset = 0;
+
+    function push(arr) {
+      parts.push(arr);
+      offset += arr.length;
+    }
+
+    entries.forEach(function (e) {
+      if (!e || !e.name) throw new Error('entry without name');
+      var nameB = strBytes(String(e.name));
+      var data = e.data;
+      if (!(data instanceof Uint8Array)) data = strBytes(String(data));
+      var crc = crc32(data);
+      var size = data.length;
+
+      var lfhOffset = offset;   /* آفست واقعی همین هدر — قبل از درج ثبت می‌شود */
+
+      /* Local File Header */
+      var lfh = []
+        .concat(u32(0x04034b50), u16(20), u16(0x0800), u16(0), u16(dt.time), u16(dt.date),
+          u32(crc), u32(size), u32(size), u16(nameB.length), u16(0));
+      push(new Uint8Array(lfh));
+      push(nameB);
+      push(data);
+
+      /* Central Directory record */
+      var cdr = []
+        .concat(u32(0x02014b50), u16(20), u16(20), u16(0x0800), u16(0), u16(dt.time), u16(dt.date),
+          u32(crc), u32(size), u32(size), u16(nameB.length), u16(0), u16(0), u16(0), u16(0), u32(0), u32(lfhOffset));
+      central.push(new Uint8Array(cdr.concat(Array.prototype.slice.call(nameB))));
+    });
+
+    var cdStart = offset;
+    central.forEach(function (c) {
+      parts.push(c);
+      offset += c.length;
+    });
+    var cdSize = offset - cdStart;
+
+    /* End of Central Directory */
+    var eocd = []
+      .concat(u32(0x06054b50), u16(0), u16(0), u16(entries.length), u16(entries.length),
+        u32(cdSize), u32(cdStart), u16(0));
+    parts.push(new Uint8Array(eocd));
+    offset += eocd.length;
+
+    var out = new Uint8Array(offset);
+    var pos = 0;
+    parts.forEach(function (p) {
+      out.set(p, pos);
+      pos += p.length;
+    });
+    return out;
+  }
+
+  g.ZipMini = { build: build, crc32: crc32, strBytes: strBytes };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+
+/* ------------------------------------------------------------------
+ * Render — موتور ترکیب صفحات حرفه‌ای (فاز: Professional Preview Engine)
+ *
+ * معماری لایه‌ای:
+ *   Page shell  — پس‌زمینه (دارایی کاربر یا جایگزین امن) + مناطق امن محتوا
+ *   Layouts     — سه موتور مستقل: table / cards / editorial
+ *   Pagination  — اندازه‌گیری واقعی DOM (fits)؛ بدون محصول جاافتاده/بریده
+ *
+ * اصل: پیش‌نمایش و خروجی «یک» رندر هستند — آنچه کاربر می‌بیند همان است
+ * که در PDF/PNG/ZIP/PPTX می‌رود (Section 10/11).
  * ------------------------------------------------------------------ */
 'use strict';
 var VAL = window.PriceValidate;
+var T = window.LGTemplates;
 var docRoot, docScaleEl;
 
-/* درج امن تصویر: src فقط پس از اعتبارسنجی Data URL مجاز + escape صفت
-   (عمق دفاعی: حتی اگر اعتبارسنجی خطا کند، خروج از صفت ممکن نیست) */
+/* ---------------- کمکی امن ---------------- */
 function safeImg(src, cls) {
   var s = VAL.imgSrc(src);
   if (!s) return '';
   return '<img' + (cls ? ' class="' + cls + '"' : '') + ' src="' + esc(s) + '" alt="">';
 }
-
 function scheduleDocRender() { clearTimeout(scheduleDocRender._t); scheduleDocRender._t = setTimeout(renderDoc, 250); }
 
-/* ---------- نقش‌مایه‌های فصلی ---------- */
-function flower(x, y, r, op) {
-  var p = '';
-  for (var k = 0; k < 5; k++) {
-    var a = k * 72 / 180 * Math.PI;
-    p += '<circle cx="' + (x + r * Math.cos(a)).toFixed(1) + '" cy="' + (y + r * Math.sin(a)).toFixed(1) + '" r="' + (r * 0.62).toFixed(1) + '" fill="#fff" fill-opacity="' + op + '"/>';
-  }
-  p += '<circle cx="' + x + '" cy="' + y + '" r="' + (r * 0.4).toFixed(1) + '" fill="#fff" fill-opacity="' + (op + 0.15) + '"/>';
-  return p;
+/* ---------------- زمینهٔ رندر (Context) ---------------- */
+function buildRenderCtx() {
+  var s = state.settings;
+  var tpl = T.safe(s.template);
+  var format = T.FORMAT_KEYS.indexOf(s.format) >= 0 ? s.format : 'a4p';
+  var layout = T.safeLayoutFor(tpl, s.layout === 'table' ? 'table' : (s.layout === 'editorial' ? 'editorial' : 'cards'));
+  var f = T.fmt(format);
+  var pv = s.preview || {};
+  var regions = T.resolveRegions(tpl, format);
+  var fs = Math.max(8, 13.5 * (tpl.fonts.scale || 1) * (pv.fontScale || 1));
+  var dn = (pv.density || 1);
+  return {
+    tpl: tpl, format: format, layout: layout, f: f, pv: pv, regions: regions,
+    pageW: f.w, pageH: f.h,
+    fs: fs, dn: dn,
+    gap: (tpl.spacing.blockGap || 14) * dn,
+    palette: tpl.palette,
+    cardsPerRow: (tpl.cards && tpl.cards.perRow && tpl.cards.perRow[format]) || 1,
+  };
 }
-function snowflake(x, y, r, op) {
-  var p = '';
-  for (var k = 0; k < 3; k++) {
-    var a = k * 60;
-    p += '<line x1="' + (x - r) + '" y1="' + y + '" x2="' + (x + r) + '" y2="' + y + '" stroke="#fff" stroke-opacity="' + op + '" stroke-width="1.4" stroke-linecap="round" transform="rotate(' + a + ' ' + x + ' ' + y + ')"/>';
-  }
-  return p;
-}
-function motifsOf(key, y0) {
-  var s = '';
-  if (key === 'spring') {
-    var fx = [52, 150, 262, 371, 470, 585, 668, 748], fr = [7, 5, 8, 5.5, 7, 5, 8, 6];
-    for (var i = 0; i < fx.length; i++) s += flower(fx[i], y0 + 14 + (i % 3) * 4 - 4, fr[i], 0.22);
-  } else if (key === 'summer') {
-    var cx = 700, cy = y0 + 12;
-    s += '<circle cx="' + cx + '" cy="' + cy + '" r="9" fill="#fff" fill-opacity="0.3"/>';
-    for (var k = 0; k < 8; k++) {
-      var an = k * 45 * Math.PI / 180;
-      s += '<line x1="' + (cx + 12 * Math.cos(an)).toFixed(1) + '" y1="' + (cy + 12 * Math.sin(an)).toFixed(1) + '" x2="' + (cx + 17 * Math.cos(an)).toFixed(1) + '" y2="' + (cy + 17 * Math.sin(an)).toFixed(1) + '" stroke="#fff" stroke-opacity="0.38" stroke-width="1.6" stroke-linecap="round"/>';
-    }
-    s += '<path d="M24,' + (y0 + 26) + ' q14,-9 28,0 t28,0 t28,0 t28,0 t28,0 t28,0 t28,0 t28,0 t28,0 t28,0 t28,0 t28,0 t28,0 t28,0 t28,0 t28,0 t28,0 t28,0 t28,0 t28,0" fill="none" stroke="#fff" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>';
-    s += '<circle cx="60" cy="' + (y0 + 8) + '" r="3" fill="#fff" fill-opacity="0.35"/><circle cx="200" cy="' + (y0 + 6) + '" r="2.2" fill="#fff" fill-opacity="0.3"/><circle cx="380" cy="' + (y0 + 9) + '" r="2.6" fill="#fff" fill-opacity="0.3"/><circle cx="520" cy="' + (y0 + 6) + '" r="2" fill="#fff" fill-opacity="0.32"/>';
-  } else if (key === 'autumn') {
-    var lx = [70, 190, 300, 420, 540, 650, 740], lr = [22, 30, 18, 26, 20, 32, 24];
-    for (var j = 0; j < lx.length; j++) {
-      s += '<path d="M0,-7 C5,-13 13,-12 15,-5 C13,3 5,7 0,7 C-3,3 -3,-3 0,-7 Z" fill="#fff" fill-opacity="0.26" transform="translate(' + lx[j] + ',' + (y0 + 14 + (j % 2) * 3) + ') rotate(' + ((j * 47) % 80 - 40) + ') scale(' + (lr[j] / 16).toFixed(2) + ')"/>';
-    }
-  } else {
-    var sx = [60, 160, 258, 356, 455, 552, 652, 745], sr = [8, 6, 10, 6.5, 9, 6, 10, 7.5];
-    for (var m = 0; m < sx.length; m++) s += snowflake(sx[m], y0 + 14 + (m % 3) * 3 - 3, sr[m], 0.4);
-  }
-  return s;
-}
-/* نوار مدرن: موج گرادیانی (لبهٔ بالا و پایین موج‌دار) + نقش‌مایه‌های فصلی */
-function bandSvg(theme) {
-  var s = '<svg viewBox="0 0 793 58" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">';
-  s += '<defs><linearGradient id="pband' + theme.key + '" x1="0" y1="0" x2="1" y2="0">' +
-    '<stop offset="0" stop-color="' + theme.primary + '"/><stop offset="1" stop-color="' + theme.dark + '"/></linearGradient></defs>';
-  s += '<path d="M0,24 C130,8 260,40 396,28 S640,6 793,30 L793,47 C640,58 500,49 396,51 S130,57 0,47 Z" fill="url(#pband' + theme.key + ')"/>';
-  s += '<path d="M0,40 C150,24 330,50 500,38 S720,20 793,42 L793,50 C620,58 480,53 396,54 S150,58 0,50 Z" fill="#fff" fill-opacity="0.13"/>';
-  s += motifsOf(theme.key, 12);
-  s += '</svg>';
-  return s;
+/* منبع تاریخ فصلی قدیمی برای سازگاری ذهنی؛ قالب‌های فصلی از پالت خودشان می‌گویند */
+
+function fits(container) { return container.scrollHeight <= container.clientHeight + 1; }
+
+/* ---------------- پوستهٔ صفحه ----------------
+ * هر صفحه = لایهٔ پس‌زمینه + مناطق امن (head/content/promo/foot) با مختصات
+ * نسبیِ قالب → مطلق پیکسلی. محتوا هرگز روی تزئینات لبه قرار نمی‌گیرد. */
+function regionCss(r, ctx, inset) {
+  var x = Math.round(ctx.pageW * r.x + inset);
+  var y = Math.round(ctx.pageH * r.y + inset * 0.4);
+  var w = Math.round(ctx.pageW * r.w - inset * 2);
+  var h = Math.round(ctx.pageH * r.h - inset * 0.8);
+  return 'left:' + x + 'px;top:' + y + 'px;width:' + w + 'px;height:' + h + 'px;';
 }
 
-/* ---------- اجزای صفحه ---------- */
+function newPage(ctx, first) {
+  var p = document.createElement('div');
+  p.className = 'page' + (first ? ' first' : '');
+  var f = ctx.f;
+  p.style.width = f.w + 'px';
+  p.style.height = f.h + 'px';
+  p.innerHTML = T.bgLayersHtml(ctx.tpl, state, ctx.format);
+  var head = document.createElement('div');
+  head.className = 'rg rg-head';
+  head.style.cssText = regionCss(ctx.regions.logo, ctx, 0);
+  var content = document.createElement('div');
+  content.className = 'rg rg-content';
+  content.style.cssText = regionCss(ctx.regions.content, ctx, Math.max(0, 9 * (ctx.pv.contentPad || 1) - 4));
+  content.style.fontSize = ctx.fs + 'px';
+  var promo = document.createElement('div');
+  promo.className = 'rg rg-promo';
+  promo.style.cssText = regionCss(ctx.regions.promo, ctx, 0);
+  var foot = document.createElement('div');
+  foot.className = 'rg rg-foot';
+  foot.style.cssText = regionCss(ctx.regions.footer, ctx, 0);
+  foot.style.fontSize = Math.max(8, ctx.fs * 0.86) + 'px';
+  p.appendChild(head); p.appendChild(content); p.appendChild(promo); p.appendChild(foot);
+  docRoot.appendChild(p);
+  if (first) {
+    head.innerHTML = headFirstHtml(ctx);
+    if (ctx.pv.promo) promo.innerHTML =
+      '<div class="promo-chip">' + icon('tag', 11) + esc(ctx.pv.promo) + '</div>';
+  } else {
+    head.innerHTML = headSlimHtml(ctx);
+  }
+  return { page: p, content: content, foot: foot };
+}
+
+/* ---------------- سرصفحه‌ها ---------------- */
 function companyInitial() { return (state.company.name || '•').trim().charAt(0) || '•'; }
 
-function headFirstHtml(theme) {
-  var c = state.company;
-  var logo = safeImg(c.logo) || '<span class="noimg">' + esc(companyInitial()) + '</span>';
-  var coSub = c.address && c.address.length > 66 ? c.address.slice(0, 64) + '…' : (c.address || '');
+function headFirstHtml(ctx) {
+  var c = state.company, P = ctx.palette;
+  var logo = safeImg(c.logo) || '<span class="noimg" style="background:' + P.primary + ';color:' + P.onPrimary + '">' + esc(companyInitial()) + '</span>';
   var title = state.settings.docTitle || 'لیست قیمت';
-  return '<div class="p-head"><div class="row">' +
-    '<div class="logo">' + logo + '</div>' +
-    '<div><div class="co-name">' + esc(c.name || 'نام شرکت شما') + '</div>' +
-    (c.tagline ? '<div class="co-tag">' + esc(c.tagline) + '</div>' : '') +
-    (coSub ? '<div class="co-sub">' + esc(coSub) + '</div>' : '') + '</div>' +
-    '<div class="doc-block">' +
-    '<div class="doc-title">' + esc(title) + '</div>' +
-    '<div class="season-chip">' + icon(theme.iconName, 12) + esc(theme.name + ' ' + U.faDigits(U.jalaliYear())) + '</div>' +
-    '<div class="date">' + esc(U.jalaliLong()) + '</div>' +
-    '</div></div>' +
-    '<div class="p-band">' + bandSvg(theme) + '</div></div>';
+  var groups = docGroups();
+  var cur = U.CURRENCIES[state.settings.currency];
+  var dateChip = ctx.pv.showDate === false ? '' :
+    '<span class="chip">' + icon('calendar', 11) + U.jalaliLong() + '</span>';
+  return '<div class="hf-row">' +
+    '<div class="hf-logo">' + logo + '</div>' +
+    '<div class="hf-id">' +
+    '<div class="hf-co">' + esc(c.name || 'نام شرکت شما') + '</div>' +
+    (c.tagline ? '<div class="hf-tag">' + esc(c.tagline) + '</div>' : '') +
+    '</div>' +
+    '<div class="hf-doc">' +
+    '<div class="hf-title">' + esc(title) + '</div>' +
+    '<div class="hf-chips">' +
+    dateChip +
+    '<span class="chip">' + icon('box', 11) + U.faDigits(state.products.length) + ' کالا</span>' +
+    '<span class="chip">' + icon('layers', 11) + U.faDigits(groups.length || 0) + ' دسته</span>' +
+    '<span class="chip">' + icon('tag', 11) + esc(cur.label) + '</span>' +
+    '</div></div></div>' +
+    '<div class="hf-rule" style="background:' + P.primary + '"></div>';
 }
-function headSlimHtml(theme) {
-  var c = state.company;
-  var logo = safeImg(c.logo) || '<span class="noimg">' + esc(companyInitial()) + '</span>';
-  return '<div class="p-head-slim"><div class="row">' +
-    '<div class="logo">' + logo + '</div>' +
-    '<div><div class="co">' + esc(c.name || 'نام شرکت شما') + '</div>' +
-    '<div class="doc-t">' + esc(state.settings.docTitle || '') + '</div></div>' +
-    '<div class="season-mini">' + esc(theme.name + ' ' + U.faDigits(U.jalaliYear())) + '</div>' +
-    '</div></div>';
+function headSlimHtml(ctx) {
+  var c = state.company, P = ctx.palette;
+  var logo = safeImg(c.logo) || '<span class="noimg sm" style="background:' + P.primary + ';color:' + P.onPrimary + '">' + esc(companyInitial()) + '</span>';
+  return '<div class="hs-row">' +
+    '<div class="hs-logo">' + logo + '</div>' +
+    '<div class="hs-co">' + esc(c.name || '') + '<span class="hs-sep">·</span><span class="hs-doc">' + esc(state.settings.docTitle || '') + '</span></div>' +
+    '<span class="hs-cont">ادامهٔ لیست</span></div>';
 }
-function footHtml() {
+
+/* ---------------- پاصفحه ---------------- */
+function footHtml(ctx, pageNo, total) {
   var c = state.company, items = contactItems();
-  var logo = safeImg(c.logo) || '<span class="noimg">' + esc(companyInitial()) + '</span>';
-  var parts = items.map(function (it) {
-    return '<span class="f-item">' + icon(it.i, 11) + esc(it.t) + '</span>';
-  }).join('<span class="f-sep">|</span>');
-  var hasAny = c.name || items.length;
-  var l1 = hasAny ?
-    '<div class="f-logo">' + logo + '</div>' +
-    (c.name ? '<span class="f-name">' + esc(c.name) + '</span>' : '') +
-    (c.name && items.length ? '<span class="f-sep">|</span>' : '') + parts
-    : '<span class="f-item">' + esc(state.settings.docTitle || 'لیست قیمت') + '</span>';
-  var l2 = c.address ? '<div class="l2">' + icon('pin', 10) + '<span>' + esc(c.address) + '</span></div>' : '';
-  /* شمارهٔ صفحه از اول با پهن‌ترین حالت ممکن رزرو می‌شود تا درج شمارهٔ واقعی،
-     ارتفاع پانویس را بعد از صفحه‌بندی تغییر ندهد و چیزی از صفحه بیرون نزند */
-  return '<div class="p-foot' + (hasAny ? '' : ' none') + '"><div class="l1">' + l1 +
-    '<span class="f-page">صفحه ' + U.faDigits(888) + ' از ' + U.faDigits(888) + '</span></div>' + l2 + '</div>';
-}
-
-/* ---------- خلاصهٔ سند (صفحهٔ اول) ---------- */
-function introHtml(groups) {
-  var n = state.products.length;
-  var currency = U.CURRENCIES[state.settings.currency];
-  return '<div class="doc-intro">' +
-    '<span class="di-item">' + icon('box', 11) + U.faDigits(n) + ' کالا</span>' +
-    '<span class="di-sep"></span>' +
-    '<span class="di-item">' + icon('layers', 11) + U.faDigits(groups.length) + ' دسته</span>' +
-    '<span class="di-sep"></span>' +
-    '<span class="di-item">' + icon('calendar', 11) + 'به‌روزرسانی: ' + U.jalaliShort() + '</span>' +
-    '<span class="di-sep"></span>' +
-    '<span class="di-item">' + icon('tag', 11) + 'واحد پول: ' + currency.label + '</span>' +
-    '</div>';
-}
-
-/* ---------- کارت محصول ---------- */
-function priceEls(p, cur) {
-  var out = { old: '', off: '', offImg: '' };
-  if (p.oldPrice && p.oldPrice > (p.price || 0) && p.oldPrice > 0) {
-    var pct = Math.round((1 - (p.price || 0) / p.oldPrice) * 100);
-    out.old = '<span class="old">' + U.fmtPriceShort(p.oldPrice, cur) + '</span>';
-    out.off = '<span class="off2">' + U.faDigits(pct) + '٪ تخفیف</span>';
-    out.offImg = '<span class="off-badge">' + U.faDigits(pct) + '٪</span>';
+  var parts = items.map(function (it) { return '<span class="f-item">' + icon(it.i, 11) + esc(it.t) + '</span>'; })
+    .join('<span class="f-sep">|</span>');
+  var l1;
+  if (c.name || items.length) {
+    l1 = (c.name ? '<span class="f-name">' + esc(c.name) + '</span>' : '') +
+      (c.name && items.length ? '<span class="f-sep">|</span>' : '') + parts;
+  } else {
+    l1 = '<span class="f-item">' + esc(state.settings.docTitle || 'لیست قیمت') + '</span>';
   }
-  return out;
-}
-function cardHtml(p, theme) {
-  var cur = state.settings.currency, pe = priceEls(p, cur);
-  var ph = safeImg(p.photo) || '<div class="ph">' + esc((p.name || '؟').trim().charAt(0)) + '</div>';
-  var curLabel = (cur === 'usd' || cur === 'eur') ? '' : '<span class="cur">' + esc(U.CURRENCIES[cur].label) + '</span>';
-  var meta = [];
-  if (p.brand) meta.push('<span>' + icon('gem', 10) + esc(p.brand) + '</span>');
-  if (p.warranty) meta.push('<span>' + icon('shield', 10) + 'گارانتی ' + esc(p.warranty) + '</span>');
-  return '<div class="pcard">' +
-    '<div class="pcard-img">' + ph +
-    '<span class="avail ' + (p.available === false ? 'off' : 'on') + '">' + (p.available === false ? 'ناموجود' : 'موجود') + '</span>' +
-    pe.offImg + '</div>' +
-    '<div class="pcard-body">' +
-    '<div class="pcard-name">' + esc(p.name || 'بدون نام') + (p.unit ? ' <span class="unit">(' + esc(p.unit) + ')</span>' : '') + '</div>' +
-    (meta.length ? '<div class="pcard-meta">' + meta.join('<span class="pm-sep">·</span>') + '</div>' : '') +
-    (p.desc ? '<div class="pcard-desc">' + esc(p.desc) + '</div>' : '<div class="pcard-desc"></div>') +
-    '<div class="pcard-price">' + pe.old +
-    '<span class="now">' + U.fmtPriceShort(p.price, cur) + '</span>' + curLabel + pe.off + '</div>' +
-    '</div></div>';
+  var l2 = c.address ? '<div class="l2">' + icon('pin', 10) + '<span>' + esc(c.address) + '</span></div>' : '';
+  return '<div class="p-foot"><div class="l1">' + l1 +
+    '<span class="f-page">صفحه ' + U.faDigits(pageNo) + ' از ' + U.faDigits(total) + '</span></div>' + l2 + '</div>';
 }
 
-/* ---------- ردیف جدول ---------- */
-function tableHeadHtml() {
-  var cur = state.settings.currency;
-  /* واحد پول در سرستون قیمت می‌آید تا اعداد تک‌خطی و مرتب بمانند */
-  var priceHead = 'قیمت' + (cur === 'usd' ? ' ($)' : cur === 'eur' ? ' (€)' :
-    cur === 'rial' ? ' (ریال)' : ' (تومان)');
-  return '<colgroup><col class="c-idx"><col class="c-img"><col class="c-name"><col><col class="c-unit"><col class="c-war"><col class="c-av"><col class="c-price"></colgroup>' +
-    '<thead><tr><th>ردیف</th><th></th><th class="ta-r">محصول</th><th class="ta-r">توضیحات</th><th>واحد</th><th>گارانتی</th><th>موجودی</th><th class="ta-r">' + priceHead + '</th></tr></thead>';
+/* ---------------- عنوان دسته ---------------- */
+function catTitleHtml(name, cont, count, ctx) {
+  var P = ctx.palette;
+  if (ctx.layout === 'editorial') {
+    return '<div class="cat-title ed"' + (cont ? ' data-cont="1"' : '') + '>' +
+      '<span class="ed-idx" style="color:' + P.accent + '">' + U.faDigits(cont ? count.idx : count.idx) + '</span>' +
+      '<span class="ed-name">' + esc(name) + (cont ? ' — ادامه' : '') + '</span>' +
+      (cont ? '' : '<span class="ed-line" style="background:' + P.primary + '"></span>') +
+      (count.n && !cont ? '<span class="ed-n">' + U.faDigits(count.n) + ' کالا</span>' : '') +
+      '</div>';
+  }
+  return '<div class="cat-title' + (cont ? ' cont' : '') + '"><span class="cbar" style="background:' + P.primary + '"></span>' +
+    '<span class="ctext">' + esc(name) + (cont ? ' (ادامه)' : '') + '</span>' +
+    (count && !cont ? '<span class="cnum">' + U.faDigits(count) + ' کالا</span>' : '') + '<span class="cline"></span></div>';
 }
-function tableRowHtml(p, idx, theme) {
+
+/* ================= موتور ۱: جدول حرفه‌ای ================= */
+function tableHeadHtml(ctx, cols) {
   var cur = state.settings.currency;
-  var img = safeImg(p.photo, 'timg') || '<div class="tph">' + esc((p.name || '؟').trim().charAt(0)) + '</div>';
-  /* خانهٔ قیمت: همیشه دو خطِ هم‌قد — خط «قیمت قبل + درصد» (خالی اگر تخفیف نیست) و خط «عدد درشت» */
+  var priceHead = 'قیمت' + (cur === 'usd' ? ' ($)' : cur === 'eur' ? ' (€)' : cur === 'rial' ? ' (ریال)' : ' (تومان)');
+  var cg = '<colgroup>';
+  cols.forEach(function (c) { cg += '<col class="c-' + c + '">'; });
+  cg += '</colgroup>';
+  var th = '<thead><tr>';
+  cols.forEach(function (c) {
+    var labels = {
+      idx: 'ردیف', code: 'کد', img: '', name: 'محصول', desc: 'توضیحات', unit: 'واحد',
+      war: 'گارانتی', av: 'موجودی', price: priceHead,
+    };
+    th += '<th class="h-' + c + (c === 'name' || c === 'desc' ? ' ta-r' : '') + '">' + (labels[c] || '') + '</th>';
+  });
+  th += '</tr></thead>';
+  return cg + th;
+}
+function tableRowHtml(p, idx, ctx, cols) {
+  var cur = state.settings.currency;
+  var cells = {
+    idx: '<td class="c-idx">' + U.faDigits(idx) + '</td>',
+    code: '<td class="c-code">' + esc(p.code || '—') + '</td>',
+    img: '<td class="c-img">' + (safeImg(p.photo, 'timg') || '<div class="tph">' + esc((p.name || '؟').trim().charAt(0)) + '</div>') + '</td>',
+    name: '<td class="c-name"><div class="tn">' + esc(p.name || 'بدون نام') + '</div>' +
+      (ctx.pv.showBrand !== false && p.brand ? '<div class="tb">' + esc(p.brand) + '</div>' : '') + '</td>',
+    desc: '<td class="tdesc">' + esc(p.desc || '') + '</td>',
+    unit: '<td class="c-unit">' + esc(p.unit || '—') + '</td>',
+    war: '<td class="c-war">' + esc(p.warranty || '—') + '</td>',
+    av: '<td class="c-av"><span class="av-dot ' + (p.available === false ? 'off' : 'on') + '"></span>' + (p.available === false ? 'ناموجود' : 'موجود') + '</td>',
+  };
+  /* خانهٔ قیمت: دو خط هم‌قد — خط قبل‌تخفیف (خالی اگر تخفیف نیست) و خط عدد درشت */
+  var priceLine = '<div class="t-now"><span class="now">' + U.fmtPriceShort(p.price, cur) + '</span></div>';
   var oldLine = '<div class="t-old"></div>';
   if (p.oldPrice && p.oldPrice > (p.price || 0) && p.oldPrice > 0) {
     var pct = Math.round((1 - (p.price || 0) / p.oldPrice) * 100);
     oldLine = '<div class="t-old"><span class="old">' + U.fmtPriceShort(p.oldPrice, cur) + '</span>' +
       '<span class="toff">' + U.faDigits(pct) + '٪−</span></div>';
   }
-  var priceLine = '<div class="t-now"><span class="now">' + U.fmtPriceShort(p.price, cur) + '</span></div>';
-  return '<tr>' +
-    '<td class="c-idx">' + U.faDigits(idx) + '</td>' +
-    '<td class="c-img">' + img + '</td>' +
-    '<td class="c-name"><div class="tn">' + esc(p.name || 'بدون نام') + '</div>' +
-    (p.brand ? '<div class="tb">' + esc(p.brand) + '</div>' : '') + '</td>' +
-    '<td class="tdesc">' + esc(p.desc || '') + '</td>' +
-    '<td class="c-unit">' + esc(p.unit || '—') + '</td>' +
-    '<td class="c-war">' + esc(p.warranty || '—') + '</td>' +
-    '<td class="c-av"><span class="av-dot ' + (p.available === false ? 'off' : 'on') + '"></span>' + (p.available === false ? 'ناموجود' : 'موجود') + '</td>' +
-    '<td class="tprice">' + oldLine + priceLine + '</td>' +
-    '</tr>';
+  cells.price = '<td class="tprice">' + oldLine + priceLine + '</td>';
+  var tr = '<tr data-pid="' + esc(p.id) + '">';
+  cols.forEach(function (c) { tr += cells[c]; });
+  return tr + '</tr>';
 }
-function catTitleHtml(name, cont, count) {
-  return '<div class="cat-title' + (cont ? ' cont' : '') + '"><span class="cbar"></span>' +
-    '<span class="ctext">' + esc(name) + (cont ? ' (ادامه)' : '') + '</span>' +
-    (count && !cont ? '<span class="cnum">' + U.faDigits(count) + ' کالا</span>' : '') + '<span class="cline"></span></div>';
+function tableColsFor(ctx, groups) {
+  var pv = ctx.pv;
+  var anyPhoto = groups.some(function (g) { return g.items.some(function (p) { return !!p.photo; }); });
+  var anyCode = groups.some(function (g) { return g.items.some(function (p) { return !!p.code; }); });
+  var anyDesc = groups.some(function (g) { return g.items.some(function (p) { return !!p.desc; }); });
+  var cols = ['idx'];
+  if (pv.showCode !== false && anyCode) cols.push('code');
+  if (pv.showImages !== false && anyPhoto) cols.push('img');
+  cols.push('name');
+  if (anyDesc) cols.push('desc');
+  if (pv.showUnit !== false) cols.push('unit');
+  if (pv.showWarranty !== false) cols.push('war');
+  cols.push('av', 'price');
+  return cols;
 }
 
-/* ---------- ردیف جدولیِ موبایل (کارت افقی تمام‌عرض؛ همهٔ فیلدها حفظ می‌شود) ---------- */
-function mrowHtml(p, idx) {
-  var cur = state.settings.currency, pe = priceEls(p, cur);
-  var ph = safeImg(p.photo) || '<div class="ph">' + esc((p.name || '؟').trim().charAt(0)) + '</div>';
+function runTableLayout(groups, ctx, api) {
+  var fKey = ctx.format;
+  if (fKey === 'mobile') {
+    /* جدول موبایل: ردیف‌های کارتی تمام‌عرض — همهٔ فیلدها حفظ می‌شود (Section 4) */
+    groups.forEach(function (g, gi) {
+      var placed = false, n = 0;
+      var titleEl = api.placeTitle(catTitleHtml(g.name, false, g.items.length, ctx));
+      g.items.forEach(function (p) {
+        n++;
+        var el = document.createElement('div');
+        el.className = 'mrow';
+        el.setAttribute('data-pid', esc(p.id));
+        el.innerHTML = mrowHtml(p, n, ctx);
+        api.content.appendChild(el);
+        if (!fits(api.content)) {
+          el.remove();
+          api.nextPage();
+          if (placed) api.content.insertAdjacentHTML('beforeend', catTitleHtml(g.name, true, { idx: gi + 1, n: g.items.length }, ctx));
+          else api.content.appendChild(titleEl);
+          api.content.appendChild(el);
+        } else placed = true;
+      });
+    });
+    return;
+  }
+  /* A4 عمودی/افقی: جدول واقعی با سرستون تکرارشونده */
+  groups.forEach(function (g, gi) {
+    var cols = tableColsFor(ctx, groups);
+    var titleEl = api.placeTitle(catTitleHtml(g.name, false, g.items.length, ctx));
+    var table = document.createElement('table');
+    table.className = 'ptable';
+    table.innerHTML = tableHeadHtml(ctx, cols) + '<tbody></tbody>';
+    api.content.appendChild(table);
+    var tbody = table.querySelector('tbody');
+    var n = 0, placed = false;
+    g.items.forEach(function (p) {
+      n++;
+      var trw = document.createElement('tbody');
+      trw.innerHTML = tableRowHtml(p, n, ctx, cols);
+      var trEl = trw.firstElementChild;
+      tbody.appendChild(trEl);
+      if (!fits(api.content)) {
+        trEl.remove();
+        if (!tbody.children.length) table.remove();
+        api.nextPage();
+        if (placed) api.content.insertAdjacentHTML('beforeend', catTitleHtml(g.name, true, { idx: gi + 1, n: g.items.length }, ctx));
+        else api.content.appendChild(titleEl);
+        table = document.createElement('table');
+        /* تداوم راه‌راهی: سطر زوج باید سایه بگیرد (n فرد است → ردیف بعدی در جدول تازه زوج) */
+        table.className = 'ptable' + (n % 2 === 0 ? ' flip' : '');
+        table.innerHTML = tableHeadHtml(ctx, cols) + '<tbody></tbody>';
+        api.content.appendChild(table);
+        tbody = table.querySelector('tbody');
+        tbody.appendChild(trEl);
+      } else placed = true;
+    });
+  });
+}
+
+function mrowHtml(p, idx, ctx) {
+  var cur = state.settings.currency, pe = priceEls(p, cur, ctx);
+  var ph = (ctx.pv.showImages !== false && safeImg(p.photo)) || '<div class="ph">' + esc((p.name || '؟').trim().charAt(0)) + '</div>';
   var curLabel = (cur === 'usd' || cur === 'eur') ? '' : '<span class="cur">' + esc(U.CURRENCIES[cur].label) + '</span>';
   var meta = [];
-  if (p.brand) meta.push('<span>' + icon('gem', 10) + esc(p.brand) + '</span>');
-  if (p.warranty) meta.push('<span>' + icon('shield', 10) + 'گارانتی ' + esc(p.warranty) + '</span>');
-  if (p.unit) meta.push('<span>' + icon('tag', 10) + esc(p.unit) + '</span>');
+  if (ctx.pv.showCode !== false && p.code) meta.push('<span>' + icon('tag', 10) + esc(p.code) + '</span>');
+  if (ctx.pv.showBrand !== false && p.brand) meta.push('<span>' + icon('gem', 10) + esc(p.brand) + '</span>');
+  if (ctx.pv.showWarranty !== false && p.warranty) meta.push('<span>' + icon('shield', 10) + 'گارانتی ' + esc(p.warranty) + '</span>');
+  if (ctx.pv.showUnit !== false && p.unit) meta.push('<span>' + icon('box', 10) + esc(p.unit) + '</span>');
   return '<div class="mrow-top">' +
     '<div class="mrow-img">' + ph + '</div>' +
     '<div class="mrow-info">' +
@@ -3243,137 +3759,251 @@ function mrowHtml(p, idx) {
     '<span class="mav ' + (p.available === false ? 'off' : 'on') + '">' + (p.available === false ? 'ناموجود' : 'موجود') + '</span></div>';
 }
 
-/* ---------- ساخت صفحات ---------- */
-function newPage(first, theme) {
-  var p = document.createElement('div');
-  p.className = 'page';
-  p.innerHTML = first ? headFirstHtml(theme) : headSlimHtml(theme);
-  var content = document.createElement('div');
-  content.className = 'p-content';
-  p.appendChild(content);
-  p.insertAdjacentHTML('beforeend', footHtml());
-  docRoot.appendChild(p);
-  return content;
+/* ================= موتور ۲: کارت محصول ================= */
+function priceEls(p, cur, ctx) {
+  var out = { old: '', off: '', offImg: '' };
+  if (p.oldPrice && p.oldPrice > (p.price || 0) && p.oldPrice > 0) {
+    var pct = Math.round((1 - (p.price || 0) / p.oldPrice) * 100);
+    out.old = '<span class="old">' + U.fmtPriceShort(p.oldPrice, cur) + '</span>';
+    out.off = '<span class="off2">' + U.faDigits(pct) + '٪ تخفیف</span>';
+    out.offImg = '<span class="off-badge">' + U.faDigits(pct) + '٪</span>';
+  }
+  return out;
 }
+function cardHtml(p, ctx) {
+  var cur = state.settings.currency, pe = priceEls(p, cur, ctx);
+  var showImg = ctx.pv.showImages !== false;
+  var ph = showImg ? (safeImg(p.photo) || '<div class="ph">' + esc((p.name || '؟').trim().charAt(0)) + '</div>') : '';
+  var curLabel = (cur === 'usd' || cur === 'eur') ? '' : '<span class="cur">' + esc(U.CURRENCIES[cur].label) + '</span>';
+  var meta = [];
+  if (ctx.pv.showCode !== false && p.code) meta.push('<span class="pcode">' + icon('tag', 10) + esc(p.code) + '</span>');
+  if (ctx.pv.showBrand !== false && p.brand) meta.push('<span>' + icon('gem', 10) + esc(p.brand) + '</span>');
+  if (ctx.pv.showWarranty !== false && p.warranty) meta.push('<span>' + icon('shield', 10) + 'گارانتی ' + esc(p.warranty) + '</span>');
+  if (ctx.pv.showUnit !== false && p.unit) meta.push('<span>' + icon('box', 10) + esc(p.unit) + '</span>');
+  return '<div class="pcard" data-pid="' + esc(p.id) + '">' +
+    (ph ? '<div class="pcard-img">' + ph +
+      '<span class="avail ' + (p.available === false ? 'off' : 'on') + '">' + (p.available === false ? 'ناموجود' : 'موجود') + '</span>' +
+      pe.offImg + '</div>' : '') +
+    '<div class="pcard-body">' +
+    '<div class="pcard-name">' + esc(p.name || 'بدون نام') + (ctx.pv.showUnit !== false && p.unit ? ' <span class="unit">(' + esc(p.unit) + ')</span>' : '') + '</div>' +
+    (meta.length ? '<div class="pcard-meta">' + meta.join('<span class="pm-sep">·</span>') + '</div>' : '') +
+    (p.desc ? '<div class="pcard-desc">' + esc(p.desc) + '</div>' : '') +
+    '<div class="pcard-price">' + pe.old +
+    '<span class="now">' + U.fmtPriceShort(p.price, cur) + '</span>' + curLabel + pe.off + '</div>' +
+    '</div></div>';
+}
+function runCardsLayout(groups, ctx, api) {
+  var per = ctx.cardsPerRow;
+  groups.forEach(function (g, gi) {
+    var placed = false, i = 0;
+    var titleEl = api.placeTitle(catTitleHtml(g.name, false, g.items.length, ctx));
+    while (i < g.items.length) {
+      var rowEls = g.items.slice(i, i + per);
+      var row = document.createElement('div');
+      row.className = 'cards';
+      row.style.gap = ctx.gap + 'px';
+      row.innerHTML = rowEls.map(function (p) { return cardHtml(p, ctx); }).join('');
+      api.content.appendChild(row);
+      if (!fits(api.content)) {
+        row.remove();
+        api.nextPage();
+        if (placed) api.content.insertAdjacentHTML('beforeend', catTitleHtml(g.name, true, { idx: gi + 1, n: g.items.length }, ctx));
+        else api.content.appendChild(titleEl);
+        api.content.appendChild(row);
+      } else placed = true;
+      i += per;
+    }
+  });
+}
+
+/* ================= موتور ۳: مجله‌ای (Editorial) =================
+ * واقعاً متفاوت از کارت/جدول: بلوک‌های ترکیبی نامتقارن (قهرمان/دوتایی/فشرده)،
+ * تایپوگرامی نمایشی و فضای سفید کنترل‌شده. هر بلوک اتمیک است — هرگز نصف نمی‌شود. */
+function edInitialHtml(p, ctx) {
+  return '<span class="ed-photoph" style="background:' + ctx.palette.tint + ';color:' + ctx.palette.primary + '">' + esc((p.name || '؟').trim().charAt(0)) + '</span>';
+}
+function edPriceHtml(p, ctx, big) {
+  var cur = state.settings.currency, pe = priceEls(p, cur, ctx);
+  var curLabel = (cur === 'usd' || cur === 'eur') ? '' : '<span class="cur">' + esc(U.CURRENCIES[cur].label) + '</span>';
+  return '<div class="ed-price' + (big ? ' big' : '') + '">' + pe.old +
+    '<span class="now">' + U.fmtPriceShort(p.price, cur) + '</span>' + curLabel + pe.off + '</div>';
+}
+function edHeroBlock(p, ctx) {
+  var img = (ctx.pv.showImages !== false && safeImg(p.photo)) || edInitialHtml(p, ctx);
+  return '<div class="ed-block ed-hero" data-pid="' + esc(p.id) + '">' +
+    '<div class="ed-hero-media">' + img + '</div>' +
+    '<div class="ed-hero-text">' +
+    (ctx.pv.showCode !== false && p.code ? '<div class="ed-kicker">کد ' + esc(p.code) + '</div>' : '') +
+    '<div class="ed-hero-name">' + esc(p.name || 'بدون نام') + '</div>' +
+    (p.desc ? '<div class="ed-hero-desc">' + esc(p.desc) + '</div>' : '') +
+    '<div class="ed-hero-foot">' + edPriceHtml(p, ctx, true) +
+    '<span class="ed-avail ' + (p.available === false ? 'off' : 'on') + '">' + (p.available === false ? 'ناموجود' : 'موجود') + '</span>' +
+    '</div></div></div>';
+}
+function edFeatureBlock(p, ctx, flip) {
+  var img = (ctx.pv.showImages !== false && safeImg(p.photo)) || edInitialHtml(p, ctx);
+  return '<div class="ed-block ed-feature' + (flip ? ' flip' : '') + '" data-pid="' + esc(p.id) + '">' +
+    '<div class="ed-feature-media">' + img + '</div>' +
+    '<div class="ed-feature-text">' +
+    '<div class="ed-feature-name">' + esc(p.name || 'بدون نام') + '</div>' +
+    (p.desc ? '<div class="ed-feature-desc">' + esc(p.desc) + '</div>' : '') +
+    edPriceHtml(p, ctx, false) + '</div></div>';
+}
+function edDuoBlock(a, b, ctx) {
+  function one(p, withImg) {
+    var img = withImg && ctx.pv.showImages !== false ? (safeImg(p.photo) || edInitialHtml(p, ctx)) : '';
+    return '<div class="ed-duo-item' + (withImg ? ' img' : ' text') + '" data-pid="' + esc(p.id) + '">' +
+      (img ? '<div class="ed-duo-media">' + img + '</div>' : '') +
+      '<div class="ed-duo-body">' +
+      (withImg ? '' : '<div class="ed-duo-initial">' + esc((p.name || '؟').trim().charAt(0)) + '</div>') +
+      '<div class="ed-duo-name">' + esc(p.name || '') + '</div>' +
+      (p.desc ? '<div class="ed-duo-desc">' + esc(p.desc) + '</div>' : '') +
+      edPriceHtml(p, ctx, false) + '</div></div>';
+  }
+  var aImg = !!a.photo, bImg = !!b.photo && !aImg; /* حداقل یکی متنی — ترکیب نامتقارن */
+  return '<div class="ed-block ed-duo">' + one(a, aImg) + one(b, bImg) + '</div>';
+}
+function edStripBlock(items, ctx) {
+  var rows = items.map(function (p) {
+    var img = (ctx.pv.showImages !== false && p.photo) ? safeImg(p.photo, 'ed-strip-img') : '<span class="ed-strip-initial">' + esc((p.name || '؟').trim().charAt(0)) + '</span>';
+    return '<div class="ed-strip" data-pid="' + esc(p.id) + '">' + img +
+      '<div class="ed-strip-name">' + esc(p.name || '') +
+      (p.desc ? '<span class="ed-strip-desc">' + esc(p.desc) + '</span>' : '') + '</div>' +
+      edPriceHtml(p, ctx, false) + '</div>';
+  });
+  return '<div class="ed-block ed-stripblock">' + rows.join('') + '</div>';
+}
+function runEditorialLayout(groups, ctx, api) {
+  var mobile = ctx.format === 'mobile';
+  var flipState = { n: 0 };
+  groups.forEach(function (g, gi) {
+    var placed = false, i = 0, bi = 0;
+    var titleEl = api.placeTitle(catTitleHtml(g.name, false, { idx: gi + 1, n: g.items.length }, ctx));
+    while (i < g.items.length) {
+      var rest = g.items.length - i;
+      var el = document.createElement('div');
+      var html;
+      if (i === 0 && !placed) {
+        /* قهرمان گروه: کالای اول بزرگ */
+        html = edHeroBlock(g.items[i], ctx);
+        i += 1; bi++;
+        if (mobile && rest >= 2) { /* موبایل: قهرمان + یک فشرده در همان بلوک */
+          html += edStripBlock([g.items[i]], ctx);
+          i += 1; bi++;
+        }
+      } else if (!mobile && rest >= 3 && bi % 2 === 0) {
+        /* تنوع ترکیب: نوار سه‌تایی */
+        html = edStripBlock(g.items.slice(i, i + 3), ctx);
+        i += 3; bi++;
+      } else if (!mobile && rest >= 2) {
+        html = edDuoBlock(g.items[i], g.items[i + 1], ctx);
+        i += 2; bi++;
+      } else {
+        flipState.n++;
+        html = edFeatureBlock(g.items[i], ctx, flipState.n % 2 === 0);
+        i += 1; bi++;
+      }
+      el.innerHTML = html;
+      /* بلوک اتمیک: اگر جا نشد، هیچ‌بخشی از آن نصف نمی‌شود */
+      var kids = Array.prototype.slice.call(el.children);
+      kids.forEach(function (k) { k.style.marginBottom = ctx.gap + 'px'; api.content.appendChild(k); });
+      if (!fits(api.content)) {
+        kids.forEach(function (k) { k.remove(); });
+        api.nextPage();
+        api.moveTitle(titleEl, g.name, gi, g.items.length, placed);
+        kids.forEach(function (k) { api.content.appendChild(k); });
+      } else placed = true;
+    }
+  });
+}
+
+/* ---------------- چیدمان اصلی ---------------- */
+var LAYOUT_RUNNERS = { table: runTableLayout, cards: runCardsLayout, editorial: runEditorialLayout };
 
 function renderDoc() {
   if (!docRoot) docRoot = document.getElementById('docRoot');
   if (!docScaleEl) docScaleEl = document.querySelector('.doc-scale');
-  var theme = U.THEMES[activeSeason()];
-  theme.iconName = { spring: 'sprout', summer: 'sun', autumn: 'leaf', winter: 'snow' }[theme.key];
-  docRoot.dataset.theme = theme.key;
-  docRoot.dataset.style = activeStyle();
-  docRoot.dataset.mobile = state.settings.mobile === false ? 'off' : 'on';
+  var ctx = buildRenderCtx();
+  var P = ctx.palette;
+  docRoot.dataset.tpl = ctx.tpl.id;
+  docRoot.dataset.format = ctx.format;
+  docRoot.dataset.layout = ctx.layout;
+  docRoot.dataset.style = ctx.tpl.decor;      /* برای سبک‌های CSS جانبی */
+  docRoot.dataset.status = ctx.tpl.status;
+  docRoot.style.setProperty('--pd', P.primary);
+  docRoot.style.setProperty('--pd-dark', P.dark);
+  docRoot.style.setProperty('--pd-tint', P.tint);
+  docRoot.style.setProperty('--pd-band', P.band);
+  docRoot.style.setProperty('--pd-soft', P.soft);
+  docRoot.style.setProperty('--pd-bg', P.bg);
+  docRoot.style.setProperty('--pd-text', P.text);
+  docRoot.style.setProperty('--pd-accent', P.accent);
+  docRoot.style.setProperty('--pd-price', P.price);
+  docRoot.style.setProperty('--pd-on', P.onPrimary);
+  docRoot.style.setProperty('--pd-gold', P.gold);
+  docRoot.style.setProperty('--pfs', ctx.fs + 'px');
+  docRoot.style.setProperty('--dn', String(ctx.dn));
+  docRoot.style.setProperty('--pcard-ratio', (ctx.tpl.cards && ctx.tpl.cards.imgRatio) ? String(ctx.tpl.cards.imgRatio) : '2');
+  docRoot.style.setProperty('--pcard-per', String(ctx.cardsPerRow || 3));
   docRoot.innerHTML = '';
 
   var groups = docGroups();
-  var layout = state.settings.layout === 'table' ? 'table' : 'cards';
-  var mob = state.settings.mobile !== false; /* صفحهٔ باریک هم‌اندازهٔ گوشی */
-  var content = newPage(true, theme);
-  function fits(el) { return el.scrollHeight <= el.clientHeight + 1; }
+  var placedProducts = 0;
+  var shell = newPage(ctx, true);
+  var content = shell.content;
+  var pages = [shell];
 
   if (!groups.length) {
     content.insertAdjacentHTML('beforeend',
       '<div class="doc-empty"><div class="big">هنوز محصولی ثبت نشده است</div>' +
       '<div>از تب «محصولات»، اولین محصول خود را اضافه کنید تا اینجا نمایش داده شود.</div></div>');
   } else {
-    content.insertAdjacentHTML('beforeend', introHtml(groups));
-  }
-
-  groups.forEach(function (g) {
-    var title = document.createElement('div');
-    title.innerHTML = catTitleHtml(g.name, false, g.items.length);
-    var titleEl = title.firstChild;
-    content.appendChild(titleEl);
-    /* اگر خود عنوان در جای باقی‌مانده جا نشد → از صفحهٔ جدید شروع شود (نه زیر پانویس) */
-    if (!fits(content)) {
-      titleEl.remove();
-      content = newPage(false, theme);
-      content.appendChild(titleEl);
-    }
-
-    if (layout === 'cards') {
-      var i = 0;
-      var per = mob ? 1 : 2; /* موبایل: هر کارت یک ردیف تمام‌عرض */
-      /* آیا ردیفی از همین دسته در همین صفحه چیده شده است؟ (برای جلوگیری از عنوان یتیم) */
-      var placed = false;
-      while (i < g.items.length) {
-        var pair = g.items.slice(i, i + per);
-        var row = document.createElement('div');
-        row.className = 'cards';
-        row.innerHTML = pair.map(function (p) { return cardHtml(p, theme); }).join('');
-        content.appendChild(row);
-        if (!fits(content)) {
-          row.remove();
-          content = newPage(false, theme);
-          if (placed) content.insertAdjacentHTML('beforeend', catTitleHtml(g.name, true));
-          else content.appendChild(titleEl); /* عنوان همراه ردیف اول به صفحهٔ جدید می‌رود */
-          content.appendChild(row);
-        } else placed = true;
-        i += per;
-      }
-    } else if (mob) {
-      /* جدولیِ موبایل: ردیف‌های افقی (کارت‌های تمام‌عرض) */
-      var n = 0, placed2 = false;
-      g.items.forEach(function (p) {
-        n++;
-        var el = document.createElement('div');
-        el.className = 'mrow';
-        el.innerHTML = mrowHtml(p, n);
+    var api = {
+      get content() { return content; },
+      placeTitle: function (html) {
+        /* عنوان فقط درج می‌شود؛ همراه‌شدنش با اولین آیتم در جا نشدن، در flush همان آیتم حل می‌شود */
+        var w = document.createElement('div');
+        w.innerHTML = html;
+        var el = w.firstChild;
         content.appendChild(el);
-        if (!fits(content)) {
-          el.remove();
-          content = newPage(false, theme);
-          if (placed2) content.insertAdjacentHTML('beforeend', catTitleHtml(g.name, true));
-          else content.appendChild(titleEl); /* عنوان همراه اولین ردیف به صفحهٔ جدید می‌رود */
-          content.appendChild(el);
-        } else placed2 = true;
-      });
-    } else {
-      var table = document.createElement('table');
-      table.className = 'ptable';
-      table.innerHTML = tableHeadHtml() + '<tbody></tbody>';
-      content.appendChild(table);
-      var tbody = table.querySelector('tbody');
-      var n = 0;
-      var placed2 = false;
-      g.items.forEach(function (p) {
-        n++;
-        var tr = document.createElement('tbody');
-        tr.innerHTML = tableRowHtml(p, n, theme);
-        var trEl = tr.firstElementChild;
-        tbody.appendChild(trEl);
-        if (!fits(content)) {
-          trEl.remove();
-          if (!tbody.children.length) table.remove(); /* جدول بدون ردیف حذف شود */
-          content = newPage(false, theme);
-          if (placed2) content.insertAdjacentHTML('beforeend', catTitleHtml(g.name, true));
-          else content.appendChild(titleEl); /* عنوان همراه اولین ردیف به صفحهٔ جدید می‌رود */
-          table = document.createElement('table');
-          /* تداوم راه‌راهی: اگر ردیف بعدی زوج است باید سایه بگیرد (موقعیت ۱ در جدول جدید فرده) */
-          table.className = 'ptable' + (n % 2 === 0 ? ' flip' : '');
-          table.innerHTML = tableHeadHtml() + '<tbody></tbody>';
-          content.appendChild(table);
-          tbody = table.querySelector('tbody');
-          tbody.appendChild(trEl);
-        } else placed2 = true;
-      });
-    }
+        return el;
+      },
+      nextPage: function () {
+        shell = newPage(ctx, false);
+        content = shell.content;
+        pages.push(shell);
+      },
+      /* جابه‌جایی عنوان دسته به صفحهٔ تازه — عنوان یتیم نمی‌ماند */
+      moveTitle: function (titleEl, gName, gi, gLen, placed) {
+        if (titleEl && titleEl.parentNode === content) titleEl.remove();
+        if (placed) {
+          content.insertAdjacentHTML('beforeend', catTitleHtml(gName, true, { idx: gi + 1, n: gLen }, ctx));
+        } else if (titleEl) {
+          content.appendChild(titleEl);
+        }
+      },
+    };
+    var runner = LAYOUT_RUNNERS[ctx.layout] || runCardsLayout;
+    runner(groups, ctx, api);
+  }
+  placedProducts = docRoot.querySelectorAll('[data-pid]').length;
+
+  /* شماره‌گذاری و پانویس‌ها */
+  var total = pages.length;
+  pages.forEach(function (sh, i) {
+    sh.foot.innerHTML = footHtml(ctx, i + 1, total);
   });
 
-  /* شماره صفحه‌ها */
-  var pages = docRoot.querySelectorAll('.page');
-  var total = U.faDigits(pages.length);
-  pages.forEach(function (p, i) {
-    var fp = p.querySelector('.f-page');
-    if (fp) fp.textContent = 'صفحه ' + U.faDigits(i + 1) + ' از ' + total;
-  });
+  docRoot.dataset.pages = String(total);
+  docRoot.dataset.count = String(placedProducts);
+  docRoot.dataset.expected = String(state.products.length);
 
   syncPrintPageRule();
   updatePreviewScale();
+  if (typeof pageNavRefresh === 'function') pageNavRefresh(total);
 }
 
-/* اندازهٔ کاغذ چاپ همیشه هم‌اندازهٔ صفحه‌های سند: A4 یا هم‌اندازهٔ گوشی */
+/* اندازهٔ کاغذ چاپ = اندازهٔ صفحه‌های سند (سه قالب‌بندی مستقل) */
 function syncPrintPageRule() {
   var el = document.getElementById('printPageRule');
   if (!el) {
@@ -3381,16 +4011,18 @@ function syncPrintPageRule() {
     el.id = 'printPageRule';
     document.head.appendChild(el);
   }
-  var mob = state.settings.mobile !== false;
+  var ctx = buildRenderCtx();
   var mm = function (px) { return (px * 25.4 / 96).toFixed(2) + 'mm'; };
-  el.textContent = '@media print{@page{size:' + (mob ? mm(430) + ' ' + mm(932) : 'A4') + ';margin:0}}';
+  var size = ctx.format === 'a4l' ? 'A4 landscape' :
+    ctx.format === 'mobile' ? mm(432) + ' ' + mm(768) : 'A4';
+  el.textContent = '@media print{@page{size:' + size + ';margin:0}}';
 }
 
 function updatePreviewScale() {
   var wrap = document.getElementById('docWrap');
   if (!wrap || !docScaleEl || document.body.classList.contains('printonly')) return;
   var pg = docRoot ? docRoot.querySelector('.page') : null;
-  var pw = pg ? pg.offsetWidth : 793; /* A4 یا صفحهٔ باریک موبایل */
+  var pw = pg ? pg.offsetWidth : 794;
   docScaleEl.style.width = pw + 'px';
   var avail = wrap.clientWidth - 26;
   var s = Math.min(1, Math.round(avail / pw * 1000) / 1000);
@@ -3411,10 +4043,13 @@ window.addEventListener('resize', function () { clearTimeout(updatePreviewScale.
 
 
 /* ------------------------------------------------------------------
- * Export — خروجی PDF / چاپ / Excel / PowerPoint / پشتیبان‌گیری
+ * Export — PDF / PNG / ZIP تصاویر / چاپ / Excel / PowerPoint / پشتیبان‌گیری
+ * همهٔ خروجی‌های گرافیکی از «همان رندر پیش‌نمایش» ساخته می‌شوند
+ * (Section 11: پیش‌نمایش و خروجی یکسان‌اند).
  * ------------------------------------------------------------------ */
 'use strict';
 var VAL = window.PriceValidate;
+var T = window.LGTemplates;
 
 var overlayEl;
 function showOverlay(msg) {
@@ -3424,6 +4059,28 @@ function showOverlay(msg) {
 }
 function hideOverlay() { overlayEl.classList.remove('open'); }
 
+/* ---------------- رندر صفحهٔ n با رزولوشن کامل قالب‌بندی ----------------
+ * dom-to-image سند پنهان را خالی می‌سازد؛ مثل نسخهٔ قبل موقتاً مرئی می‌کنیم.
+ * scale = rw/w قالب‌بندی: a4p ≈ ۳٫۱۲ ، a4l ≈ ۳٫۱۲ ، mobile ≈ ۳٫۳۳ */
+function renderPageImage(pageEl, formatKey, type, quality) {
+  var f = T.fmt(formatKey);
+  var scale = T.exportScale(formatKey);
+  var opts = {
+    width: Math.round(f.w * scale), height: Math.round(f.h * scale),
+    style: {
+      transform: 'scale(' + scale + ')', transformOrigin: 'top left',
+      width: f.w + 'px', height: f.h + 'px',
+    },
+  };
+  if (type === 'jpeg') { opts.quality = quality || 0.92; opts.bgcolor = '#ffffff'; return domtoimage.toJpeg(pageEl, opts); }
+  return domtoimage.toPng(pageEl, opts);
+}
+
+function currentCtxFormat() {
+  return (docRoot && docRoot.dataset && T.FORMAT_KEYS.indexOf(docRoot.dataset.format) >= 0)
+    ? docRoot.dataset.format : state.settings.format;
+}
+
 /* ---------------- PDF (دانلود مستقیم) ---------------- */
 async function exportPDF() {
   try {
@@ -3431,40 +4088,101 @@ async function exportPDF() {
     showOverlay('در حال ساخت PDF… ممکن است چند لحظه طول بکشد');
     await document.fonts.ready;
     renderDoc();
-    /* اگر تب پیش‌نمایش فعال نیست، سند پنهان است و dom-to-image صفحهٔ خالی می‌سازد؛ موقتاً مرئی می‌کنیم */
     var wrap = document.getElementById('docWrap');
     var wasHidden = wrap && getComputedStyle(wrap).visibility === 'hidden';
     if (wasHidden) wrap.style.visibility = 'visible';
+    var formatKey = currentCtxFormat();
+    var f = T.fmt(formatKey);
     var pages = docRoot.querySelectorAll('.page');
     var imgs = [];
     for (var i = 0; i < pages.length; i++) {
-      var el = pages[i];
-      imgs.push(await domtoimage.toJpeg(el, {
-        quality: 0.93, bgcolor: '#ffffff',
-        width: el.offsetWidth * 2, height: el.offsetHeight * 2,
-        style: { transform: 'scale(2)', transformOrigin: 'top left', width: el.offsetWidth + 'px', height: el.offsetHeight + 'px' },
-      }));
+      imgs.push(await renderPageImage(pages[i], formatKey, 'jpeg', 0.92));
       overlayEl.querySelector('.msg').textContent = 'در حال ساخت PDF… صفحهٔ ' + U.faDigits(i + 1) + ' از ' + U.faDigits(pages.length);
     }
     if (wasHidden) wrap.style.visibility = '';
-    /* اندازهٔ صفحه: A4 یا هم‌اندازهٔ گوشی (نسخهٔ موبایل) — از خود سند خوانده می‌شود */
-    var pg0 = docRoot.querySelector('.page');
-    var pw = pg0 ? pg0.offsetWidth : 793, ph = pg0 ? pg0.offsetHeight : 1121;
+    var tpl = T.safe(state.settings.template);
     var bytes = PdfMini.build({
       images: imgs,
-      pageW: Math.round(pw * 0.75 * 1000) / 1000,
-      pageH: Math.round(ph * 0.75 * 1000) / 1000,
-      title: (state.settings.docTitle || 'لیست قیمت') + ' — ' + U.STYLES[activeStyle()].name + ' ' + U.THEMES[activeSeason()].name,
+      pageW: f.pt, pageH: f.ptH,   /* اندازهٔ دقیق: a4p 595.28×841.89 ، a4l معکوس ، mobile 324×576 */
+      title: (state.settings.docTitle || 'لیست قیمت') + ' — ' + tpl.name,
       author: state.company.name || '',
     });
     downloadBlob(bytes, 'application/pdf', exportBaseName('pdf'));
     hideOverlay();
-    toast('فایل PDF دانلود شد');
+    toast('فایل PDF دانلود شد — ' + U.faDigits(pages.length) + ' صفحه، ' + f.name);
   } catch (e) {
     if (document.getElementById('docWrap').style.visibility) document.getElementById('docWrap').style.visibility = '';
     hideOverlay();
     console.error(e);
     toast('ساخت PDF ناموفق بود؛ از دکمهٔ «چاپ / ذخیرهٔ PDF» استفاده کنید.', 'err', 6000);
+  }
+}
+
+/* ---------------- PNG — تصویر صفحهٔ فعلی با ابعاد کامل قالب‌بندی ---------------- */
+async function exportPNG() {
+  try {
+    if (!state.products.length) { toast('ابتدا حداقل یک محصول اضافه کنید.', 'err'); return; }
+    showOverlay('در حال ساخت تصویر PNG…');
+    await document.fonts.ready;
+    renderDoc();
+    var wrap = document.getElementById('docWrap');
+    var wasHidden = wrap && getComputedStyle(wrap).visibility === 'hidden';
+    if (wasHidden) wrap.style.visibility = 'visible';
+    var formatKey = currentCtxFormat();
+    var f = T.fmt(formatKey);
+    var pages = docRoot.querySelectorAll('.page');
+    /* صفحهٔ فعلیِ ناوبری؛ اگر معتبر نبود، صفحهٔ اول */
+    var idx = Math.min(Math.max(1, activePageIdx || 1), pages.length) - 1;
+    var dataUrl = await renderPageImage(pages[idx], formatKey, 'png');
+    if (wasHidden) wrap.style.visibility = '';
+    /* Data URL → Blob */
+    var b64 = dataUrl.split(',')[1];
+    var bin = atob(b64);
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i) & 0xFF;
+    var name = exportBaseName('png').replace(/\.png$/, '-صفحه-' + U.faDigits(idx + 1) + '.png');
+    downloadBlob(bytes, 'image/png', name);
+    hideOverlay();
+    toast('تصویر PNG دانلود شد (' + f.rw + '×' + f.rh + ')');
+  } catch (e) {
+    if (document.getElementById('docWrap').style.visibility) document.getElementById('docWrap').style.visibility = '';
+    hideOverlay();
+    console.error(e);
+    toast('ساخت PNG ناموفق بود', 'err');
+  }
+}
+
+/* ---------------- ZIP — همهٔ صفحات به‌صورت PNG ---------------- */
+async function exportZIP() {
+  try {
+    if (!state.products.length) { toast('ابتدا حداقل یک محصول اضافه کنید.', 'err'); return; }
+    showOverlay('در حال ساخت ZIP تصاویر…');
+    await document.fonts.ready;
+    renderDoc();
+    var wrap = document.getElementById('docWrap');
+    var wasHidden = wrap && getComputedStyle(wrap).visibility === 'hidden';
+    if (wasHidden) wrap.style.visibility = 'visible';
+    var formatKey = currentCtxFormat();
+    var pages = docRoot.querySelectorAll('.page');
+    var entries = [];
+    for (var i = 0; i < pages.length; i++) {
+      var dataUrl = await renderPageImage(pages[i], formatKey, 'png');
+      var bin = atob(dataUrl.split(',')[1]);
+      var bytes = new Uint8Array(bin.length);
+      for (var j = 0; j < bin.length; j++) bytes[j] = bin.charCodeAt(j) & 0xFF;
+      entries.push({ name: 'صفحه-' + (i + 1) + '.png', data: bytes });
+      overlayEl.querySelector('.msg').textContent = 'در حال رندر تصاویر… صفحهٔ ' + U.faDigits(i + 1) + ' از ' + U.faDigits(pages.length);
+    }
+    if (wasHidden) wrap.style.visibility = '';
+    var zipBytes = ZipMini.build(entries);
+    downloadBlob(zipBytes, 'application/zip', exportBaseName('zip'));
+    hideOverlay();
+    toast('فایل ZIP دانلود شد — ' + U.faDigits(pages.length) + ' تصویر PNG');
+  } catch (e) {
+    if (document.getElementById('docWrap').style.visibility) document.getElementById('docWrap').style.visibility = '';
+    hideOverlay();
+    console.error(e);
+    toast('ساخت ZIP ناموفق بود', 'err');
   }
 }
 
@@ -3474,24 +4192,30 @@ function printDoc() {
   setTimeout(function () { window.print(); }, 60);
 }
 
-/* ---------------- Excel ---------------- */
+/* ---------------- Excel (دادهٔ ساختاری — نه اسکرین‌شات) ---------------- */
 function exportXLSX() {
   if (!state.products.length) { toast('ابتدا حداقل یک محصول اضافه کنید.', 'err'); return; }
   try {
-    var t = U.THEMES[activeSeason()];
-    var style = activeStyle();
+    var tpl = T.safe(state.settings.template);
+    var P = tpl.palette;
     var cur = state.settings.currency, curLabel = U.CURRENCIES[cur].label;
     var groups = docGroups();
-    var header = ['ردیف', 'نام محصول', 'دسته', 'برند / سازنده', 'قیمت (' + curLabel + ')', 'قیمت پیش از تخفیف', 'درصد تخفیف', 'واحد فروش', 'گارانتی', 'موجودی', 'توضیحات'];
+    var pv = state.settings.preview || {};
+    var anyCode = state.products.some(function (p) { return !!p.code; });
+    var showCode = anyCode && (pv.showCode === undefined ? false : pv.showCode);
+    var header = ['ردیف'];
+    if (showCode) header.push('کد کالا');
+    header = header.concat(['نام محصول', 'دسته', 'برند / سازنده', 'قیمت (' + curLabel + ')', 'قیمت پیش از تخفیف', 'درصد تخفیف', 'واحد فروش', 'گارانتی', 'موجودی', 'توضیحات']);
     var rows = [], n = 0;
     var banded = 0;
     groups.forEach(function (g) {
       g.items.forEach(function (p) {
         n++; banded++;
         var band = (banded % 2 === 0);
+        var row = [{ v: n, s: band ? 11 : 10 }];
+        if (showCode) row.push({ v: p.code || '', s: band ? 5 : 4 });
         var pct = (p.oldPrice && p.oldPrice > (p.price || 0)) ? Math.round((1 - (p.price || 0) / p.oldPrice) * 100) : '';
-        rows.push([
-          { v: n, s: band ? 11 : 10 },
+        row = row.concat([
           { v: p.name || '', s: band ? 5 : 4 },
           { v: g.name, s: band ? 5 : 4 },
           { v: p.brand || '', s: band ? 5 : 4 },
@@ -3503,26 +4227,26 @@ function exportXLSX() {
           { v: p.available === false ? 'ناموجود' : 'موجود', s: p.available === false ? (band ? 17 : 16) : (band ? 15 : 14) },
           { v: p.desc || '', s: band ? 5 : 4 },
         ]);
+        rows.push(row);
       });
     });
     var contacts = contactItems().map(function (it) { return it.t; }).join('  |  ');
-    /* رنگ سرستون بر اساس سبک طراحی */
-    var theme;
-    if (style === 'dark') theme = { dark: '111827', fill: '1B2436', band: 'F1F3F7' };
-    else if (style === 'lux') theme = { dark: '242C3C', fill: '8A6D2F', band: 'F7F2E3' };
-    else if (style === 'minimal') theme = { dark: U.hex(t.dark), fill: U.hex(t.dark), band: 'F4F5F7' };
-    else theme = { dark: U.hex(t.dark), fill: U.hex(t.primary), band: U.hex(t.band) };
+    /* رنگ سرستون از پالت قالب انتخابی (Section 10: سفارشی‌سازی رنگ در حد مجاز قالب) */
+    var theme = { dark: U.hex(P.dark), fill: U.hex(P.primary), band: U.hex(P.band) };
+    var colWidths = [6];
+    if (showCode) colWidths.push(13);
+    colWidths = colWidths.concat([26, 16, 18, 16, 18, 10, 11, 15, 11, 48]);
     var bytes = XlsxMini.build({
       sheetName: 'لیست قیمت',
       infoRows: 3,
       info: [
         state.company.name || 'لیست قیمت',
         contacts,
-        (state.settings.docTitle || 'لیست قیمت محصولات') + ' — ' + t.name + ' ' + U.faDigits(U.jalaliYear()) +
-        '  |  واحد پول: ' + curLabel + '  |  تاریخ: ' + U.jalaliShort(),
+        (state.settings.docTitle || 'لیست قیمت محصولات') + ' — ' + tpl.name +
+          '  |  واحد پول: ' + curLabel + '  |  تاریخ: ' + U.jalaliShort(),
       ],
       header: header,
-      colWidths: [6, 26, 16, 18, 16, 18, 10, 11, 15, 11, 48],
+      colWidths: colWidths,
       rows: rows,
       theme: theme,
     });
@@ -3534,9 +4258,7 @@ function exportXLSX() {
   }
 }
 
-/* ---------------- نرمال‌سازی تصاویر برای خروجی‌ها (فاز ۲) ----------------
-   خروجی PPTX به بایت‌های واقعی عکس نیاز دارد؛ در حالت engine عکس‌ها آدرس فایل‌اند.
-   همهٔ آدرس‌های /files/ به Data URL تبدیل می‌شوند (در حالت محلی کار اضافه‌ای نیست). */
+/* ---------------- نرمال‌سازی تصاویر برای خروجی‌ها (فاز ۲) ---------------- */
 function fetchAsDataUrl(u) {
   return fetch(u).then(function (r) {
     if (!r.ok) throw new Error('خواندن فایل عکس ناموفق: ' + u);
@@ -3561,26 +4283,40 @@ async function stateForExport() {
       tasks.push(fetchAsDataUrl(p.photo).then(function (d) { p.photo = d; }));
     }
   });
+  /* پس‌زمینه‌های /files/ هم برای خروجی مستقل عادی می‌شوند */
+  var bgs = (st.settings && st.settings.backgrounds) || {};
+  Object.keys(bgs).forEach(function (tid) {
+    Object.keys(bgs[tid] || {}).forEach(function (fk) {
+      var v = bgs[tid][fk];
+      if (/^\/files\//.test(v || '')) {
+        tasks.push(fetchAsDataUrl(v).then(function (d) { bgs[tid][fk] = d; }));
+      }
+    });
+  });
   await Promise.all(tasks);
   return st;
 }
 
-/* ---------------- PowerPoint ---------------- */
+/* ---------------- PowerPoint (اسلایدهای قابل ویرایش) ---------------- */
 async function exportPPTX() {
   if (!state.products.length) { toast('ابتدا حداقل یک محصول اضافه کنید.', 'err'); return; }
   try {
     showOverlay('در حال ساخت PowerPoint…');
-    var t = U.THEMES[activeSeason()];
+    var tpl = T.safe(state.settings.template);
     var cur = state.settings.currency;
+    var formatKey = currentCtxFormat();
     var st2 = await stateForExport();
     var pptx = new PptxGenJS();
     PptxBuilder.build(pptx, st2, {
-      theme: t, style: activeStyle(), currency: cur, currencyLabel: U.CURRENCIES[cur].label,
-      seasonLabel: U.STYLES[activeStyle()].name + ' ' + t.name + ' ' + U.faDigits(U.jalaliYear()),
+      template: tpl,
+      palette: tpl.palette,
+      format: formatKey,
+      currency: cur, currencyLabel: U.CURRENCIES[cur].label,
+      seasonLabel: tpl.name,
       dateStr: U.jalaliLong(), company: st2.company,
-      layout: state.settings.layout === 'table' ? 'table' : 'cards',
-      mobile: state.settings.mobile !== false,
+      layout: state.settings.layout === 'table' ? 'table' : (state.settings.layout === 'editorial' ? 'editorial' : 'cards'),
       docTitle: state.settings.docTitle,
+      promo: (state.settings.preview && state.settings.preview.promo) || '',
     });
     var buf = await pptx.write({ outputType: 'arraybuffer' });
     downloadBlob(new Uint8Array(buf), 'application/vnd.openxmlformats-officedocument.presentationml.presentation', exportBaseName('pptx'));
@@ -3594,16 +4330,12 @@ async function exportPPTX() {
 }
 
 /* ---------------- پشتیبان‌گیری ---------------- */
-/* در حالت engine، موتور نسخهٔ کامل با عکس‌های درون‌سازی‌شده می‌سازد؛
-   در حالت محلی همان خروجی قدبی (عکس‌ها از قبل Data URL هستند). */
 async function backupJSON() {
   var payload = await Store.exportStateJson(state);
   var fname = 'پشتیبان-لیست-قیمت-' + U.jalaliShort().replace(/\//g, '-') + '.json';
   downloadBlob(JSON.stringify(payload, null, 1), 'application/json', fname);
   toast('فایل پشتیبان دانلود شد');
 }
-/* بازیابی پشتیبان — اعتبارسنجی کامل ساختاری قبل از جایگزینی؛
-   فایل مخرب/خراب/ناسازگار هرگز وارد state نمی‌شود و اطلاعات فعلی دست‌نخورده می‌ماند. */
 function restoreJSON(file) {
   if (!file) return;
   var reader = new FileReader();
@@ -3727,9 +4459,6 @@ function renderCompanyForm() {
   $('logoPick').style.display = 'inline-flex';
   $('logoRemove').style.display = c.logo ? 'inline-flex' : 'none';
   $('f-currency').value = state.settings.currency;
-  $('f-season').value = state.settings.season;
-  $('f-style').value = activeStyle();
-  $('f-mobile').checked = state.settings.mobile !== false;
   $('f-docTitle').value = state.settings.docTitle;
   renderDemoBar();
 }
@@ -3744,18 +4473,6 @@ function bindCompanyForm() {
   });
   $('f-currency').addEventListener('change', function () {
     state.settings.currency = this.value; persist(); renderAll();
-  });
-  $('f-season').addEventListener('change', function () {
-    state.settings.season = this.value; persist(); renderAll();
-  });
-  $('f-style').addEventListener('change', function () {
-    state.settings.style = this.value; persist(); renderAll();
-  });
-  $('f-mobile').addEventListener('change', function () {
-    state.settings.mobile = this.checked; persist(); renderAll();
-    toast(this.checked
-      ? 'نسخهٔ موبایل روشن شد: صفحه‌ها هم‌اندازهٔ گوشی — خواندن بدون زوم'
-      : 'نسخهٔ چاپی A4 روشن شد (مناسب کاغذ)');
   });
   $('f-docTitle').addEventListener('input', function () {
     state.settings.docTitle = this.value; persist(); scheduleDocRender();
@@ -3969,6 +4686,7 @@ function openProductModal(p) {
   var m = $('prodBack');
   m.querySelector('.m-title').textContent = p ? 'ویرایش محصول' : 'محصول جدید';
   $('p-name').value = p ? (p.name || '') : '';
+  $('p-code').value = p ? (p.code || '') : '';
   $('p-cat').innerHTML = '<option value="">— بدون دسته —</option>' +
     state.categories.map(function (c) { return '<option value="' + c.id + '">' + esc(c.name) + '</option>'; }).join('');
   $('p-cat').value = p && p.catId && catName(p.catId) ? p.catId : '';
@@ -4060,6 +4778,7 @@ function bindProductModal() {
       unit: $('p-unit').value.trim(),
       brand: $('p-brand').value.trim(),
       warranty: $('p-warranty').value.trim(),
+      code: $('p-code').value.trim(),
       available: $('p-avail').checked,
       desc: $('p-desc').value.trim(),
       photo: productPhotoData,
@@ -4072,47 +4791,234 @@ function bindProductModal() {
   });
 }
 
-/* ---------- پیش‌نمایش ---------- */
-function renderPreviewControls() {
-  var season = state.settings.season;
-  qa('.season-pill').forEach(function (b) {
-    b.classList.toggle('active', b.dataset.season === season);
-  });
-  var auto = q('#pillAuto small');
-  var det = U.THEMES[U.detectSeason()];
-  auto.textContent = 'فعلی: ' + det.name;
-  qa('.seg button[data-layout]').forEach(function (b) {
-    b.classList.toggle('active', b.dataset.layout === state.settings.layout);
-  });
-  qa('.seg button[data-styleb]').forEach(function (b) {
-    b.classList.toggle('active', b.dataset.styleb === activeStyle());
-  });
-  $('pillMobile').classList.toggle('active', state.settings.mobile !== false);
+/* ---------- پیش‌نمایش — موتور قالب حرفه‌ای ---------- */
+var activePageIdx = 1;
+var bgImportFmt = null;
+
+var LAYOUT_NAMES = { table: 'جدولی', cards: 'کارتی', editorial: 'مجله‌ای' };
+var CAT_NAMES = { seasonal: 'فصلی', occasion: 'مناسبتی', permanent: 'تجاری' };
+
+function tplThumbInner(t) {
+  var P = t.palette;
+  var pref = t.layouts.preferred;
+  if (pref === 'table') {
+    return '<span class="tt-bar" style="background:' + P.primary + '"></span>' +
+      '<span class="tt-line tt-l1"></span><span class="tt-line tt-l2" style="left:34%"></span>' +
+      '<span class="tt-line tt-l2" style="left:56%"></span>';
+  }
+  if (pref === 'editorial') {
+    return '<span class="tt-bar" style="background:' + P.primary + ';left:52%"></span>' +
+      '<span class="tt-grid"><span class="tt-cell c1"></span><span class="tt-cell c2"></span></span>';
+  }
+  return '<span class="tt-bar" style="background:' + P.primary + '"></span>' +
+    '<span class="tt-grid"><span class="tt-cell c2"></span><span class="tt-cell c1"></span><span class="tt-cell c2"></span></span>';
 }
+
+function renderTplGallery() {
+  var g = $('tplGallery');
+  var html = '';
+  T.all().forEach(function (t) {
+    var active = state.settings.template === t.id;
+    var chip = t.status === 'ready'
+      ? '<span class="tpl-chip ready">کامل</span>'
+      : '<span class="tpl-chip">در انتظار پس‌زمینه</span>';
+    html += '<button type="button" class="tpl-card' + (active ? ' active' : '') + '" data-tpl="' + t.id + '" title="' + esc(t.desc) + '">' +
+      '<span class="tpl-thumb"><span class="tt-bg" style="background:' + T.fallbackBgCss(t) + '"></span>' + tplThumbInner(t) + '</span>' +
+      '<span class="tpl-info"><span class="tpl-name">' + esc(t.name) + chip + '</span>' +
+      '<span class="tpl-desc">' + esc(t.desc) + '</span>' +
+      '<span class="tpl-chips"><span class="tpl-chip cat">' + (CAT_NAMES[t.category] || t.category) + '</span>' +
+      '<span class="tpl-chip">' + (LAYOUT_NAMES[t.layouts.preferred] || t.layouts.preferred) + '</span>' +
+      '<span class="tpl-chip">' + U.faDigits(T.FORMAT_KEYS.length) + ' قالب‌بندی</span></span>' +
+      '</span></button>';
+  });
+  g.innerHTML = html;
+}
+
+function syncAdvancedInputs() {
+  var pv = state.settings.preview || (state.settings.preview = {});
+  var set = function (id, val) {
+    var el = $(id);
+    if (el && document.activeElement !== el) el.value = val;
+  };
+  set('a-docTitle', state.settings.docTitle || '');
+  set('a-promo', pv.promo || '');
+  ['showBrand', 'showWarranty', 'showUnit', 'showCode', 'showImages', 'showDate', 'currencyWord'].forEach(function (k) {
+    var el = $('a-' + k);
+    if (el) el.checked = k === 'showCode' ? pv[k] === true : pv[k] !== false;
+  });
+  ['fontScale', 'density', 'contentPad'].forEach(function (k) {
+    var v0 = pv[k] == null ? 1 : pv[k];
+    set('a-' + k, v0);
+    var v = $('v-' + k);
+    if (v) v.textContent = '×' + U.faDigits(String(Math.round(v0 * 100) / 100));
+  });
+}
+
+function renderBgSlots() {
+  var tpl = T.safe(state.settings.template);
+  var box = $('bgSlots');
+  var slot = (state.settings.backgrounds || {})[tpl.id] || {};
+  var html = '';
+  T.FORMAT_KEYS.forEach(function (fk) {
+    var f = T.fmt(fk);
+    var has = !!slot[fk];
+    var styleAttr = has ? ' class="bprev has" style="background-image:url(\'' + slot[fk] + '\')"' : ' class="bprev"';
+    html += '<div class="bg-slot" data-fmt="' + fk + '">' +
+      '<div' + styleAttr + '>' +
+      (has ? '' : icon('image', 18) + '<span>جایگزین امن فعال است</span>') + '</div>' +
+      '<div class="bname"><span>' + f.name + '</span><span style="font-size:9px;color:#94a3b8;direction:ltr">' + f.rw + '×' + f.rh + '</span></div>' +
+      '<div class="bbtns">' +
+      (has
+        ? '<button class="btn btn-outline btn-sm" data-act="replace">جایگزینی</button>' +
+        '<button class="btn btn-danger btn-sm" data-act="remove">حذف</button>'
+        : '<button class="btn btn-primary btn-sm" data-act="import">وارد کردن تصویر</button>') +
+      '</div></div>';
+  });
+  box.innerHTML = html;
+}
+
+function renderPreviewControls() {
+  renderTplGallery();
+  qa('#formatSeg button').forEach(function (b) {
+    b.classList.toggle('active', b.dataset.format === state.settings.format);
+  });
+  var tpl = T.safe(state.settings.template);
+  qa('#layoutSeg button').forEach(function (b) {
+    var ok = tpl.layouts.supported.indexOf(b.dataset.layout) >= 0;
+    b.disabled = !ok;
+    b.classList.toggle('active', ok && state.settings.layout === b.dataset.layout);
+  });
+  syncAdvancedInputs();
+  renderBgSlots();
+}
+
+/* ناوبری صفحات — renderDoc پس از هر رندر تعداد را اعلام می‌کند */
+function pageNavRefresh(total) {
+  var ind = $('pgInd');
+  if (!ind) return;
+  if (activePageIdx > total) activePageIdx = total;
+  if (activePageIdx < 1) activePageIdx = 1;
+  ind.textContent = 'صفحهٔ ' + U.faDigits(activePageIdx) + ' از ' + U.faDigits(total);
+  $('pgPrev').disabled = activePageIdx <= 1;
+  $('pgNext').disabled = activePageIdx >= total;
+}
+function gotoPage(i) {
+  var pages = docRoot.querySelectorAll('.page');
+  if (!pages.length) return;
+  activePageIdx = Math.max(1, Math.min(i, pages.length));
+  pages[activePageIdx - 1].scrollIntoView({ behavior: 'smooth', block: 'start' });
+  pageNavRefresh(pages.length);
+}
+
+function ensurePreviewSettings() {
+  if (!state.settings.preview) state.settings.preview = {};
+  if (!state.settings.backgrounds) state.settings.backgrounds = {};
+}
+
 function bindPreview() {
-  qa('.season-pill').forEach(function (b) {
+  $('tplGallery').addEventListener('click', function (e) {
+    var card = e.target.closest ? e.target.closest('.tpl-card') : null;
+    if (!card) return;
+    state.settings.template = card.dataset.tpl;
+    state.settings.layout = T.safeLayoutFor(T.safe(state.settings.template), state.settings.layout);
+    persist(); renderAll();
+  });
+  qa('#formatSeg button').forEach(function (b) {
     b.addEventListener('click', function () {
-      state.settings.season = b.dataset.season;
+      state.settings.format = b.dataset.format;
+      state.settings.mobile = b.dataset.format === 'mobile';
       persist(); renderAll();
     });
   });
-  qa('.seg button[data-layout]').forEach(function (b) {
+  qa('#layoutSeg button').forEach(function (b) {
     b.addEventListener('click', function () {
+      if (b.disabled) return;
       state.settings.layout = b.dataset.layout;
       persist(); renderAll();
     });
   });
-  qa('.seg button[data-styleb]').forEach(function (b) {
-    b.addEventListener('click', function () {
-      state.settings.style = b.dataset.styleb;
-      persist(); renderAll();
+  $('pgPrev').addEventListener('click', function () { gotoPage(activePageIdx - 1); });
+  $('pgNext').addEventListener('click', function () { gotoPage(activePageIdx + 1); });
+  $('advToggle').addEventListener('click', function () {
+    var open = $('advBody').hidden;
+    $('advBody').hidden = !open;
+    $('bgSlots').hidden = !open;
+    $('bgNote').hidden = !open;
+    $('advState').textContent = open ? 'بستن' : 'نمایش';
+  });
+  $('a-docTitle').addEventListener('input', function () {
+    state.settings.docTitle = this.value;
+    var f = $('f-docTitle'); if (f && document.activeElement !== f) f.value = this.value;
+    persist(); scheduleDocRender();
+  });
+  $('a-promo').addEventListener('input', function () {
+    ensurePreviewSettings();
+    state.settings.preview.promo = this.value;
+    persist(); scheduleDocRender();
+  });
+  ['showBrand', 'showWarranty', 'showUnit', 'showCode', 'showImages', 'showDate', 'currencyWord'].forEach(function (k) {
+    $('a-' + k).addEventListener('change', function () {
+      ensurePreviewSettings();
+      state.settings.preview[k] = this.checked;
+      persist(); scheduleDocRender();
     });
   });
-  $('pillMobile').addEventListener('click', function () {
-    state.settings.mobile = state.settings.mobile === false; /* toggle */
-    persist(); renderAll();
+  ['fontScale', 'density', 'contentPad'].forEach(function (k) {
+    $('a-' + k).addEventListener('input', function () {
+      ensurePreviewSettings();
+      state.settings.preview[k] = Math.round(parseFloat(this.value) * 100) / 100;
+      var v = $('v-' + k);
+      if (v) v.textContent = '×' + U.faDigits(String(state.settings.preview[k]));
+      persist(); scheduleDocRender();
+    });
   });
+
+  /* مدیریت پس‌زمینه: وارد/جایگزینی/حذف برای هر قالب‌بندیِ قالب فعلی */
+  var file = document.createElement('input');
+  file.type = 'file';
+  file.accept = 'image/*';
+  file.style.display = 'none';
+  file.id = 'bgFile';
+  document.body.appendChild(file);
+  $('bgSlots').addEventListener('click', function (e) {
+    var btn = e.target.closest ? e.target.closest('button[data-act]') : null;
+    if (!btn) return;
+    var slot = e.target.closest('.bg-slot');
+    var fmtKey = slot ? slot.dataset.fmt : null;
+    var tpl = T.safe(state.settings.template);
+    ensurePreviewSettings();
+    if (btn.dataset.act === 'remove') {
+      if (state.settings.backgrounds[tpl.id]) {
+        delete state.settings.backgrounds[tpl.id][fmtKey];
+        persist(); renderAll();
+        toast('پس‌زمینه حذف شد — جایگزین امن فعال شد');
+      }
+      return;
+    }
+    bgImportFmt = fmtKey;
+    file.click();
+  });
+  file.addEventListener('change', function () {
+    var f = this.files && this.files[0];
+    this.value = '';
+    if (!f || !bgImportFmt) return;
+    if (!/^image\//i.test(f.type)) { toast('فقط فایل تصویری مجاز است', 'err'); return; }
+    showOverlay('در حال پردازش پس‌زمینه…');
+    processImage(f, { maxDim: 1800, quality: 0.82 }).then(function (d) {
+      var tpl = T.safe(state.settings.template);
+      ensurePreviewSettings();
+      if (!state.settings.backgrounds[tpl.id]) state.settings.backgrounds[tpl.id] = {};
+      state.settings.backgrounds[tpl.id][bgImportFmt] = d;
+      persist(); renderAll(); hideOverlay();
+      toast('پس‌زمینه ثبت شد');
+    }).catch(function () {
+      hideOverlay(); toast('خواندن تصویر ناموفق بود', 'err');
+    });
+  });
+
   $('btnPDF').addEventListener('click', exportPDF);
+  $('btnPNG').addEventListener('click', exportPNG);
+  $('btnZIP').addEventListener('click', exportZIP);
   $('btnPrint').addEventListener('click', printDoc);
   $('btnExcel').addEventListener('click', exportXLSX);
   $('btnPPT').addEventListener('click', exportPPTX);
@@ -4321,12 +5227,19 @@ function refreshPortableStatus() {
   }
   /* پارامترهای URL برای تولید نمونه: ?print=1&season=spring&style=lux */
   var params = new URLSearchParams(location.search);
+  var tplP = params.get('template');
+  if (tplP && T.get(tplP)) state.settings.template = tplP;
+  var fmtP = params.get('format');
+  if (fmtP && T.FORMAT_KEYS.indexOf(fmtP) >= 0) {
+    state.settings.format = fmtP;
+    state.settings.mobile = fmtP === 'mobile';
+  }
+  var layP = params.get('layout');
+  if (layP === 'table' || layP === 'cards' || layP === 'editorial') state.settings.layout = layP;
   var sp = params.get('season');
   if (sp && U.THEMES[sp]) state.settings.season = sp;
   var stp = params.get('style');
   if (stp && U.STYLES[stp]) state.settings.style = stp;
-  var lay = params.get('layout');
-  if (lay === 'table' || lay === 'cards') state.settings.layout = lay;
   if (params.get('print') === '1') {
     document.body.classList.add('printonly');
     document.body.insertAdjacentHTML('beforeend',
@@ -4350,7 +5263,7 @@ function refreshPortableStatus() {
     el.style.display = 'inline-flex';
   });
   $('brandMark').innerHTML = icon('sparkle', 18);
-  $('previewNote').textContent = 'مشخصات شرکت به‌صورت خودکار در پانویس هر صفحه درج می‌شود. هر «سبک» با هر ۴ «تم فصلی» ترکیب می‌شود (۱۶ حالت). با گزینهٔ «موبایل» صفحه‌ها باریک و هم‌اندازهٔ گوشی می‌شوند تا مشخصات و قیمت‌ها بدون زوم و فقط با اسکرول خوانده شوند؛ برای چاپ کاغذی A4 آن را خاموش کنید. برای PDF با متن قابل جست‌وجو از «چاپ / ذخیرهٔ PDF» استفاده کنید (در سبک تیره، گزینهٔ چاپ پس‌زمینه را فعال کنید).';
+  $('previewNote').textContent = 'پیش‌نمایش همان خروجی واقعی است: همان قالب، پس‌زمینه، فونت و صفحه‌بندی در PDF/PNG/ZIP می‌رود. ۳ قالب مرجع کامل، ۲۰ قالب کاتالوگی (با جایگزین امن فعال، آمادهٔ پس‌زمینهٔ شما). برای PDF با متن قابل جست‌وجو از «چاپ» استفاده کنید.';
 
   renderAll();
   switchTab('company');

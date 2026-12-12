@@ -74,9 +74,6 @@ function renderCompanyForm() {
   $('logoPick').style.display = 'inline-flex';
   $('logoRemove').style.display = c.logo ? 'inline-flex' : 'none';
   $('f-currency').value = state.settings.currency;
-  $('f-season').value = state.settings.season;
-  $('f-style').value = activeStyle();
-  $('f-mobile').checked = state.settings.mobile !== false;
   $('f-docTitle').value = state.settings.docTitle;
   renderDemoBar();
 }
@@ -91,18 +88,6 @@ function bindCompanyForm() {
   });
   $('f-currency').addEventListener('change', function () {
     state.settings.currency = this.value; persist(); renderAll();
-  });
-  $('f-season').addEventListener('change', function () {
-    state.settings.season = this.value; persist(); renderAll();
-  });
-  $('f-style').addEventListener('change', function () {
-    state.settings.style = this.value; persist(); renderAll();
-  });
-  $('f-mobile').addEventListener('change', function () {
-    state.settings.mobile = this.checked; persist(); renderAll();
-    toast(this.checked
-      ? 'نسخهٔ موبایل روشن شد: صفحه‌ها هم‌اندازهٔ گوشی — خواندن بدون زوم'
-      : 'نسخهٔ چاپی A4 روشن شد (مناسب کاغذ)');
   });
   $('f-docTitle').addEventListener('input', function () {
     state.settings.docTitle = this.value; persist(); scheduleDocRender();
@@ -316,6 +301,7 @@ function openProductModal(p) {
   var m = $('prodBack');
   m.querySelector('.m-title').textContent = p ? 'ویرایش محصول' : 'محصول جدید';
   $('p-name').value = p ? (p.name || '') : '';
+  $('p-code').value = p ? (p.code || '') : '';
   $('p-cat').innerHTML = '<option value="">— بدون دسته —</option>' +
     state.categories.map(function (c) { return '<option value="' + c.id + '">' + esc(c.name) + '</option>'; }).join('');
   $('p-cat').value = p && p.catId && catName(p.catId) ? p.catId : '';
@@ -407,6 +393,7 @@ function bindProductModal() {
       unit: $('p-unit').value.trim(),
       brand: $('p-brand').value.trim(),
       warranty: $('p-warranty').value.trim(),
+      code: $('p-code').value.trim(),
       available: $('p-avail').checked,
       desc: $('p-desc').value.trim(),
       photo: productPhotoData,
@@ -419,47 +406,234 @@ function bindProductModal() {
   });
 }
 
-/* ---------- پیش‌نمایش ---------- */
-function renderPreviewControls() {
-  var season = state.settings.season;
-  qa('.season-pill').forEach(function (b) {
-    b.classList.toggle('active', b.dataset.season === season);
-  });
-  var auto = q('#pillAuto small');
-  var det = U.THEMES[U.detectSeason()];
-  auto.textContent = 'فعلی: ' + det.name;
-  qa('.seg button[data-layout]').forEach(function (b) {
-    b.classList.toggle('active', b.dataset.layout === state.settings.layout);
-  });
-  qa('.seg button[data-styleb]').forEach(function (b) {
-    b.classList.toggle('active', b.dataset.styleb === activeStyle());
-  });
-  $('pillMobile').classList.toggle('active', state.settings.mobile !== false);
+/* ---------- پیش‌نمایش — موتور قالب حرفه‌ای ---------- */
+var activePageIdx = 1;
+var bgImportFmt = null;
+
+var LAYOUT_NAMES = { table: 'جدولی', cards: 'کارتی', editorial: 'مجله‌ای' };
+var CAT_NAMES = { seasonal: 'فصلی', occasion: 'مناسبتی', permanent: 'تجاری' };
+
+function tplThumbInner(t) {
+  var P = t.palette;
+  var pref = t.layouts.preferred;
+  if (pref === 'table') {
+    return '<span class="tt-bar" style="background:' + P.primary + '"></span>' +
+      '<span class="tt-line tt-l1"></span><span class="tt-line tt-l2" style="left:34%"></span>' +
+      '<span class="tt-line tt-l2" style="left:56%"></span>';
+  }
+  if (pref === 'editorial') {
+    return '<span class="tt-bar" style="background:' + P.primary + ';left:52%"></span>' +
+      '<span class="tt-grid"><span class="tt-cell c1"></span><span class="tt-cell c2"></span></span>';
+  }
+  return '<span class="tt-bar" style="background:' + P.primary + '"></span>' +
+    '<span class="tt-grid"><span class="tt-cell c2"></span><span class="tt-cell c1"></span><span class="tt-cell c2"></span></span>';
 }
+
+function renderTplGallery() {
+  var g = $('tplGallery');
+  var html = '';
+  T.all().forEach(function (t) {
+    var active = state.settings.template === t.id;
+    var chip = t.status === 'ready'
+      ? '<span class="tpl-chip ready">کامل</span>'
+      : '<span class="tpl-chip">در انتظار پس‌زمینه</span>';
+    html += '<button type="button" class="tpl-card' + (active ? ' active' : '') + '" data-tpl="' + t.id + '" title="' + esc(t.desc) + '">' +
+      '<span class="tpl-thumb"><span class="tt-bg" style="background:' + T.fallbackBgCss(t) + '"></span>' + tplThumbInner(t) + '</span>' +
+      '<span class="tpl-info"><span class="tpl-name">' + esc(t.name) + chip + '</span>' +
+      '<span class="tpl-desc">' + esc(t.desc) + '</span>' +
+      '<span class="tpl-chips"><span class="tpl-chip cat">' + (CAT_NAMES[t.category] || t.category) + '</span>' +
+      '<span class="tpl-chip">' + (LAYOUT_NAMES[t.layouts.preferred] || t.layouts.preferred) + '</span>' +
+      '<span class="tpl-chip">' + U.faDigits(T.FORMAT_KEYS.length) + ' قالب‌بندی</span></span>' +
+      '</span></button>';
+  });
+  g.innerHTML = html;
+}
+
+function syncAdvancedInputs() {
+  var pv = state.settings.preview || (state.settings.preview = {});
+  var set = function (id, val) {
+    var el = $(id);
+    if (el && document.activeElement !== el) el.value = val;
+  };
+  set('a-docTitle', state.settings.docTitle || '');
+  set('a-promo', pv.promo || '');
+  ['showBrand', 'showWarranty', 'showUnit', 'showCode', 'showImages', 'showDate', 'currencyWord'].forEach(function (k) {
+    var el = $('a-' + k);
+    if (el) el.checked = k === 'showCode' ? pv[k] === true : pv[k] !== false;
+  });
+  ['fontScale', 'density', 'contentPad'].forEach(function (k) {
+    var v0 = pv[k] == null ? 1 : pv[k];
+    set('a-' + k, v0);
+    var v = $('v-' + k);
+    if (v) v.textContent = '×' + U.faDigits(String(Math.round(v0 * 100) / 100));
+  });
+}
+
+function renderBgSlots() {
+  var tpl = T.safe(state.settings.template);
+  var box = $('bgSlots');
+  var slot = (state.settings.backgrounds || {})[tpl.id] || {};
+  var html = '';
+  T.FORMAT_KEYS.forEach(function (fk) {
+    var f = T.fmt(fk);
+    var has = !!slot[fk];
+    var styleAttr = has ? ' class="bprev has" style="background-image:url(\'' + slot[fk] + '\')"' : ' class="bprev"';
+    html += '<div class="bg-slot" data-fmt="' + fk + '">' +
+      '<div' + styleAttr + '>' +
+      (has ? '' : icon('image', 18) + '<span>جایگزین امن فعال است</span>') + '</div>' +
+      '<div class="bname"><span>' + f.name + '</span><span style="font-size:9px;color:#94a3b8;direction:ltr">' + f.rw + '×' + f.rh + '</span></div>' +
+      '<div class="bbtns">' +
+      (has
+        ? '<button class="btn btn-outline btn-sm" data-act="replace">جایگزینی</button>' +
+        '<button class="btn btn-danger btn-sm" data-act="remove">حذف</button>'
+        : '<button class="btn btn-primary btn-sm" data-act="import">وارد کردن تصویر</button>') +
+      '</div></div>';
+  });
+  box.innerHTML = html;
+}
+
+function renderPreviewControls() {
+  renderTplGallery();
+  qa('#formatSeg button').forEach(function (b) {
+    b.classList.toggle('active', b.dataset.format === state.settings.format);
+  });
+  var tpl = T.safe(state.settings.template);
+  qa('#layoutSeg button').forEach(function (b) {
+    var ok = tpl.layouts.supported.indexOf(b.dataset.layout) >= 0;
+    b.disabled = !ok;
+    b.classList.toggle('active', ok && state.settings.layout === b.dataset.layout);
+  });
+  syncAdvancedInputs();
+  renderBgSlots();
+}
+
+/* ناوبری صفحات — renderDoc پس از هر رندر تعداد را اعلام می‌کند */
+function pageNavRefresh(total) {
+  var ind = $('pgInd');
+  if (!ind) return;
+  if (activePageIdx > total) activePageIdx = total;
+  if (activePageIdx < 1) activePageIdx = 1;
+  ind.textContent = 'صفحهٔ ' + U.faDigits(activePageIdx) + ' از ' + U.faDigits(total);
+  $('pgPrev').disabled = activePageIdx <= 1;
+  $('pgNext').disabled = activePageIdx >= total;
+}
+function gotoPage(i) {
+  var pages = docRoot.querySelectorAll('.page');
+  if (!pages.length) return;
+  activePageIdx = Math.max(1, Math.min(i, pages.length));
+  pages[activePageIdx - 1].scrollIntoView({ behavior: 'smooth', block: 'start' });
+  pageNavRefresh(pages.length);
+}
+
+function ensurePreviewSettings() {
+  if (!state.settings.preview) state.settings.preview = {};
+  if (!state.settings.backgrounds) state.settings.backgrounds = {};
+}
+
 function bindPreview() {
-  qa('.season-pill').forEach(function (b) {
+  $('tplGallery').addEventListener('click', function (e) {
+    var card = e.target.closest ? e.target.closest('.tpl-card') : null;
+    if (!card) return;
+    state.settings.template = card.dataset.tpl;
+    state.settings.layout = T.safeLayoutFor(T.safe(state.settings.template), state.settings.layout);
+    persist(); renderAll();
+  });
+  qa('#formatSeg button').forEach(function (b) {
     b.addEventListener('click', function () {
-      state.settings.season = b.dataset.season;
+      state.settings.format = b.dataset.format;
+      state.settings.mobile = b.dataset.format === 'mobile';
       persist(); renderAll();
     });
   });
-  qa('.seg button[data-layout]').forEach(function (b) {
+  qa('#layoutSeg button').forEach(function (b) {
     b.addEventListener('click', function () {
+      if (b.disabled) return;
       state.settings.layout = b.dataset.layout;
       persist(); renderAll();
     });
   });
-  qa('.seg button[data-styleb]').forEach(function (b) {
-    b.addEventListener('click', function () {
-      state.settings.style = b.dataset.styleb;
-      persist(); renderAll();
+  $('pgPrev').addEventListener('click', function () { gotoPage(activePageIdx - 1); });
+  $('pgNext').addEventListener('click', function () { gotoPage(activePageIdx + 1); });
+  $('advToggle').addEventListener('click', function () {
+    var open = $('advBody').hidden;
+    $('advBody').hidden = !open;
+    $('bgSlots').hidden = !open;
+    $('bgNote').hidden = !open;
+    $('advState').textContent = open ? 'بستن' : 'نمایش';
+  });
+  $('a-docTitle').addEventListener('input', function () {
+    state.settings.docTitle = this.value;
+    var f = $('f-docTitle'); if (f && document.activeElement !== f) f.value = this.value;
+    persist(); scheduleDocRender();
+  });
+  $('a-promo').addEventListener('input', function () {
+    ensurePreviewSettings();
+    state.settings.preview.promo = this.value;
+    persist(); scheduleDocRender();
+  });
+  ['showBrand', 'showWarranty', 'showUnit', 'showCode', 'showImages', 'showDate', 'currencyWord'].forEach(function (k) {
+    $('a-' + k).addEventListener('change', function () {
+      ensurePreviewSettings();
+      state.settings.preview[k] = this.checked;
+      persist(); scheduleDocRender();
     });
   });
-  $('pillMobile').addEventListener('click', function () {
-    state.settings.mobile = state.settings.mobile === false; /* toggle */
-    persist(); renderAll();
+  ['fontScale', 'density', 'contentPad'].forEach(function (k) {
+    $('a-' + k).addEventListener('input', function () {
+      ensurePreviewSettings();
+      state.settings.preview[k] = Math.round(parseFloat(this.value) * 100) / 100;
+      var v = $('v-' + k);
+      if (v) v.textContent = '×' + U.faDigits(String(state.settings.preview[k]));
+      persist(); scheduleDocRender();
+    });
   });
+
+  /* مدیریت پس‌زمینه: وارد/جایگزینی/حذف برای هر قالب‌بندیِ قالب فعلی */
+  var file = document.createElement('input');
+  file.type = 'file';
+  file.accept = 'image/*';
+  file.style.display = 'none';
+  file.id = 'bgFile';
+  document.body.appendChild(file);
+  $('bgSlots').addEventListener('click', function (e) {
+    var btn = e.target.closest ? e.target.closest('button[data-act]') : null;
+    if (!btn) return;
+    var slot = e.target.closest('.bg-slot');
+    var fmtKey = slot ? slot.dataset.fmt : null;
+    var tpl = T.safe(state.settings.template);
+    ensurePreviewSettings();
+    if (btn.dataset.act === 'remove') {
+      if (state.settings.backgrounds[tpl.id]) {
+        delete state.settings.backgrounds[tpl.id][fmtKey];
+        persist(); renderAll();
+        toast('پس‌زمینه حذف شد — جایگزین امن فعال شد');
+      }
+      return;
+    }
+    bgImportFmt = fmtKey;
+    file.click();
+  });
+  file.addEventListener('change', function () {
+    var f = this.files && this.files[0];
+    this.value = '';
+    if (!f || !bgImportFmt) return;
+    if (!/^image\//i.test(f.type)) { toast('فقط فایل تصویری مجاز است', 'err'); return; }
+    showOverlay('در حال پردازش پس‌زمینه…');
+    processImage(f, { maxDim: 1800, quality: 0.82 }).then(function (d) {
+      var tpl = T.safe(state.settings.template);
+      ensurePreviewSettings();
+      if (!state.settings.backgrounds[tpl.id]) state.settings.backgrounds[tpl.id] = {};
+      state.settings.backgrounds[tpl.id][bgImportFmt] = d;
+      persist(); renderAll(); hideOverlay();
+      toast('پس‌زمینه ثبت شد');
+    }).catch(function () {
+      hideOverlay(); toast('خواندن تصویر ناموفق بود', 'err');
+    });
+  });
+
   $('btnPDF').addEventListener('click', exportPDF);
+  $('btnPNG').addEventListener('click', exportPNG);
+  $('btnZIP').addEventListener('click', exportZIP);
   $('btnPrint').addEventListener('click', printDoc);
   $('btnExcel').addEventListener('click', exportXLSX);
   $('btnPPT').addEventListener('click', exportPPTX);
@@ -668,12 +842,19 @@ function refreshPortableStatus() {
   }
   /* پارامترهای URL برای تولید نمونه: ?print=1&season=spring&style=lux */
   var params = new URLSearchParams(location.search);
+  var tplP = params.get('template');
+  if (tplP && T.get(tplP)) state.settings.template = tplP;
+  var fmtP = params.get('format');
+  if (fmtP && T.FORMAT_KEYS.indexOf(fmtP) >= 0) {
+    state.settings.format = fmtP;
+    state.settings.mobile = fmtP === 'mobile';
+  }
+  var layP = params.get('layout');
+  if (layP === 'table' || layP === 'cards' || layP === 'editorial') state.settings.layout = layP;
   var sp = params.get('season');
   if (sp && U.THEMES[sp]) state.settings.season = sp;
   var stp = params.get('style');
   if (stp && U.STYLES[stp]) state.settings.style = stp;
-  var lay = params.get('layout');
-  if (lay === 'table' || lay === 'cards') state.settings.layout = lay;
   if (params.get('print') === '1') {
     document.body.classList.add('printonly');
     document.body.insertAdjacentHTML('beforeend',
@@ -697,7 +878,7 @@ function refreshPortableStatus() {
     el.style.display = 'inline-flex';
   });
   $('brandMark').innerHTML = icon('sparkle', 18);
-  $('previewNote').textContent = 'مشخصات شرکت به‌صورت خودکار در پانویس هر صفحه درج می‌شود. هر «سبک» با هر ۴ «تم فصلی» ترکیب می‌شود (۱۶ حالت). با گزینهٔ «موبایل» صفحه‌ها باریک و هم‌اندازهٔ گوشی می‌شوند تا مشخصات و قیمت‌ها بدون زوم و فقط با اسکرول خوانده شوند؛ برای چاپ کاغذی A4 آن را خاموش کنید. برای PDF با متن قابل جست‌وجو از «چاپ / ذخیرهٔ PDF» استفاده کنید (در سبک تیره، گزینهٔ چاپ پس‌زمینه را فعال کنید).';
+  $('previewNote').textContent = 'پیش‌نمایش همان خروجی واقعی است: همان قالب، پس‌زمینه، فونت و صفحه‌بندی در PDF/PNG/ZIP می‌رود. ۳ قالب مرجع کامل، ۲۰ قالب کاتالوگی (با جایگزین امن فعال، آمادهٔ پس‌زمینهٔ شما). برای PDF با متن قابل جست‌وجو از «چاپ» استفاده کنید.';
 
   renderAll();
   switchTab('company');

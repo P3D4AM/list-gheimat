@@ -31,9 +31,9 @@ CSS_TOKENS = {'__FONT_400__': 'Regular', '__FONT_500__': 'Medium', '__FONT_700__
 # ترتیب درج اسکریپت‌ها مهم است (وابستگی خطی؛ بدون سیستم ماژول)
 # storage.js باید قبل از core.js باشد (core از LGStore استفاده می‌کند — فاز ۲ Portable).
 JS_PARTS = [
-    'modules/utils.js', 'modules/validation.js',
+    'modules/utils.js', 'modules/validation.js', 'modules/templates.js',
     'modules/storage.js', 'modules/demo-assets.js', 'modules/core.js', 'modules/demo.js',
-    'exporters/xlsx.js', 'exporters/pdf.js', 'exporters/pptx.js',
+    'exporters/xlsx.js', 'exporters/pdf.js', 'exporters/pptx.js', 'exporters/zip.js',
     'modules/render.js', 'modules/export.js', 'modules/ui.js',
 ]
 

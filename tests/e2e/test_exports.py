@@ -79,6 +79,8 @@ def run():
         ok('Pages:' in info, 'pdfinfo فایل را باز کرد')
         pages_n = int([l for l in info.splitlines() if l.startswith('Pages:')][0].split(':')[1])
         ok(pages_n == doc_pages, f'تعداد صفحات PDF = صفحات سند ({pages_n} = {doc_pages})')
+        sz = [l for l in info.splitlines() if l.startswith('Page size:')][0]
+        ok('595' in sz and '841' in sz, f'ابعاد دقیق PDF = A4 عمودی ({sz.strip()})')
         # رندر صفحهٔ اول → نباید سفید/خالی باشد
         png = OUT / 'e2e-pdf-p1'
         subprocess.run(['pdftoppm', '-r', '40', '-jpeg', '-f', '1', '-l', '1',
@@ -142,6 +144,97 @@ print('XLSX-OK')
         ok(has_price, 'قیمت محصول در اسلایدها هست')
         ok('[Content_Types].xml' in names and 'ppt/presentation.xml' in names, 'ساختار OOXML کامل')
 
+        # ---------- PNG: ابعاد کامل قالب‌بندی ----------
+        print('== PNG (ابعاد رندر کامل) ==')
+        def png_size(path):
+            with open(path, 'rb') as f:
+                head = f.read(24)
+            assert head[:8] == b'\x89PNG\r\n\x1a\n', 'not png'
+            return int.from_bytes(head[16:20], 'big'), int.from_bytes(head[20:24], 'big')
+
+        page.evaluate("()=>{state.settings.format='a4p'; state.settings.mobile=false; renderDoc();}")
+        page.wait_for_timeout(400)
+        with page.expect_download(timeout=120_000) as dl:
+            page.click('#btnPNG')
+        png1 = OUT / 'e2e-export-png-a4p.png'
+        dl.value.save_as(str(png1))
+        w, h = png_size(png1)
+        ok((w, h) == (2480, 3508), f'PNG در رزولوشن کامل A4 عمودی ({w}×{h})')
+
+        page.evaluate("()=>{state.settings.format='mobile'; state.settings.mobile=true; renderDoc();}")
+        page.wait_for_timeout(400)
+        with page.expect_download(timeout=120_000) as dl:
+            page.click('#btnPNG')
+        png2 = OUT / 'e2e-export-png-mobile.png'
+        dl.value.save_as(str(png2))
+        w2, h2 = png_size(png2)
+        ok((w2, h2) == (1440, 2560), f'PNG در رزولوشن کامل موبایل ۹:۱۶ ({w2}×{h2})')
+
+        # ---------- ZIP تصاویر: همهٔ صفحات ----------
+        print('== ZIP تصاویر (همهٔ صفحات PNG) ==')
+        page.evaluate("()=>{state.settings.format='a4l'; state.settings.mobile=false; renderDoc();}")
+        page.wait_for_timeout(400)
+        zip_pages = page.evaluate('document.querySelectorAll("#docRoot .page").length')
+        with page.expect_download(timeout=300_000) as dl:
+            page.evaluate('exportZIP()')
+        zpath = OUT / 'e2e-export-zip.zip'
+        dl.value.save_as(str(zpath))
+        zf = zipfile.ZipFile(zpath)
+        ok(zf.testzip() is None, 'ZIP سالم است (CRC همهٔ اعضا)')
+        members = [m for m in zf.namelist() if m.endswith('.png')]
+        ok(len(members) == zip_pages, f'ZIP شامل همهٔ {zip_pages} صفحه است ({len(members)})')
+        import io
+        first = [m for m in members if m.endswith('صفحه-1.png') or m.endswith('1.png')]
+        if first:
+            data = zf.read(first[0])
+            wf = int.from_bytes(data[16:20], 'big')
+            hf = int.from_bytes(data[20:24], 'big')
+            ok((wf, hf) == (3508, 2480), f'صفحهٔ ۱ ZIP با رزولوشن A4 افقی ({wf}×{hf})')
+        else:
+            ok(False, 'عضو صفحهٔ ۱ در ZIP پیدا نشد: ' + str(members[:4]))
+
+        # ---------- PDF موبایل: ابعاد دقیق ----------
+        print('== PDF موبایل (ابعاد ۳۲۴×۵۷۶ pt) ==')
+        page.evaluate("()=>{state.settings.format='mobile'; state.settings.mobile=true; renderDoc();}")
+        page.wait_for_timeout(400)
+        with page.expect_download(timeout=180_000) as dl:
+            page.evaluate('exportPDF()')
+        pdfm = OUT / 'e2e-export-mobile.pdf'
+        dl.value.save_as(str(pdfm))
+        infom = subprocess.run(['pdfinfo', str(pdfm)], capture_output=True, text=True).stdout
+        szm = [l for l in infom.splitlines() if l.startswith('Page size:')][0]
+        ok('324' in szm and '576' in szm, f'PDF موبایل با ابعاد ۹:۱۶ ({szm.strip()})')
+
+        # ---------- PPTX: ابعاد اسلاید مطابق قالب‌بندی ----------
+        print('== PPTX (ابعاد اسلاید) ==')
+        page.evaluate("()=>{state.settings.format='a4p'; state.settings.mobile=false; renderDoc();}")
+        page.wait_for_timeout(400)
+        with page.expect_download(timeout=180_000) as dl:
+            page.evaluate('exportPPTX()')
+        pptx_p = OUT / 'e2e-export-portrait.pptx'
+        dl.value.save_as(str(pptx_p))
+        zp = zipfile.ZipFile(pptx_p)
+        pres = zp.read('ppt/presentation.xml').decode('utf-8', 'ignore')
+        import re as _re
+        m_ = _re.search(r'<p:sldSz cx="(\d+)" cy="(\d+)"', pres)
+        ok(m_ and int(m_.group(1)) < int(m_.group(2)), 'اسلاید PPTX عمودی برای قالب‌بندی A4 عمودی (cx<cy)')
+        ok('محصول آزمون تخفیف' in ' '.join(
+            zp.read(s).decode('utf-8', 'ignore') for s in zp.namelist()
+            if s.startswith('ppt/slides/slide') and s.endswith('.xml')), 'محصول آزمون در اسلایدهای عمودی هست')
+
+        # ---------- پیش‌نمایش = خروجی (یک رندر مشترک) ----------
+        print('== هم‌ارزی پیش‌نمایش و خروجی ==')
+        page.evaluate("()=>{state.settings.format='a4p'; state.settings.layout='table'; renderDoc();}")
+        page.wait_for_timeout(500)
+        doc_pages2 = page.evaluate('document.querySelectorAll("#docRoot .page").length')
+        with page.expect_download(timeout=180_000) as dl:
+            page.evaluate('exportPDF()')
+        pdfq = OUT / 'e2e-export-final.pdf'
+        dl.value.save_as(str(pdfq))
+        infoq = subprocess.run(['pdfinfo', str(pdfq)], capture_output=True, text=True).stdout
+        pages_q = int([l for l in infoq.splitlines() if l.startswith('Pages:')][0].split(':')[1])
+        ok(pages_q == doc_pages2, f'PDF همان صفحه‌بندی پیش‌نمایش را دارد ({pages_q} = {doc_pages2})')
+
         # ---------- ذخیره/بازیابی localStorage ----------
         print('== ذخیره و بازیابی داده‌ها ==')
         page.evaluate("state.products[0].name")
@@ -178,7 +271,7 @@ print('XLSX-OK')
         ok(big_pages >= 15, f'صفحه‌بندی ۳۰۰ محصولی انجام شد ({big_pages} صفحه)')
         ok(elapsed < 8, f'رندر سند ۳۰۰ محصولی سریع بود ({elapsed:.2f}s)')
         row_overflow = page.evaluate(
-            "(() => { const bad = [...document.querySelectorAll('.ptable')].filter(t=>t.scrollWidth > document.querySelector('.p-content').clientWidth + 2); return bad.length; })()")
+            "(() => { const bad = [...document.querySelectorAll('.ptable')].filter(t=>t.scrollWidth > document.querySelector('.rg-content').clientWidth + 2); return bad.length; })()")
         ok(row_overflow == 0, 'هیچ جدولی سرریز افقی ندارد')
 
         # خروجی PDF با ۳۰۰ محصول هم باید سالم باشد (چند ثانیه بیشتر طول می‌کشد)

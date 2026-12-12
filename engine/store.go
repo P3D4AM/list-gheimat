@@ -120,6 +120,12 @@ var migrations = []migration{
                         value TEXT NOT NULL
                 )`,
 	}},
+	/* v2 — موتور پیش‌نمایش حرفه‌ای: کد کالا در جدول محصولات.
+	   تنظیمات جدید (template/format/backgrounds/preview) در جدول key-value ذخیره می‌شوند
+	   و به مهاجرت ستون نیاز ندارند. */
+	{version: 2, name: "preview-engine-code", sql: []string{
+		`ALTER TABLE products ADD COLUMN code TEXT NOT NULL DEFAULT ''`,
+	}},
 }
 
 func (s *Store) migrate(lg *log.Logger) error {

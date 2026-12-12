@@ -12,7 +12,7 @@
   'use strict';
 
   /* ---------------- ثابت‌ها ---------------- */
-  var SCHEMA_VERSION = 1;           // نسخهٔ اسکیمای state اپ اصلی (فیلدهای v1.1.0)
+  var SCHEMA_VERSION = 2;           // v2: settings.template/format/backgrounds/preview + products.code (موتور پیش‌نمایش حرفه‌ای)
   var LANDING_SCHEMA_VERSION = 2;   // نسخهٔ اسکیمای دادهٔ لندینگ مناسبتی
 
   var MAX = {
@@ -41,7 +41,10 @@
   var CURRENCIES = ['toman', 'rial', 'usd', 'eur'];
   var SEASONS = ['auto', 'spring', 'summer', 'autumn', 'winter'];
   var STYLES = ['modern', 'minimal', 'lux', 'dark'];
-  var LAYOUTS = ['cards', 'table'];
+  var LAYOUTS = ['cards', 'table', 'editorial'];   /* v2: موتور سوم (مجله‌ای) */
+  var FORMAT_KEYS = ['a4p', 'a4l', 'mobile'];       /* v2: سه قالب‌بندی مستقل */
+  var PREVIEW_NUMS = { fontScale: [0.8, 1.25], density: [0.75, 1.3], contentPad: [0.5, 1.6] };
+  var MAX_CODE = 40;                                 /* کد کالا (SKU) */
 
   /* ---------------- ابزار پایه ---------------- */
   function type(v) { return Object.prototype.toString.call(v).slice(8, -1).toLowerCase(); }
@@ -147,15 +150,66 @@
     return c;
   }
 
+  /* پس‌زمینه‌های کاربر: { tplId: { a4p:img, a4l:img, mobile:img } } — فقط تصویر امن، سقف ۳ قالب‌بندی */
+  function validBackgrounds(raw) {
+    var out = {};
+    if (!isObj(raw)) return out;
+    Object.keys(raw).forEach(function (tid) {
+      if (typeof tid !== 'string' || tid.length > MAX.id || !/^[a-z0-9][a-z0-9\-]*$/.test(tid)) return;
+      var slot = raw[tid];
+      if (!isObj(slot)) return;
+      var clean = {};
+      FORMAT_KEYS.forEach(function (fk) {
+        if (isImage(slot[fk])) clean[fk] = slot[fk];
+      });
+      if (Object.keys(clean).length) out[tid] = clean;
+    });
+    return out;
+  }
+
+  /* تنظیمات پیش‌نمایش (کارت «تنظیمات پیشرفته») — همه با مقدار پیش‌فرض امن */
+  function validPreviewOpts(raw) {
+    var d = {
+      fontScale: 1, density: 1, contentPad: 1,
+      showBrand: true, showWarranty: true, showUnit: true, showCode: false,
+      showImages: true, showDate: true, currencyWord: true, promo: '',
+    };
+    if (!isObj(raw)) return d;
+    ['showBrand', 'showWarranty', 'showUnit', 'showCode', 'showImages', 'showDate', 'currencyWord']
+      .forEach(function (k) { d[k] = boolOr(raw[k], d[k]); });
+    Object.keys(PREVIEW_NUMS).forEach(function (k) {
+      var lo = PREVIEW_NUMS[k][0], hi = PREVIEW_NUMS[k][1];
+      d[k] = Math.round(num(raw[k], lo, hi, 1) * 100) / 100;
+    });
+    d.promo = cleanText(raw.promo, 200);
+    return d;
+  }
+
   function validSettings(raw) {
-    var s = { currency: 'toman', season: 'auto', layout: 'cards', style: 'modern', docTitle: 'لیست قیمت محصولات', mobile: true };
-    if (!isObj(raw)) return s;
+    var s = {
+      currency: 'toman', season: 'auto', layout: 'cards', style: 'modern',
+      docTitle: 'لیست قیمت محصولات', mobile: true,
+      /* v2 — موتور قالب */
+      template: null, format: null, backgrounds: {}, preview: validPreviewOpts(null),
+    };
+    if (!isObj(raw)) { s.template = 'modern-geometric'; s.format = 'a4p'; return s; }
     if (CURRENCIES.indexOf(raw.currency) >= 0) s.currency = raw.currency;
     if (SEASONS.indexOf(raw.season) >= 0) s.season = raw.season;
     if (LAYOUTS.indexOf(raw.layout) >= 0) s.layout = raw.layout;
     if (STYLES.indexOf(raw.style) >= 0) s.style = raw.style;
     if (raw.docTitle !== undefined) s.docTitle = cleanText(raw.docTitle, MAX.docTitle) || s.docTitle;
     s.mobile = boolOr(raw.mobile, true);
+    /* v2 */
+    if (typeof raw.template === 'string' && raw.template.length <= MAX.id &&
+      /^[a-z0-9][a-z0-9\-]*$/.test(raw.template)) s.template = raw.template;
+    else s.template = 'modern-geometric';
+    if (FORMAT_KEYS.indexOf(raw.format) >= 0) s.format = raw.format;
+    else if (raw.mobile === true) s.format = 'mobile';   /* مهاجرت: نسخهٔ قدیمی موبایل=روشن */
+    else if (raw.mobile === false) s.format = 'a4p';
+    else s.format = 'a4p';
+    s.backgrounds = validBackgrounds(raw.backgrounds);
+    s.preview = validPreviewOpts(raw.preview);
+    s.mobile = s.format === 'mobile';   /* mirror: برنامه‌های قدیمی mobile را می‌خوانند */
     return s;
   }
 
@@ -198,6 +252,7 @@
         available: boolOr(p.available, true),
         desc: cleanText(p.desc, MAX.desc),
         photo: isImage(p.photo) ? p.photo : '',
+        code: cleanText(p.code, MAX_CODE),   /* v2: کد کالا (اختیاری) */
       };
       out.push(item);
     }

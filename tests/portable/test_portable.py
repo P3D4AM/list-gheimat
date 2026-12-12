@@ -193,8 +193,8 @@ def phase_a():
     ok((PATH_A / 'ListGheimat').exists(), 'باینری در مسیر A کپی شد')
     with Engine(PATH_A) as eng:
         st, h = api(eng.port, 'GET', '/api/health')
-        ok(st == 200 and h.get('mode') == 'engine' and h.get('schemaVersion') == 1,
-           'health: mode=engine, schema=1')
+        ok(st == 200 and h.get('mode') == 'engine' and h.get('schemaVersion') == 2,
+           'health: mode=engine, schema=2 (Preview Engine)')
         ok((PATH_A / 'Data' / 'database' / 'list-gheimat.db').exists(), 'دیتابیس در اولین اجرا ساخته شد')
         ok((PATH_A / 'Data' / 'settings' / 'preferences.json').exists(), 'settings/preferences.json ساخته شد')
 
@@ -246,8 +246,8 @@ def phase_a():
         with zipfile.ZipFile(zpath) as z:
             names = z.namelist()
             mf = json.loads(z.read('manifest.json'))
-            ok('manifest.json' in names and mf['format'] == 1 and mf['schemaVersion'] == 1,
-               'manifest.json نسخه‌دار داخل ZIP')
+            ok('manifest.json' in names and mf['format'] == 1 and mf['schemaVersion'] == 2,
+               'manifest.json نسخه‌دار داخل ZIP (schema v2)')
             ok(any(n.startswith('images/products/') for n in names), 'عکس‌ها داخل ZIP هستند')
             ok(mf['counts']['products'] == counts0['products'] + 1, 'شمارش manifest درست است')
     ok(wait_lock_gone(PATH_A), 'قفل engine.lock پس از توقف تمیز حذف شد')

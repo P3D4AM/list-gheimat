@@ -1,217 +1,292 @@
 /* ------------------------------------------------------------------
- * Render — ساخت سند (صفحات A4) با صفحه‌بندی خودکار، تم فصلی و سبک طراحی
+ * Render — موتور ترکیب صفحات حرفه‌ای (فاز: Professional Preview Engine)
+ *
+ * معماری لایه‌ای:
+ *   Page shell  — پس‌زمینه (دارایی کاربر یا جایگزین امن) + مناطق امن محتوا
+ *   Layouts     — سه موتور مستقل: table / cards / editorial
+ *   Pagination  — اندازه‌گیری واقعی DOM (fits)؛ بدون محصول جاافتاده/بریده
+ *
+ * اصل: پیش‌نمایش و خروجی «یک» رندر هستند — آنچه کاربر می‌بیند همان است
+ * که در PDF/PNG/ZIP/PPTX می‌رود (Section 10/11).
  * ------------------------------------------------------------------ */
 'use strict';
 var VAL = window.PriceValidate;
+var T = window.LGTemplates;
 var docRoot, docScaleEl;
 
-/* درج امن تصویر: src فقط پس از اعتبارسنجی Data URL مجاز + escape صفت
-   (عمق دفاعی: حتی اگر اعتبارسنجی خطا کند، خروج از صفت ممکن نیست) */
+/* ---------------- کمکی امن ---------------- */
 function safeImg(src, cls) {
   var s = VAL.imgSrc(src);
   if (!s) return '';
   return '<img' + (cls ? ' class="' + cls + '"' : '') + ' src="' + esc(s) + '" alt="">';
 }
-
 function scheduleDocRender() { clearTimeout(scheduleDocRender._t); scheduleDocRender._t = setTimeout(renderDoc, 250); }
 
-/* ---------- نقش‌مایه‌های فصلی ---------- */
-function flower(x, y, r, op) {
-  var p = '';
-  for (var k = 0; k < 5; k++) {
-    var a = k * 72 / 180 * Math.PI;
-    p += '<circle cx="' + (x + r * Math.cos(a)).toFixed(1) + '" cy="' + (y + r * Math.sin(a)).toFixed(1) + '" r="' + (r * 0.62).toFixed(1) + '" fill="#fff" fill-opacity="' + op + '"/>';
-  }
-  p += '<circle cx="' + x + '" cy="' + y + '" r="' + (r * 0.4).toFixed(1) + '" fill="#fff" fill-opacity="' + (op + 0.15) + '"/>';
-  return p;
+/* ---------------- زمینهٔ رندر (Context) ---------------- */
+function buildRenderCtx() {
+  var s = state.settings;
+  var tpl = T.safe(s.template);
+  var format = T.FORMAT_KEYS.indexOf(s.format) >= 0 ? s.format : 'a4p';
+  var layout = T.safeLayoutFor(tpl, s.layout === 'table' ? 'table' : (s.layout === 'editorial' ? 'editorial' : 'cards'));
+  var f = T.fmt(format);
+  var pv = s.preview || {};
+  var regions = T.resolveRegions(tpl, format);
+  var fs = Math.max(8, 13.5 * (tpl.fonts.scale || 1) * (pv.fontScale || 1));
+  var dn = (pv.density || 1);
+  return {
+    tpl: tpl, format: format, layout: layout, f: f, pv: pv, regions: regions,
+    pageW: f.w, pageH: f.h,
+    fs: fs, dn: dn,
+    gap: (tpl.spacing.blockGap || 14) * dn,
+    palette: tpl.palette,
+    cardsPerRow: (tpl.cards && tpl.cards.perRow && tpl.cards.perRow[format]) || 1,
+  };
 }
-function snowflake(x, y, r, op) {
-  var p = '';
-  for (var k = 0; k < 3; k++) {
-    var a = k * 60;
-    p += '<line x1="' + (x - r) + '" y1="' + y + '" x2="' + (x + r) + '" y2="' + y + '" stroke="#fff" stroke-opacity="' + op + '" stroke-width="1.4" stroke-linecap="round" transform="rotate(' + a + ' ' + x + ' ' + y + ')"/>';
-  }
-  return p;
-}
-function motifsOf(key, y0) {
-  var s = '';
-  if (key === 'spring') {
-    var fx = [52, 150, 262, 371, 470, 585, 668, 748], fr = [7, 5, 8, 5.5, 7, 5, 8, 6];
-    for (var i = 0; i < fx.length; i++) s += flower(fx[i], y0 + 14 + (i % 3) * 4 - 4, fr[i], 0.22);
-  } else if (key === 'summer') {
-    var cx = 700, cy = y0 + 12;
-    s += '<circle cx="' + cx + '" cy="' + cy + '" r="9" fill="#fff" fill-opacity="0.3"/>';
-    for (var k = 0; k < 8; k++) {
-      var an = k * 45 * Math.PI / 180;
-      s += '<line x1="' + (cx + 12 * Math.cos(an)).toFixed(1) + '" y1="' + (cy + 12 * Math.sin(an)).toFixed(1) + '" x2="' + (cx + 17 * Math.cos(an)).toFixed(1) + '" y2="' + (cy + 17 * Math.sin(an)).toFixed(1) + '" stroke="#fff" stroke-opacity="0.38" stroke-width="1.6" stroke-linecap="round"/>';
-    }
-    s += '<path d="M24,' + (y0 + 26) + ' q14,-9 28,0 t28,0 t28,0 t28,0 t28,0 t28,0 t28,0 t28,0 t28,0 t28,0 t28,0 t28,0 t28,0 t28,0 t28,0 t28,0 t28,0 t28,0 t28,0 t28,0" fill="none" stroke="#fff" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>';
-    s += '<circle cx="60" cy="' + (y0 + 8) + '" r="3" fill="#fff" fill-opacity="0.35"/><circle cx="200" cy="' + (y0 + 6) + '" r="2.2" fill="#fff" fill-opacity="0.3"/><circle cx="380" cy="' + (y0 + 9) + '" r="2.6" fill="#fff" fill-opacity="0.3"/><circle cx="520" cy="' + (y0 + 6) + '" r="2" fill="#fff" fill-opacity="0.32"/>';
-  } else if (key === 'autumn') {
-    var lx = [70, 190, 300, 420, 540, 650, 740], lr = [22, 30, 18, 26, 20, 32, 24];
-    for (var j = 0; j < lx.length; j++) {
-      s += '<path d="M0,-7 C5,-13 13,-12 15,-5 C13,3 5,7 0,7 C-3,3 -3,-3 0,-7 Z" fill="#fff" fill-opacity="0.26" transform="translate(' + lx[j] + ',' + (y0 + 14 + (j % 2) * 3) + ') rotate(' + ((j * 47) % 80 - 40) + ') scale(' + (lr[j] / 16).toFixed(2) + ')"/>';
-    }
-  } else {
-    var sx = [60, 160, 258, 356, 455, 552, 652, 745], sr = [8, 6, 10, 6.5, 9, 6, 10, 7.5];
-    for (var m = 0; m < sx.length; m++) s += snowflake(sx[m], y0 + 14 + (m % 3) * 3 - 3, sr[m], 0.4);
-  }
-  return s;
-}
-/* نوار مدرن: موج گرادیانی (لبهٔ بالا و پایین موج‌دار) + نقش‌مایه‌های فصلی */
-function bandSvg(theme) {
-  var s = '<svg viewBox="0 0 793 58" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">';
-  s += '<defs><linearGradient id="pband' + theme.key + '" x1="0" y1="0" x2="1" y2="0">' +
-    '<stop offset="0" stop-color="' + theme.primary + '"/><stop offset="1" stop-color="' + theme.dark + '"/></linearGradient></defs>';
-  s += '<path d="M0,24 C130,8 260,40 396,28 S640,6 793,30 L793,47 C640,58 500,49 396,51 S130,57 0,47 Z" fill="url(#pband' + theme.key + ')"/>';
-  s += '<path d="M0,40 C150,24 330,50 500,38 S720,20 793,42 L793,50 C620,58 480,53 396,54 S150,58 0,50 Z" fill="#fff" fill-opacity="0.13"/>';
-  s += motifsOf(theme.key, 12);
-  s += '</svg>';
-  return s;
+/* منبع تاریخ فصلی قدیمی برای سازگاری ذهنی؛ قالب‌های فصلی از پالت خودشان می‌گویند */
+
+function fits(container) { return container.scrollHeight <= container.clientHeight + 1; }
+
+/* ---------------- پوستهٔ صفحه ----------------
+ * هر صفحه = لایهٔ پس‌زمینه + مناطق امن (head/content/promo/foot) با مختصات
+ * نسبیِ قالب → مطلق پیکسلی. محتوا هرگز روی تزئینات لبه قرار نمی‌گیرد. */
+function regionCss(r, ctx, inset) {
+  var x = Math.round(ctx.pageW * r.x + inset);
+  var y = Math.round(ctx.pageH * r.y + inset * 0.4);
+  var w = Math.round(ctx.pageW * r.w - inset * 2);
+  var h = Math.round(ctx.pageH * r.h - inset * 0.8);
+  return 'left:' + x + 'px;top:' + y + 'px;width:' + w + 'px;height:' + h + 'px;';
 }
 
-/* ---------- اجزای صفحه ---------- */
+function newPage(ctx, first) {
+  var p = document.createElement('div');
+  p.className = 'page' + (first ? ' first' : '');
+  var f = ctx.f;
+  p.style.width = f.w + 'px';
+  p.style.height = f.h + 'px';
+  p.innerHTML = T.bgLayersHtml(ctx.tpl, state, ctx.format);
+  var head = document.createElement('div');
+  head.className = 'rg rg-head';
+  head.style.cssText = regionCss(ctx.regions.logo, ctx, 0);
+  var content = document.createElement('div');
+  content.className = 'rg rg-content';
+  content.style.cssText = regionCss(ctx.regions.content, ctx, Math.max(0, 9 * (ctx.pv.contentPad || 1) - 4));
+  content.style.fontSize = ctx.fs + 'px';
+  var promo = document.createElement('div');
+  promo.className = 'rg rg-promo';
+  promo.style.cssText = regionCss(ctx.regions.promo, ctx, 0);
+  var foot = document.createElement('div');
+  foot.className = 'rg rg-foot';
+  foot.style.cssText = regionCss(ctx.regions.footer, ctx, 0);
+  foot.style.fontSize = Math.max(8, ctx.fs * 0.86) + 'px';
+  p.appendChild(head); p.appendChild(content); p.appendChild(promo); p.appendChild(foot);
+  docRoot.appendChild(p);
+  if (first) {
+    head.innerHTML = headFirstHtml(ctx);
+    if (ctx.pv.promo) promo.innerHTML =
+      '<div class="promo-chip">' + icon('tag', 11) + esc(ctx.pv.promo) + '</div>';
+  } else {
+    head.innerHTML = headSlimHtml(ctx);
+  }
+  return { page: p, content: content, foot: foot };
+}
+
+/* ---------------- سرصفحه‌ها ---------------- */
 function companyInitial() { return (state.company.name || '•').trim().charAt(0) || '•'; }
 
-function headFirstHtml(theme) {
-  var c = state.company;
-  var logo = safeImg(c.logo) || '<span class="noimg">' + esc(companyInitial()) + '</span>';
-  var coSub = c.address && c.address.length > 66 ? c.address.slice(0, 64) + '…' : (c.address || '');
+function headFirstHtml(ctx) {
+  var c = state.company, P = ctx.palette;
+  var logo = safeImg(c.logo) || '<span class="noimg" style="background:' + P.primary + ';color:' + P.onPrimary + '">' + esc(companyInitial()) + '</span>';
   var title = state.settings.docTitle || 'لیست قیمت';
-  return '<div class="p-head"><div class="row">' +
-    '<div class="logo">' + logo + '</div>' +
-    '<div><div class="co-name">' + esc(c.name || 'نام شرکت شما') + '</div>' +
-    (c.tagline ? '<div class="co-tag">' + esc(c.tagline) + '</div>' : '') +
-    (coSub ? '<div class="co-sub">' + esc(coSub) + '</div>' : '') + '</div>' +
-    '<div class="doc-block">' +
-    '<div class="doc-title">' + esc(title) + '</div>' +
-    '<div class="season-chip">' + icon(theme.iconName, 12) + esc(theme.name + ' ' + U.faDigits(U.jalaliYear())) + '</div>' +
-    '<div class="date">' + esc(U.jalaliLong()) + '</div>' +
-    '</div></div>' +
-    '<div class="p-band">' + bandSvg(theme) + '</div></div>';
+  var groups = docGroups();
+  var cur = U.CURRENCIES[state.settings.currency];
+  var dateChip = ctx.pv.showDate === false ? '' :
+    '<span class="chip">' + icon('calendar', 11) + U.jalaliLong() + '</span>';
+  return '<div class="hf-row">' +
+    '<div class="hf-logo">' + logo + '</div>' +
+    '<div class="hf-id">' +
+    '<div class="hf-co">' + esc(c.name || 'نام شرکت شما') + '</div>' +
+    (c.tagline ? '<div class="hf-tag">' + esc(c.tagline) + '</div>' : '') +
+    '</div>' +
+    '<div class="hf-doc">' +
+    '<div class="hf-title">' + esc(title) + '</div>' +
+    '<div class="hf-chips">' +
+    dateChip +
+    '<span class="chip">' + icon('box', 11) + U.faDigits(state.products.length) + ' کالا</span>' +
+    '<span class="chip">' + icon('layers', 11) + U.faDigits(groups.length || 0) + ' دسته</span>' +
+    '<span class="chip">' + icon('tag', 11) + esc(cur.label) + '</span>' +
+    '</div></div></div>' +
+    '<div class="hf-rule" style="background:' + P.primary + '"></div>';
 }
-function headSlimHtml(theme) {
-  var c = state.company;
-  var logo = safeImg(c.logo) || '<span class="noimg">' + esc(companyInitial()) + '</span>';
-  return '<div class="p-head-slim"><div class="row">' +
-    '<div class="logo">' + logo + '</div>' +
-    '<div><div class="co">' + esc(c.name || 'نام شرکت شما') + '</div>' +
-    '<div class="doc-t">' + esc(state.settings.docTitle || '') + '</div></div>' +
-    '<div class="season-mini">' + esc(theme.name + ' ' + U.faDigits(U.jalaliYear())) + '</div>' +
-    '</div></div>';
+function headSlimHtml(ctx) {
+  var c = state.company, P = ctx.palette;
+  var logo = safeImg(c.logo) || '<span class="noimg sm" style="background:' + P.primary + ';color:' + P.onPrimary + '">' + esc(companyInitial()) + '</span>';
+  return '<div class="hs-row">' +
+    '<div class="hs-logo">' + logo + '</div>' +
+    '<div class="hs-co">' + esc(c.name || '') + '<span class="hs-sep">·</span><span class="hs-doc">' + esc(state.settings.docTitle || '') + '</span></div>' +
+    '<span class="hs-cont">ادامهٔ لیست</span></div>';
 }
-function footHtml() {
+
+/* ---------------- پاصفحه ---------------- */
+function footHtml(ctx, pageNo, total) {
   var c = state.company, items = contactItems();
-  var logo = safeImg(c.logo) || '<span class="noimg">' + esc(companyInitial()) + '</span>';
-  var parts = items.map(function (it) {
-    return '<span class="f-item">' + icon(it.i, 11) + esc(it.t) + '</span>';
-  }).join('<span class="f-sep">|</span>');
-  var hasAny = c.name || items.length;
-  var l1 = hasAny ?
-    '<div class="f-logo">' + logo + '</div>' +
-    (c.name ? '<span class="f-name">' + esc(c.name) + '</span>' : '') +
-    (c.name && items.length ? '<span class="f-sep">|</span>' : '') + parts
-    : '<span class="f-item">' + esc(state.settings.docTitle || 'لیست قیمت') + '</span>';
-  var l2 = c.address ? '<div class="l2">' + icon('pin', 10) + '<span>' + esc(c.address) + '</span></div>' : '';
-  /* شمارهٔ صفحه از اول با پهن‌ترین حالت ممکن رزرو می‌شود تا درج شمارهٔ واقعی،
-     ارتفاع پانویس را بعد از صفحه‌بندی تغییر ندهد و چیزی از صفحه بیرون نزند */
-  return '<div class="p-foot' + (hasAny ? '' : ' none') + '"><div class="l1">' + l1 +
-    '<span class="f-page">صفحه ' + U.faDigits(888) + ' از ' + U.faDigits(888) + '</span></div>' + l2 + '</div>';
-}
-
-/* ---------- خلاصهٔ سند (صفحهٔ اول) ---------- */
-function introHtml(groups) {
-  var n = state.products.length;
-  var currency = U.CURRENCIES[state.settings.currency];
-  return '<div class="doc-intro">' +
-    '<span class="di-item">' + icon('box', 11) + U.faDigits(n) + ' کالا</span>' +
-    '<span class="di-sep"></span>' +
-    '<span class="di-item">' + icon('layers', 11) + U.faDigits(groups.length) + ' دسته</span>' +
-    '<span class="di-sep"></span>' +
-    '<span class="di-item">' + icon('calendar', 11) + 'به‌روزرسانی: ' + U.jalaliShort() + '</span>' +
-    '<span class="di-sep"></span>' +
-    '<span class="di-item">' + icon('tag', 11) + 'واحد پول: ' + currency.label + '</span>' +
-    '</div>';
-}
-
-/* ---------- کارت محصول ---------- */
-function priceEls(p, cur) {
-  var out = { old: '', off: '', offImg: '' };
-  if (p.oldPrice && p.oldPrice > (p.price || 0) && p.oldPrice > 0) {
-    var pct = Math.round((1 - (p.price || 0) / p.oldPrice) * 100);
-    out.old = '<span class="old">' + U.fmtPriceShort(p.oldPrice, cur) + '</span>';
-    out.off = '<span class="off2">' + U.faDigits(pct) + '٪ تخفیف</span>';
-    out.offImg = '<span class="off-badge">' + U.faDigits(pct) + '٪</span>';
+  var parts = items.map(function (it) { return '<span class="f-item">' + icon(it.i, 11) + esc(it.t) + '</span>'; })
+    .join('<span class="f-sep">|</span>');
+  var l1;
+  if (c.name || items.length) {
+    l1 = (c.name ? '<span class="f-name">' + esc(c.name) + '</span>' : '') +
+      (c.name && items.length ? '<span class="f-sep">|</span>' : '') + parts;
+  } else {
+    l1 = '<span class="f-item">' + esc(state.settings.docTitle || 'لیست قیمت') + '</span>';
   }
-  return out;
-}
-function cardHtml(p, theme) {
-  var cur = state.settings.currency, pe = priceEls(p, cur);
-  var ph = safeImg(p.photo) || '<div class="ph">' + esc((p.name || '؟').trim().charAt(0)) + '</div>';
-  var curLabel = (cur === 'usd' || cur === 'eur') ? '' : '<span class="cur">' + esc(U.CURRENCIES[cur].label) + '</span>';
-  var meta = [];
-  if (p.brand) meta.push('<span>' + icon('gem', 10) + esc(p.brand) + '</span>');
-  if (p.warranty) meta.push('<span>' + icon('shield', 10) + 'گارانتی ' + esc(p.warranty) + '</span>');
-  return '<div class="pcard">' +
-    '<div class="pcard-img">' + ph +
-    '<span class="avail ' + (p.available === false ? 'off' : 'on') + '">' + (p.available === false ? 'ناموجود' : 'موجود') + '</span>' +
-    pe.offImg + '</div>' +
-    '<div class="pcard-body">' +
-    '<div class="pcard-name">' + esc(p.name || 'بدون نام') + (p.unit ? ' <span class="unit">(' + esc(p.unit) + ')</span>' : '') + '</div>' +
-    (meta.length ? '<div class="pcard-meta">' + meta.join('<span class="pm-sep">·</span>') + '</div>' : '') +
-    (p.desc ? '<div class="pcard-desc">' + esc(p.desc) + '</div>' : '<div class="pcard-desc"></div>') +
-    '<div class="pcard-price">' + pe.old +
-    '<span class="now">' + U.fmtPriceShort(p.price, cur) + '</span>' + curLabel + pe.off + '</div>' +
-    '</div></div>';
+  var l2 = c.address ? '<div class="l2">' + icon('pin', 10) + '<span>' + esc(c.address) + '</span></div>' : '';
+  return '<div class="p-foot"><div class="l1">' + l1 +
+    '<span class="f-page">صفحه ' + U.faDigits(pageNo) + ' از ' + U.faDigits(total) + '</span></div>' + l2 + '</div>';
 }
 
-/* ---------- ردیف جدول ---------- */
-function tableHeadHtml() {
-  var cur = state.settings.currency;
-  /* واحد پول در سرستون قیمت می‌آید تا اعداد تک‌خطی و مرتب بمانند */
-  var priceHead = 'قیمت' + (cur === 'usd' ? ' ($)' : cur === 'eur' ? ' (€)' :
-    cur === 'rial' ? ' (ریال)' : ' (تومان)');
-  return '<colgroup><col class="c-idx"><col class="c-img"><col class="c-name"><col><col class="c-unit"><col class="c-war"><col class="c-av"><col class="c-price"></colgroup>' +
-    '<thead><tr><th>ردیف</th><th></th><th class="ta-r">محصول</th><th class="ta-r">توضیحات</th><th>واحد</th><th>گارانتی</th><th>موجودی</th><th class="ta-r">' + priceHead + '</th></tr></thead>';
+/* ---------------- عنوان دسته ---------------- */
+function catTitleHtml(name, cont, count, ctx) {
+  var P = ctx.palette;
+  if (ctx.layout === 'editorial') {
+    return '<div class="cat-title ed"' + (cont ? ' data-cont="1"' : '') + '>' +
+      '<span class="ed-idx" style="color:' + P.accent + '">' + U.faDigits(cont ? count.idx : count.idx) + '</span>' +
+      '<span class="ed-name">' + esc(name) + (cont ? ' — ادامه' : '') + '</span>' +
+      (cont ? '' : '<span class="ed-line" style="background:' + P.primary + '"></span>') +
+      (count.n && !cont ? '<span class="ed-n">' + U.faDigits(count.n) + ' کالا</span>' : '') +
+      '</div>';
+  }
+  return '<div class="cat-title' + (cont ? ' cont' : '') + '"><span class="cbar" style="background:' + P.primary + '"></span>' +
+    '<span class="ctext">' + esc(name) + (cont ? ' (ادامه)' : '') + '</span>' +
+    (count && !cont ? '<span class="cnum">' + U.faDigits(count) + ' کالا</span>' : '') + '<span class="cline"></span></div>';
 }
-function tableRowHtml(p, idx, theme) {
+
+/* ================= موتور ۱: جدول حرفه‌ای ================= */
+function tableHeadHtml(ctx, cols) {
   var cur = state.settings.currency;
-  var img = safeImg(p.photo, 'timg') || '<div class="tph">' + esc((p.name || '؟').trim().charAt(0)) + '</div>';
-  /* خانهٔ قیمت: همیشه دو خطِ هم‌قد — خط «قیمت قبل + درصد» (خالی اگر تخفیف نیست) و خط «عدد درشت» */
+  var priceHead = 'قیمت' + (cur === 'usd' ? ' ($)' : cur === 'eur' ? ' (€)' : cur === 'rial' ? ' (ریال)' : ' (تومان)');
+  var cg = '<colgroup>';
+  cols.forEach(function (c) { cg += '<col class="c-' + c + '">'; });
+  cg += '</colgroup>';
+  var th = '<thead><tr>';
+  cols.forEach(function (c) {
+    var labels = {
+      idx: 'ردیف', code: 'کد', img: '', name: 'محصول', desc: 'توضیحات', unit: 'واحد',
+      war: 'گارانتی', av: 'موجودی', price: priceHead,
+    };
+    th += '<th class="h-' + c + (c === 'name' || c === 'desc' ? ' ta-r' : '') + '">' + (labels[c] || '') + '</th>';
+  });
+  th += '</tr></thead>';
+  return cg + th;
+}
+function tableRowHtml(p, idx, ctx, cols) {
+  var cur = state.settings.currency;
+  var cells = {
+    idx: '<td class="c-idx">' + U.faDigits(idx) + '</td>',
+    code: '<td class="c-code">' + esc(p.code || '—') + '</td>',
+    img: '<td class="c-img">' + (safeImg(p.photo, 'timg') || '<div class="tph">' + esc((p.name || '؟').trim().charAt(0)) + '</div>') + '</td>',
+    name: '<td class="c-name"><div class="tn">' + esc(p.name || 'بدون نام') + '</div>' +
+      (ctx.pv.showBrand !== false && p.brand ? '<div class="tb">' + esc(p.brand) + '</div>' : '') + '</td>',
+    desc: '<td class="tdesc">' + esc(p.desc || '') + '</td>',
+    unit: '<td class="c-unit">' + esc(p.unit || '—') + '</td>',
+    war: '<td class="c-war">' + esc(p.warranty || '—') + '</td>',
+    av: '<td class="c-av"><span class="av-dot ' + (p.available === false ? 'off' : 'on') + '"></span>' + (p.available === false ? 'ناموجود' : 'موجود') + '</td>',
+  };
+  /* خانهٔ قیمت: دو خط هم‌قد — خط قبل‌تخفیف (خالی اگر تخفیف نیست) و خط عدد درشت */
+  var priceLine = '<div class="t-now"><span class="now">' + U.fmtPriceShort(p.price, cur) + '</span></div>';
   var oldLine = '<div class="t-old"></div>';
   if (p.oldPrice && p.oldPrice > (p.price || 0) && p.oldPrice > 0) {
     var pct = Math.round((1 - (p.price || 0) / p.oldPrice) * 100);
     oldLine = '<div class="t-old"><span class="old">' + U.fmtPriceShort(p.oldPrice, cur) + '</span>' +
       '<span class="toff">' + U.faDigits(pct) + '٪−</span></div>';
   }
-  var priceLine = '<div class="t-now"><span class="now">' + U.fmtPriceShort(p.price, cur) + '</span></div>';
-  return '<tr>' +
-    '<td class="c-idx">' + U.faDigits(idx) + '</td>' +
-    '<td class="c-img">' + img + '</td>' +
-    '<td class="c-name"><div class="tn">' + esc(p.name || 'بدون نام') + '</div>' +
-    (p.brand ? '<div class="tb">' + esc(p.brand) + '</div>' : '') + '</td>' +
-    '<td class="tdesc">' + esc(p.desc || '') + '</td>' +
-    '<td class="c-unit">' + esc(p.unit || '—') + '</td>' +
-    '<td class="c-war">' + esc(p.warranty || '—') + '</td>' +
-    '<td class="c-av"><span class="av-dot ' + (p.available === false ? 'off' : 'on') + '"></span>' + (p.available === false ? 'ناموجود' : 'موجود') + '</td>' +
-    '<td class="tprice">' + oldLine + priceLine + '</td>' +
-    '</tr>';
+  cells.price = '<td class="tprice">' + oldLine + priceLine + '</td>';
+  var tr = '<tr data-pid="' + esc(p.id) + '">';
+  cols.forEach(function (c) { tr += cells[c]; });
+  return tr + '</tr>';
 }
-function catTitleHtml(name, cont, count) {
-  return '<div class="cat-title' + (cont ? ' cont' : '') + '"><span class="cbar"></span>' +
-    '<span class="ctext">' + esc(name) + (cont ? ' (ادامه)' : '') + '</span>' +
-    (count && !cont ? '<span class="cnum">' + U.faDigits(count) + ' کالا</span>' : '') + '<span class="cline"></span></div>';
+function tableColsFor(ctx, groups) {
+  var pv = ctx.pv;
+  var anyPhoto = groups.some(function (g) { return g.items.some(function (p) { return !!p.photo; }); });
+  var anyCode = groups.some(function (g) { return g.items.some(function (p) { return !!p.code; }); });
+  var anyDesc = groups.some(function (g) { return g.items.some(function (p) { return !!p.desc; }); });
+  var cols = ['idx'];
+  if (pv.showCode !== false && anyCode) cols.push('code');
+  if (pv.showImages !== false && anyPhoto) cols.push('img');
+  cols.push('name');
+  if (anyDesc) cols.push('desc');
+  if (pv.showUnit !== false) cols.push('unit');
+  if (pv.showWarranty !== false) cols.push('war');
+  cols.push('av', 'price');
+  return cols;
 }
 
-/* ---------- ردیف جدولیِ موبایل (کارت افقی تمام‌عرض؛ همهٔ فیلدها حفظ می‌شود) ---------- */
-function mrowHtml(p, idx) {
-  var cur = state.settings.currency, pe = priceEls(p, cur);
-  var ph = safeImg(p.photo) || '<div class="ph">' + esc((p.name || '؟').trim().charAt(0)) + '</div>';
+function runTableLayout(groups, ctx, api) {
+  var fKey = ctx.format;
+  if (fKey === 'mobile') {
+    /* جدول موبایل: ردیف‌های کارتی تمام‌عرض — همهٔ فیلدها حفظ می‌شود (Section 4) */
+    groups.forEach(function (g, gi) {
+      var placed = false, n = 0;
+      var titleEl = api.placeTitle(catTitleHtml(g.name, false, g.items.length, ctx));
+      g.items.forEach(function (p) {
+        n++;
+        var el = document.createElement('div');
+        el.className = 'mrow';
+        el.setAttribute('data-pid', esc(p.id));
+        el.innerHTML = mrowHtml(p, n, ctx);
+        api.content.appendChild(el);
+        if (!fits(api.content)) {
+          el.remove();
+          api.nextPage();
+          if (placed) api.content.insertAdjacentHTML('beforeend', catTitleHtml(g.name, true, { idx: gi + 1, n: g.items.length }, ctx));
+          else api.content.appendChild(titleEl);
+          api.content.appendChild(el);
+        } else placed = true;
+      });
+    });
+    return;
+  }
+  /* A4 عمودی/افقی: جدول واقعی با سرستون تکرارشونده */
+  groups.forEach(function (g, gi) {
+    var cols = tableColsFor(ctx, groups);
+    var titleEl = api.placeTitle(catTitleHtml(g.name, false, g.items.length, ctx));
+    var table = document.createElement('table');
+    table.className = 'ptable';
+    table.innerHTML = tableHeadHtml(ctx, cols) + '<tbody></tbody>';
+    api.content.appendChild(table);
+    var tbody = table.querySelector('tbody');
+    var n = 0, placed = false;
+    g.items.forEach(function (p) {
+      n++;
+      var trw = document.createElement('tbody');
+      trw.innerHTML = tableRowHtml(p, n, ctx, cols);
+      var trEl = trw.firstElementChild;
+      tbody.appendChild(trEl);
+      if (!fits(api.content)) {
+        trEl.remove();
+        if (!tbody.children.length) table.remove();
+        api.nextPage();
+        if (placed) api.content.insertAdjacentHTML('beforeend', catTitleHtml(g.name, true, { idx: gi + 1, n: g.items.length }, ctx));
+        else api.content.appendChild(titleEl);
+        table = document.createElement('table');
+        /* تداوم راه‌راهی: سطر زوج باید سایه بگیرد (n فرد است → ردیف بعدی در جدول تازه زوج) */
+        table.className = 'ptable' + (n % 2 === 0 ? ' flip' : '');
+        table.innerHTML = tableHeadHtml(ctx, cols) + '<tbody></tbody>';
+        api.content.appendChild(table);
+        tbody = table.querySelector('tbody');
+        tbody.appendChild(trEl);
+      } else placed = true;
+    });
+  });
+}
+
+function mrowHtml(p, idx, ctx) {
+  var cur = state.settings.currency, pe = priceEls(p, cur, ctx);
+  var ph = (ctx.pv.showImages !== false && safeImg(p.photo)) || '<div class="ph">' + esc((p.name || '؟').trim().charAt(0)) + '</div>';
   var curLabel = (cur === 'usd' || cur === 'eur') ? '' : '<span class="cur">' + esc(U.CURRENCIES[cur].label) + '</span>';
   var meta = [];
-  if (p.brand) meta.push('<span>' + icon('gem', 10) + esc(p.brand) + '</span>');
-  if (p.warranty) meta.push('<span>' + icon('shield', 10) + 'گارانتی ' + esc(p.warranty) + '</span>');
-  if (p.unit) meta.push('<span>' + icon('tag', 10) + esc(p.unit) + '</span>');
+  if (ctx.pv.showCode !== false && p.code) meta.push('<span>' + icon('tag', 10) + esc(p.code) + '</span>');
+  if (ctx.pv.showBrand !== false && p.brand) meta.push('<span>' + icon('gem', 10) + esc(p.brand) + '</span>');
+  if (ctx.pv.showWarranty !== false && p.warranty) meta.push('<span>' + icon('shield', 10) + 'گارانتی ' + esc(p.warranty) + '</span>');
+  if (ctx.pv.showUnit !== false && p.unit) meta.push('<span>' + icon('box', 10) + esc(p.unit) + '</span>');
   return '<div class="mrow-top">' +
     '<div class="mrow-img">' + ph + '</div>' +
     '<div class="mrow-info">' +
@@ -224,137 +299,251 @@ function mrowHtml(p, idx) {
     '<span class="mav ' + (p.available === false ? 'off' : 'on') + '">' + (p.available === false ? 'ناموجود' : 'موجود') + '</span></div>';
 }
 
-/* ---------- ساخت صفحات ---------- */
-function newPage(first, theme) {
-  var p = document.createElement('div');
-  p.className = 'page';
-  p.innerHTML = first ? headFirstHtml(theme) : headSlimHtml(theme);
-  var content = document.createElement('div');
-  content.className = 'p-content';
-  p.appendChild(content);
-  p.insertAdjacentHTML('beforeend', footHtml());
-  docRoot.appendChild(p);
-  return content;
+/* ================= موتور ۲: کارت محصول ================= */
+function priceEls(p, cur, ctx) {
+  var out = { old: '', off: '', offImg: '' };
+  if (p.oldPrice && p.oldPrice > (p.price || 0) && p.oldPrice > 0) {
+    var pct = Math.round((1 - (p.price || 0) / p.oldPrice) * 100);
+    out.old = '<span class="old">' + U.fmtPriceShort(p.oldPrice, cur) + '</span>';
+    out.off = '<span class="off2">' + U.faDigits(pct) + '٪ تخفیف</span>';
+    out.offImg = '<span class="off-badge">' + U.faDigits(pct) + '٪</span>';
+  }
+  return out;
 }
+function cardHtml(p, ctx) {
+  var cur = state.settings.currency, pe = priceEls(p, cur, ctx);
+  var showImg = ctx.pv.showImages !== false;
+  var ph = showImg ? (safeImg(p.photo) || '<div class="ph">' + esc((p.name || '؟').trim().charAt(0)) + '</div>') : '';
+  var curLabel = (cur === 'usd' || cur === 'eur') ? '' : '<span class="cur">' + esc(U.CURRENCIES[cur].label) + '</span>';
+  var meta = [];
+  if (ctx.pv.showCode !== false && p.code) meta.push('<span class="pcode">' + icon('tag', 10) + esc(p.code) + '</span>');
+  if (ctx.pv.showBrand !== false && p.brand) meta.push('<span>' + icon('gem', 10) + esc(p.brand) + '</span>');
+  if (ctx.pv.showWarranty !== false && p.warranty) meta.push('<span>' + icon('shield', 10) + 'گارانتی ' + esc(p.warranty) + '</span>');
+  if (ctx.pv.showUnit !== false && p.unit) meta.push('<span>' + icon('box', 10) + esc(p.unit) + '</span>');
+  return '<div class="pcard" data-pid="' + esc(p.id) + '">' +
+    (ph ? '<div class="pcard-img">' + ph +
+      '<span class="avail ' + (p.available === false ? 'off' : 'on') + '">' + (p.available === false ? 'ناموجود' : 'موجود') + '</span>' +
+      pe.offImg + '</div>' : '') +
+    '<div class="pcard-body">' +
+    '<div class="pcard-name">' + esc(p.name || 'بدون نام') + (ctx.pv.showUnit !== false && p.unit ? ' <span class="unit">(' + esc(p.unit) + ')</span>' : '') + '</div>' +
+    (meta.length ? '<div class="pcard-meta">' + meta.join('<span class="pm-sep">·</span>') + '</div>' : '') +
+    (p.desc ? '<div class="pcard-desc">' + esc(p.desc) + '</div>' : '') +
+    '<div class="pcard-price">' + pe.old +
+    '<span class="now">' + U.fmtPriceShort(p.price, cur) + '</span>' + curLabel + pe.off + '</div>' +
+    '</div></div>';
+}
+function runCardsLayout(groups, ctx, api) {
+  var per = ctx.cardsPerRow;
+  groups.forEach(function (g, gi) {
+    var placed = false, i = 0;
+    var titleEl = api.placeTitle(catTitleHtml(g.name, false, g.items.length, ctx));
+    while (i < g.items.length) {
+      var rowEls = g.items.slice(i, i + per);
+      var row = document.createElement('div');
+      row.className = 'cards';
+      row.style.gap = ctx.gap + 'px';
+      row.innerHTML = rowEls.map(function (p) { return cardHtml(p, ctx); }).join('');
+      api.content.appendChild(row);
+      if (!fits(api.content)) {
+        row.remove();
+        api.nextPage();
+        if (placed) api.content.insertAdjacentHTML('beforeend', catTitleHtml(g.name, true, { idx: gi + 1, n: g.items.length }, ctx));
+        else api.content.appendChild(titleEl);
+        api.content.appendChild(row);
+      } else placed = true;
+      i += per;
+    }
+  });
+}
+
+/* ================= موتور ۳: مجله‌ای (Editorial) =================
+ * واقعاً متفاوت از کارت/جدول: بلوک‌های ترکیبی نامتقارن (قهرمان/دوتایی/فشرده)،
+ * تایپوگرامی نمایشی و فضای سفید کنترل‌شده. هر بلوک اتمیک است — هرگز نصف نمی‌شود. */
+function edInitialHtml(p, ctx) {
+  return '<span class="ed-photoph" style="background:' + ctx.palette.tint + ';color:' + ctx.palette.primary + '">' + esc((p.name || '؟').trim().charAt(0)) + '</span>';
+}
+function edPriceHtml(p, ctx, big) {
+  var cur = state.settings.currency, pe = priceEls(p, cur, ctx);
+  var curLabel = (cur === 'usd' || cur === 'eur') ? '' : '<span class="cur">' + esc(U.CURRENCIES[cur].label) + '</span>';
+  return '<div class="ed-price' + (big ? ' big' : '') + '">' + pe.old +
+    '<span class="now">' + U.fmtPriceShort(p.price, cur) + '</span>' + curLabel + pe.off + '</div>';
+}
+function edHeroBlock(p, ctx) {
+  var img = (ctx.pv.showImages !== false && safeImg(p.photo)) || edInitialHtml(p, ctx);
+  return '<div class="ed-block ed-hero" data-pid="' + esc(p.id) + '">' +
+    '<div class="ed-hero-media">' + img + '</div>' +
+    '<div class="ed-hero-text">' +
+    (ctx.pv.showCode !== false && p.code ? '<div class="ed-kicker">کد ' + esc(p.code) + '</div>' : '') +
+    '<div class="ed-hero-name">' + esc(p.name || 'بدون نام') + '</div>' +
+    (p.desc ? '<div class="ed-hero-desc">' + esc(p.desc) + '</div>' : '') +
+    '<div class="ed-hero-foot">' + edPriceHtml(p, ctx, true) +
+    '<span class="ed-avail ' + (p.available === false ? 'off' : 'on') + '">' + (p.available === false ? 'ناموجود' : 'موجود') + '</span>' +
+    '</div></div></div>';
+}
+function edFeatureBlock(p, ctx, flip) {
+  var img = (ctx.pv.showImages !== false && safeImg(p.photo)) || edInitialHtml(p, ctx);
+  return '<div class="ed-block ed-feature' + (flip ? ' flip' : '') + '" data-pid="' + esc(p.id) + '">' +
+    '<div class="ed-feature-media">' + img + '</div>' +
+    '<div class="ed-feature-text">' +
+    '<div class="ed-feature-name">' + esc(p.name || 'بدون نام') + '</div>' +
+    (p.desc ? '<div class="ed-feature-desc">' + esc(p.desc) + '</div>' : '') +
+    edPriceHtml(p, ctx, false) + '</div></div>';
+}
+function edDuoBlock(a, b, ctx) {
+  function one(p, withImg) {
+    var img = withImg && ctx.pv.showImages !== false ? (safeImg(p.photo) || edInitialHtml(p, ctx)) : '';
+    return '<div class="ed-duo-item' + (withImg ? ' img' : ' text') + '" data-pid="' + esc(p.id) + '">' +
+      (img ? '<div class="ed-duo-media">' + img + '</div>' : '') +
+      '<div class="ed-duo-body">' +
+      (withImg ? '' : '<div class="ed-duo-initial">' + esc((p.name || '؟').trim().charAt(0)) + '</div>') +
+      '<div class="ed-duo-name">' + esc(p.name || '') + '</div>' +
+      (p.desc ? '<div class="ed-duo-desc">' + esc(p.desc) + '</div>' : '') +
+      edPriceHtml(p, ctx, false) + '</div></div>';
+  }
+  var aImg = !!a.photo, bImg = !!b.photo && !aImg; /* حداقل یکی متنی — ترکیب نامتقارن */
+  return '<div class="ed-block ed-duo">' + one(a, aImg) + one(b, bImg) + '</div>';
+}
+function edStripBlock(items, ctx) {
+  var rows = items.map(function (p) {
+    var img = (ctx.pv.showImages !== false && p.photo) ? safeImg(p.photo, 'ed-strip-img') : '<span class="ed-strip-initial">' + esc((p.name || '؟').trim().charAt(0)) + '</span>';
+    return '<div class="ed-strip" data-pid="' + esc(p.id) + '">' + img +
+      '<div class="ed-strip-name">' + esc(p.name || '') +
+      (p.desc ? '<span class="ed-strip-desc">' + esc(p.desc) + '</span>' : '') + '</div>' +
+      edPriceHtml(p, ctx, false) + '</div>';
+  });
+  return '<div class="ed-block ed-stripblock">' + rows.join('') + '</div>';
+}
+function runEditorialLayout(groups, ctx, api) {
+  var mobile = ctx.format === 'mobile';
+  var flipState = { n: 0 };
+  groups.forEach(function (g, gi) {
+    var placed = false, i = 0, bi = 0;
+    var titleEl = api.placeTitle(catTitleHtml(g.name, false, { idx: gi + 1, n: g.items.length }, ctx));
+    while (i < g.items.length) {
+      var rest = g.items.length - i;
+      var el = document.createElement('div');
+      var html;
+      if (i === 0 && !placed) {
+        /* قهرمان گروه: کالای اول بزرگ */
+        html = edHeroBlock(g.items[i], ctx);
+        i += 1; bi++;
+        if (mobile && rest >= 2) { /* موبایل: قهرمان + یک فشرده در همان بلوک */
+          html += edStripBlock([g.items[i]], ctx);
+          i += 1; bi++;
+        }
+      } else if (!mobile && rest >= 3 && bi % 2 === 0) {
+        /* تنوع ترکیب: نوار سه‌تایی */
+        html = edStripBlock(g.items.slice(i, i + 3), ctx);
+        i += 3; bi++;
+      } else if (!mobile && rest >= 2) {
+        html = edDuoBlock(g.items[i], g.items[i + 1], ctx);
+        i += 2; bi++;
+      } else {
+        flipState.n++;
+        html = edFeatureBlock(g.items[i], ctx, flipState.n % 2 === 0);
+        i += 1; bi++;
+      }
+      el.innerHTML = html;
+      /* بلوک اتمیک: اگر جا نشد، هیچ‌بخشی از آن نصف نمی‌شود */
+      var kids = Array.prototype.slice.call(el.children);
+      kids.forEach(function (k) { k.style.marginBottom = ctx.gap + 'px'; api.content.appendChild(k); });
+      if (!fits(api.content)) {
+        kids.forEach(function (k) { k.remove(); });
+        api.nextPage();
+        api.moveTitle(titleEl, g.name, gi, g.items.length, placed);
+        kids.forEach(function (k) { api.content.appendChild(k); });
+      } else placed = true;
+    }
+  });
+}
+
+/* ---------------- چیدمان اصلی ---------------- */
+var LAYOUT_RUNNERS = { table: runTableLayout, cards: runCardsLayout, editorial: runEditorialLayout };
 
 function renderDoc() {
   if (!docRoot) docRoot = document.getElementById('docRoot');
   if (!docScaleEl) docScaleEl = document.querySelector('.doc-scale');
-  var theme = U.THEMES[activeSeason()];
-  theme.iconName = { spring: 'sprout', summer: 'sun', autumn: 'leaf', winter: 'snow' }[theme.key];
-  docRoot.dataset.theme = theme.key;
-  docRoot.dataset.style = activeStyle();
-  docRoot.dataset.mobile = state.settings.mobile === false ? 'off' : 'on';
+  var ctx = buildRenderCtx();
+  var P = ctx.palette;
+  docRoot.dataset.tpl = ctx.tpl.id;
+  docRoot.dataset.format = ctx.format;
+  docRoot.dataset.layout = ctx.layout;
+  docRoot.dataset.style = ctx.tpl.decor;      /* برای سبک‌های CSS جانبی */
+  docRoot.dataset.status = ctx.tpl.status;
+  docRoot.style.setProperty('--pd', P.primary);
+  docRoot.style.setProperty('--pd-dark', P.dark);
+  docRoot.style.setProperty('--pd-tint', P.tint);
+  docRoot.style.setProperty('--pd-band', P.band);
+  docRoot.style.setProperty('--pd-soft', P.soft);
+  docRoot.style.setProperty('--pd-bg', P.bg);
+  docRoot.style.setProperty('--pd-text', P.text);
+  docRoot.style.setProperty('--pd-accent', P.accent);
+  docRoot.style.setProperty('--pd-price', P.price);
+  docRoot.style.setProperty('--pd-on', P.onPrimary);
+  docRoot.style.setProperty('--pd-gold', P.gold);
+  docRoot.style.setProperty('--pfs', ctx.fs + 'px');
+  docRoot.style.setProperty('--dn', String(ctx.dn));
+  docRoot.style.setProperty('--pcard-ratio', (ctx.tpl.cards && ctx.tpl.cards.imgRatio) ? String(ctx.tpl.cards.imgRatio) : '2');
+  docRoot.style.setProperty('--pcard-per', String(ctx.cardsPerRow || 3));
   docRoot.innerHTML = '';
 
   var groups = docGroups();
-  var layout = state.settings.layout === 'table' ? 'table' : 'cards';
-  var mob = state.settings.mobile !== false; /* صفحهٔ باریک هم‌اندازهٔ گوشی */
-  var content = newPage(true, theme);
-  function fits(el) { return el.scrollHeight <= el.clientHeight + 1; }
+  var placedProducts = 0;
+  var shell = newPage(ctx, true);
+  var content = shell.content;
+  var pages = [shell];
 
   if (!groups.length) {
     content.insertAdjacentHTML('beforeend',
       '<div class="doc-empty"><div class="big">هنوز محصولی ثبت نشده است</div>' +
       '<div>از تب «محصولات»، اولین محصول خود را اضافه کنید تا اینجا نمایش داده شود.</div></div>');
   } else {
-    content.insertAdjacentHTML('beforeend', introHtml(groups));
-  }
-
-  groups.forEach(function (g) {
-    var title = document.createElement('div');
-    title.innerHTML = catTitleHtml(g.name, false, g.items.length);
-    var titleEl = title.firstChild;
-    content.appendChild(titleEl);
-    /* اگر خود عنوان در جای باقی‌مانده جا نشد → از صفحهٔ جدید شروع شود (نه زیر پانویس) */
-    if (!fits(content)) {
-      titleEl.remove();
-      content = newPage(false, theme);
-      content.appendChild(titleEl);
-    }
-
-    if (layout === 'cards') {
-      var i = 0;
-      var per = mob ? 1 : 2; /* موبایل: هر کارت یک ردیف تمام‌عرض */
-      /* آیا ردیفی از همین دسته در همین صفحه چیده شده است؟ (برای جلوگیری از عنوان یتیم) */
-      var placed = false;
-      while (i < g.items.length) {
-        var pair = g.items.slice(i, i + per);
-        var row = document.createElement('div');
-        row.className = 'cards';
-        row.innerHTML = pair.map(function (p) { return cardHtml(p, theme); }).join('');
-        content.appendChild(row);
-        if (!fits(content)) {
-          row.remove();
-          content = newPage(false, theme);
-          if (placed) content.insertAdjacentHTML('beforeend', catTitleHtml(g.name, true));
-          else content.appendChild(titleEl); /* عنوان همراه ردیف اول به صفحهٔ جدید می‌رود */
-          content.appendChild(row);
-        } else placed = true;
-        i += per;
-      }
-    } else if (mob) {
-      /* جدولیِ موبایل: ردیف‌های افقی (کارت‌های تمام‌عرض) */
-      var n = 0, placed2 = false;
-      g.items.forEach(function (p) {
-        n++;
-        var el = document.createElement('div');
-        el.className = 'mrow';
-        el.innerHTML = mrowHtml(p, n);
+    var api = {
+      get content() { return content; },
+      placeTitle: function (html) {
+        /* عنوان فقط درج می‌شود؛ همراه‌شدنش با اولین آیتم در جا نشدن، در flush همان آیتم حل می‌شود */
+        var w = document.createElement('div');
+        w.innerHTML = html;
+        var el = w.firstChild;
         content.appendChild(el);
-        if (!fits(content)) {
-          el.remove();
-          content = newPage(false, theme);
-          if (placed2) content.insertAdjacentHTML('beforeend', catTitleHtml(g.name, true));
-          else content.appendChild(titleEl); /* عنوان همراه اولین ردیف به صفحهٔ جدید می‌رود */
-          content.appendChild(el);
-        } else placed2 = true;
-      });
-    } else {
-      var table = document.createElement('table');
-      table.className = 'ptable';
-      table.innerHTML = tableHeadHtml() + '<tbody></tbody>';
-      content.appendChild(table);
-      var tbody = table.querySelector('tbody');
-      var n = 0;
-      var placed2 = false;
-      g.items.forEach(function (p) {
-        n++;
-        var tr = document.createElement('tbody');
-        tr.innerHTML = tableRowHtml(p, n, theme);
-        var trEl = tr.firstElementChild;
-        tbody.appendChild(trEl);
-        if (!fits(content)) {
-          trEl.remove();
-          if (!tbody.children.length) table.remove(); /* جدول بدون ردیف حذف شود */
-          content = newPage(false, theme);
-          if (placed2) content.insertAdjacentHTML('beforeend', catTitleHtml(g.name, true));
-          else content.appendChild(titleEl); /* عنوان همراه اولین ردیف به صفحهٔ جدید می‌رود */
-          table = document.createElement('table');
-          /* تداوم راه‌راهی: اگر ردیف بعدی زوج است باید سایه بگیرد (موقعیت ۱ در جدول جدید فرده) */
-          table.className = 'ptable' + (n % 2 === 0 ? ' flip' : '');
-          table.innerHTML = tableHeadHtml() + '<tbody></tbody>';
-          content.appendChild(table);
-          tbody = table.querySelector('tbody');
-          tbody.appendChild(trEl);
-        } else placed2 = true;
-      });
-    }
+        return el;
+      },
+      nextPage: function () {
+        shell = newPage(ctx, false);
+        content = shell.content;
+        pages.push(shell);
+      },
+      /* جابه‌جایی عنوان دسته به صفحهٔ تازه — عنوان یتیم نمی‌ماند */
+      moveTitle: function (titleEl, gName, gi, gLen, placed) {
+        if (titleEl && titleEl.parentNode === content) titleEl.remove();
+        if (placed) {
+          content.insertAdjacentHTML('beforeend', catTitleHtml(gName, true, { idx: gi + 1, n: gLen }, ctx));
+        } else if (titleEl) {
+          content.appendChild(titleEl);
+        }
+      },
+    };
+    var runner = LAYOUT_RUNNERS[ctx.layout] || runCardsLayout;
+    runner(groups, ctx, api);
+  }
+  placedProducts = docRoot.querySelectorAll('[data-pid]').length;
+
+  /* شماره‌گذاری و پانویس‌ها */
+  var total = pages.length;
+  pages.forEach(function (sh, i) {
+    sh.foot.innerHTML = footHtml(ctx, i + 1, total);
   });
 
-  /* شماره صفحه‌ها */
-  var pages = docRoot.querySelectorAll('.page');
-  var total = U.faDigits(pages.length);
-  pages.forEach(function (p, i) {
-    var fp = p.querySelector('.f-page');
-    if (fp) fp.textContent = 'صفحه ' + U.faDigits(i + 1) + ' از ' + total;
-  });
+  docRoot.dataset.pages = String(total);
+  docRoot.dataset.count = String(placedProducts);
+  docRoot.dataset.expected = String(state.products.length);
 
   syncPrintPageRule();
   updatePreviewScale();
+  if (typeof pageNavRefresh === 'function') pageNavRefresh(total);
 }
 
-/* اندازهٔ کاغذ چاپ همیشه هم‌اندازهٔ صفحه‌های سند: A4 یا هم‌اندازهٔ گوشی */
+/* اندازهٔ کاغذ چاپ = اندازهٔ صفحه‌های سند (سه قالب‌بندی مستقل) */
 function syncPrintPageRule() {
   var el = document.getElementById('printPageRule');
   if (!el) {
@@ -362,16 +551,18 @@ function syncPrintPageRule() {
     el.id = 'printPageRule';
     document.head.appendChild(el);
   }
-  var mob = state.settings.mobile !== false;
+  var ctx = buildRenderCtx();
   var mm = function (px) { return (px * 25.4 / 96).toFixed(2) + 'mm'; };
-  el.textContent = '@media print{@page{size:' + (mob ? mm(430) + ' ' + mm(932) : 'A4') + ';margin:0}}';
+  var size = ctx.format === 'a4l' ? 'A4 landscape' :
+    ctx.format === 'mobile' ? mm(432) + ' ' + mm(768) : 'A4';
+  el.textContent = '@media print{@page{size:' + size + ';margin:0}}';
 }
 
 function updatePreviewScale() {
   var wrap = document.getElementById('docWrap');
   if (!wrap || !docScaleEl || document.body.classList.contains('printonly')) return;
   var pg = docRoot ? docRoot.querySelector('.page') : null;
-  var pw = pg ? pg.offsetWidth : 793; /* A4 یا صفحهٔ باریک موبایل */
+  var pw = pg ? pg.offsetWidth : 794;
   docScaleEl.style.width = pw + 'px';
   var avail = wrap.clientWidth - 26;
   var s = Math.min(1, Math.round(avail / pw * 1000) / 1000);

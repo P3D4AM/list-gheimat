@@ -89,44 +89,19 @@ __APP_CSS__
               <option value="eur">یورو</option>
             </select>
           </div>
-          <div class="field">
-            <label>تم فصلی (پالت رنگ)</label>
-            <select id="f-season">
-              <option value="auto">خودکار (بر اساس تاریخ امروز)</option>
-              <option value="spring">بهار</option>
-              <option value="summer">تابستان</option>
-              <option value="autumn">پاییز</option>
-              <option value="winter">زمستان</option>
-            </select>
-            <div class="hint">در تب «پیش‌نمایش و خروجی» هم می‌توانید فصل را عوض کنید.</div>
-          </div>
-          <div class="field">
-            <label>سبک طراحی خروجی</label>
-            <select id="f-style">
-              <option value="modern">مدرن — رنگی و گرادیانی</option>
-              <option value="minimal">مینیمال — ساده و خلوت</option>
-              <option value="lux">لوکس — شکیل و رسمی</option>
-              <option value="dark">تیره — زمینهٔ تیره</option>
-            </select>
-            <div class="hint">هر سبک با هر ۴ تم فصلی ترکیب می‌شود (۱۶ حالت).</div>
-          </div>
-          <div class="field">
-            <label>نسخهٔ موبایل (بدون نیاز به زوم)</label>
-            <div style="display:flex;align-items:center;gap:10px;padding-top:5px">
-              <label class="switch"><input type="checkbox" id="f-mobile" checked><span class="sl"></span></label>
-              <span style="font-size:12.5px;color:#4b5563">صفحه‌بندی هم‌اندازهٔ گوشی</span>
-            </div>
-            <div class="hint">صفحه‌های خروجی باریک و بلند (هم‌نسبت صفحهٔ گوشی) ساخته می‌شوند؛ مشخصات و قیمت‌ها بدون زوم و فقط با اسکرول خوانده می‌شوند. برای چاپ روی کاغذ A4 آن را خاموش کنید.</div>
-          </div>
           <div class="field full">
             <label>عنوان سند</label>
             <input type="text" id="f-docTitle" placeholder="لیست قیمت محصولات">
-            <div class="hint">این عنوان در سربرگ خروجی‌ها نمایش داده می‌شود.</div>
+            <div class="hint">این عنوان در سرصفحهٔ خروجی‌ها (PDF، PNG، PowerPoint) نمایش داده می‌شود.</div>
+          </div>
+          <div class="field full" style="grid-column:1/-1;background:var(--accent-tint);border:1px dashed var(--accent);border-radius:11px;padding:11px 14px;font-size:12.5px;line-height:2">
+            __I_INFO__
+            <b>قالب گرافیکی، قالب‌بندی صفحه (A4 عمودی/افقی، موبایل) و چیدمان محتوا (جدولی/کارتی/مجله‌ای) در تبٔ «پیش‌نمایش و خروجی» انتخاب می‌شند.</b>
           </div>
         </div>
       </div>
 
-      <div class="card">
+            <div class="card">
         <h3>__I_LAYERS__ داده‌های نمونه و شروع از صفر</h3>
         <div class="sub">دادهٔ نمونهٔ حوزهٔ تجهیزات پزشکی زیبایی را هر وقت خواستید دوباره بارگذاری کنید، یا همهٔ داده‌ها را پاک کنید و لیست قیمت واقعی خودتان را بسازید.</div>
         <div class="demo-manage">
@@ -185,36 +160,76 @@ __APP_CSS__
     <section class="panel" id="tab-preview">
       <div class="preview-bar">
         <div class="pb-row">
-          <span class="bar-title">فصل:</span>
-          <div class="season-pills">
-            <button class="season-pill" data-season="auto" id="pillAuto">__I_CALENDAR__ خودکار<small></small></button>
-            <button class="season-pill" data-season="spring">__I_SPROUT__ بهار<small>تم سبز</small></button>
-            <button class="season-pill" data-season="summer">__I_SUN__ تابستان<small>تم آفتابی</small></button>
-            <button class="season-pill" data-season="autumn">__I_LEAF__ پاییز<small>تم اُخرایی</small></button>
-            <button class="season-pill" data-season="winter">__I_SNOW__ زمستان<small>تم آبی</small></button>
+          <span class="bar-title">قالب:</span>
+          <div class="tpl-gallery" id="tplGallery" aria-label="گالری قالب‌ها"></div>
+        </div>
+        <div class="pb-row">
+          <span class="bar-title">قالب‌بندی:</span>
+          <div class="seg" id="formatSeg">
+            <button data-format="a4p" title="210×297 میلی‌متر — رندر 2480×3508">__I_TABLE__ A4 عمودی</button>
+            <button data-format="a4l" title="297×210 میلی‌متر — رندر 3508×2480">__I_TABLE__ A4 افقی</button>
+            <button data-format="mobile" title="نسبت 9:16 — رندر 1440×2560؛ برای پیام‌رسان‌ها">__I_MOBILE__ موبایل</button>
           </div>
           <span class="bar-title">چیدمان:</span>
-          <div class="seg">
-            <button data-layout="cards">__I_GRID__ کارتی</button>
-            <button data-layout="table">__I_TABLE__ جدولی</button>
+          <div class="seg" id="layoutSeg">
+            <button data-layout="table" title="جدول رسمی — مناسب لیست‌های طولانی">__I_TABLE__ جدولی</button>
+            <button data-layout="cards" title="کارت محصول — مناسب کاتالوگ تصویری">__I_GRID__ کارتی</button>
+            <button data-layout="editorial" title="چیدمان مجله‌ای — نامتقارن و ممتاز">__I_LAYERS__ مجله‌ای</button>
           </div>
-          <button class="mf-pill" id="pillMobile" title="صفحه‌بندی هم‌اندازهٔ گوشی — خواندن بدون زوم">__I_MOBILE__ موبایل</button>
+          <div class="pagenav">
+            <button id="pgPrev" title="صفحهٔ قبل">__I_UP__</button>
+            <span class="pind" id="pgInd">—</span>
+            <button id="pgNext" title="صفحهٔ بعد">__I_DOWN__</button>
+          </div>
           <div class="export-actions">
-            <button class="btn btn-primary" id="btnPDF">__I_DOWNLOAD__ دانلود PDF</button>
-            <button class="btn btn-outline" id="btnPrint">__I_PRINTER__ چاپ / ذخیرهٔ PDF</button>
-            <button class="btn btn-ghost" id="btnExcel">__I_FILE__ Excel</button>
-            <button class="btn btn-ghost" id="btnPPT">__I_PPT__ PowerPoint</button>
+            <button class="btn btn-primary" id="btnPDF" title="پروندهٔ PDF با ابعاد دقیق قالب‌بندی">__I_DOWNLOAD__ PDF</button>
+            <button class="btn btn-outline" id="btnPNG" title="تصویر PNG از صفحهٔ فعلی با رزولوشن کامل">__I_IMAGE__ PNG</button>
+            <button class="btn btn-outline" id="btnZIP" title="همهٔ صفحات به‌صورت PNG درون یک فایل ZIP">__I_DOWNLOAD__ ZIP تصاویر</button>
+            <button class="btn btn-outline" id="btnPrint" title="چاپ برداری / ذخیرهٔ PDF مرورگر">__I_PRINTER__ چاپ</button>
+            <button class="btn btn-ghost" id="btnExcel" title="خروجی ساختاری داده (قابل فیلتر/مرتب)">__I_FILE__ Excel</button>
+            <button class="btn btn-ghost" id="btnPPT" title="اسلایدهای قابل ویرایش">__I_PPT__ PowerPoint</button>
             <button class="btn btn-ghost" id="btnBackup2" title="دریافت فایل پشتیبان JSON">__I_SAVE__</button>
           </div>
         </div>
-        <div class="pb-row">
-          <span class="bar-title">سبک:</span>
-          <div class="seg style-seg">
-            <button data-styleb="modern"><span class="sw sw-modern"></span>مدرن</button>
-            <button data-styleb="minimal"><span class="sw sw-minimal"></span>مینیمال</button>
-            <button data-styleb="lux"><span class="sw sw-lux"></span>لوکس</button>
-            <button data-styleb="dark"><span class="sw sw-dark"></span>تیره</button>
+        <button class="adv-toggle" id="advToggle"><span>__I_INFO__ تنظیمات محتوا، مناطق امن و پس‌زمینه‌ها</span><span id="advState">نمایش</span></button>
+        <div class="adv-body" id="advBody" hidden>
+          <div class="adv-f">
+            <label>عنوان سند</label>
+            <input type="text" id="a-docTitle" placeholder="لیست قیمت محصولات">
           </div>
+          <div class="adv-f">
+            <label>پیام تبلیغاتی (اختیاری — زیر لیست درج می‌شود)</label>
+            <input type="text" id="a-promo" placeholder="مثلاً: تا پایان ماه ۱۰٪ تخفیف افتتاحیه">
+          </div>
+          <div class="adv-f">
+            <label>فیلدهای نمایش</label>
+            <span class="adv-check"><label class="switch"><input type="checkbox" id="a-showBrand" checked><span class="sl"></span></label>برند / سازنده</span>
+            <span class="adv-check"><label class="switch"><input type="checkbox" id="a-showWarranty" checked><span class="sl"></span></label>گارانتی</span>
+            <span class="adv-check"><label class="switch"><input type="checkbox" id="a-showUnit" checked><span class="sl"></span></label>واحد فروش</span>
+            <span class="adv-check"><label class="switch"><input type="checkbox" id="a-showCode"><span class="sl"></span></label>کد کالا</span>
+            <span class="adv-check"><label class="switch"><input type="checkbox" id="a-showImages" checked><span class="sl"></span></label>تصویر محصولات</span>
+            <span class="adv-check"><label class="switch"><input type="checkbox" id="a-showDate" checked><span class="sl"></span></label>تاریخ سرصفحه</span>
+            <span class="adv-check"><label class="switch"><input type="checkbox" id="a-currencyWord" checked><span class="sl"></span></label>کلمهٔ واحد پول</span>
+          </div>
+          <div class="adv-f">
+            <label>اندازهٔ متن <span class="val" id="v-fontScale"></span></label>
+            <span class="adv-num"><input type="range" id="a-fontScale" min="0.8" max="1.25" step="0.05"></span>
+            <span class="hint">صفحه‌بندی خودکار جبران می‌کند؛ بریدن/هم‌پوشانی رخ نمی‌دهد.</span>
+          </div>
+          <div class="adv-f">
+            <label>تراکم عناصر <span class="val" id="v-density"></span></label>
+            <span class="adv-num"><input type="range" id="a-density" min="0.75" max="1.3" step="0.05"></span>
+            <span class="hint">فاصلهٔ کارت‌ها/بلوک‌ها در قالب انتخابی.</span>
+          </div>
+          <div class="adv-f">
+            <label>حاشیهٔ امن محتوا <span class="val" id="v-contentPad"></span></label>
+            <span class="adv-num"><input type="range" id="a-contentPad" min="0.5" max="1.6" step="0.1"></span>
+            <span class="hint">محتوا را از تزیینات لبهٔ پس‌زمینه دورتر نگاه می‌دارد.</span>
+          </div>
+        </div>
+        <div class="bg-slots" id="bgSlots" hidden></div>
+        <div class="bg-note" id="bgNote" hidden>
+          <b>پس‌زمینه‌ها فقط هویت بصری‌اند:</b> تصویر پس‌زمینه نباید هیچ متن، عدد، قیمت، نام محصول، جدول، خط شبکه یا لوگو داشته باشد — این‌ها را خود برنامه با دادهٔ واقعی شما می‌سازد. تصویر را با ابزار تولید تصویر (مانند Nano Banana) در همان قالب‌بندی انتخابی بسازید: <b>A4 عمودی 2480×3508</b>، <b>A4 افقی 3508×2480</b>، <b>موبایل 1440×2560</b>. پس‌زمینهٔ ناموجود هرگز قالب را نمی‌شکند؛ جایگزین امن (گرادیان + موتیف قالب) استفاده می‌شود.
         </div>
       </div>
       <p style="font-size:12px;color:#6b7280;margin-top:12px" id="previewNote"></p>
@@ -247,6 +262,11 @@ __APP_CSS__
             <option value="کارتن"></option><option value="متر"></option><option value="لیتر"></option>
             <option value="کیلوگرم"></option><option value="سرویس"></option>
           </datalist>
+        </div>
+        <div class="field">
+          <label>کد کالا <span style="color:#9ca3af;font-weight:400">(اختیاری)</span></label>
+          <input type="text" id="p-code" placeholder="مثلاً: LG-810">
+          <div class="hint">در چیدمان جدولی/کارتی و Excel درج می‌شود.</div>
         </div>
         <div class="field">
           <label>برند / کشور سازنده <span style="color:#9ca3af;font-weight:400">(اختیاری)</span></label>
@@ -321,8 +341,8 @@ __APP_CSS__
       <div class="help-steps">
         <div class="help-step"><span class="n">۱</span><p>در تب <b>«شرکت و تنظیمات»</b> نام شرکت، لوگو، شماره‌های تماس و واحد پول را وارد کنید. همه‌چیز به‌صورت خودکار ذخیره می‌شود.</p></div>
         <div class="help-step"><span class="n">۲</span><p>در تب <b>«دسته‌بندی‌ها»</b> دسته‌های محصولات را بسازید و در تب <b>«محصولات»</b> محصول‌ها را همراه عکس، قیمت، تخفیف، برند/سازنده، گارانتی، واحد فروش و موجودی اضافه کنید.</p></div>
-        <div class="help-step"><span class="n">۳</span><p>در تب <b>«پیش‌نمایش و خروجی»</b> فصل (پالت رنگی)، سبک طراحی (مدرن، مینیمال، لوکس، تیره)، گزینهٔ <b>«موبایل»</b> (صفحه‌بندی هم‌اندازهٔ گوشی؛ بدون نیاز به زوم، فقط اسکرول) و چیدمان کارتی/جدولی را انتخاب کنید و خروجی بگیرید. مشخصات شرکت به‌صورت خودکار در پانویس هر صفحه درج می‌شود.</p></div>
-        <div class="help-step"><span class="n">۴</span><p>با دکمهٔ <b>«چاپ / ذخیرهٔ PDF»</b> پنجرهٔ چاپ مرورگر باز می‌شود؛ مقصد را <b>Save as PDF / ذخیره به‌صورت PDF</b> بگذارید تا PDF با کیفیت متن چاپی (قابل جست‌وجو) بگیرید. دکمهٔ «دانلود PDF» هم خروجی مستقیم می‌دهد.</p></div>
+        <div class="help-step"><span class="n">۳</span><p>در تب <b>«پیش‌نمایش و خروجی»</b> قالب گرافیکی را از گالری انتخاب کنید، قالب‌بندی صفحه (<b>A4 عمودی</b>، <b>A4 افقی</b> یا <b>موبایل 9:16</b>) و چیدمان محتوا (<b>جدولی</b>، <b>کارتی</b> یا <b>مجله‌ای</b>) را تعیین کنید. با «تنظیمات محتوا» فیلدها، اندازهٔ متن و پیام تبلیغاتی را تغییر دهید و در «پس‌زمینه‌ها» تصویر هویت بصری خود را برای هر قالب‌بندی وارد کنید (بدون متن و جدول — محتوای متنی را خود برنامه می‌سازد).</p></div>
+        <div class="help-step"><span class="n">۴</span><p>خروجی‌ها: <b>PDF</b> (ابعاد دقیق قالب‌بندی)، <b>PNG</b> (تصویر صفحهٔ فعلی)، <b>ZIP تصاویر</b> (همهٔ صفحات)، <b>Excel</b> (دادهٔ ساختاری)، <b>PowerPoint</b> (اسلایدهای قابل ویرایش) و <b>چاپ</b> (PDF برداری مرورگر با متن قابل جست‌وجو). پیش‌نمایش دقیقاً همان چیزی است که در خروجی می‌رود.</p></div>
       </div>
       <div class="help-note">
         این برنامه یک فایل مستقل است و بدون اینترنت کار می‌کند. اطلاعات در همین مرورگر ذخیره می‌شود؛ برای انتقال به سیستم دیگر از <b>پشتیبان‌گیری</b> (دریافت و بازیابی فایل JSON) استفاده کنید.

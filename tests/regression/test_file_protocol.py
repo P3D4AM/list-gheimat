@@ -29,7 +29,7 @@ with sync_playwright() as p:
     print('title:', page.title())
     print('demo products:', page.evaluate('state.products.length'))
     # موبایل پیش‌فرض روشن
-    print('mobile default:', page.evaluate("document.getElementById('docRoot').dataset.mobile"))
+    print('format default:', page.evaluate("document.getElementById('docRoot').dataset.format"))
     # تعویض سبک به سالن و رندر
     page.evaluate("state.settings.style='lux'; state.settings.layout='table'; renderDoc()")
     page.wait_for_timeout(700)

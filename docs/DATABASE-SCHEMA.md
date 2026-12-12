@@ -19,6 +19,15 @@
 |---|---|---|
 | key | TEXT PK | `state_initialized`, `migration_done`, `migration_fingerprint`, `migration_at`, `last_backup_at`, `last_restore_at`, `app_version_last` |
 
+## اسکیمای v2 — فاز Preview Engine
+
+- **مهاجرت v2** (`preview-engine-code`): `ALTER TABLE products ADD COLUMN code TEXT NOT NULL DEFAULT ''` — کد کالا (SKU)؛ در یک تراکنش.
+- **تنظیمات جدید بدون مهاجرت ستون** (جدول key-value `settings`):
+  - `template` (شناسهٔ قالب)، `format` (a4p/a4l/mobile)؛ `mobile` آینهٔ `format==='mobile'` می‌ماند (سازگاری).
+  - `backgrounds` (JSON): `tplId → { a4p, a4l, mobile }` → آدرس نسبی `/files/images/custom/…`؛ تصویر Data URL هنگام ذخیره به فایل واقعی استخراج می‌شود (`imageFor` kind=`custom`، Dedup با sha256).
+  - `preview` (JSON): fontScale/density/contentPad + فیلدهای نمایش + promo — با clamp دو-لایه (JS و Go).
+- اعتبارسنجی Go (`validate.go`): `Settings.Template/Format/Backgrounds/Preview` و `Product.Code` — دقیقاً آینهٔ whitelist سمت UI.
+
 ### `schema_migrations` — تاریخچهٔ مهاجرت
 | ستون | نوع |
 |---|---|

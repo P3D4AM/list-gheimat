@@ -118,7 +118,7 @@ def run():
         ok(bad_imgs == 0, 'هیچ img با src خارج از Data URL در سند نیست')
         canaries = page.evaluate('({x1: window.__xss1||0, x2: window.__xss2||0, x3: window.__xss3||0, x4: window.__xss4||0, x5: window.__xss5||0})')
         ok(sum(canaries.values()) == 0, 'هیچ کاناری XSS اجرا نشد: ' + json.dumps(canaries))
-        name_txt = page.evaluate("document.querySelector('#docRoot .co-name').textContent")
+        name_txt = page.evaluate("document.querySelector('#docRoot .hf-co').textContent")
         ok(name_txt == 'شرکت <img src=x onerror="window.__xss1=1">', 'نام مخرب به‌صورت متن خام رندر شد (بی‌خطر)')
         cat_txt = page.evaluate("document.querySelector('#docRoot .ctext').textContent")
         ok('<b>' in cat_txt, 'نام دسته به‌صورت متن (نه HTML) نمایش داده شد')

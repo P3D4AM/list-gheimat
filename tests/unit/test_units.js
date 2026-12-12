@@ -4,6 +4,7 @@
    مولد واقعی XLSX و PDF (فایل واقعی تولید و بررسی می‌شود، نه فقط موفقیت تابع). */
 'use strict';
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
 
@@ -246,6 +247,106 @@ eq(Object.keys(V.validBought({ a: true, b: 1, '': true })), ['a', 'b'], 'sanitiz
 ok(V.genId('p').startsWith('p') && V.genId('p') !== V.genId('p'), 'genId یکتا');
 ok(V.cleanText('  سلام\x00\x01دنیا  ', 100) === 'سلامدنیا', 'cleanTxt کاراکترهای کنترلی حذف');
 ok(V.cleanText('۱۲۳'.repeat(100), 10).length === 10, 'cleanTxt سقف طول');
+
+
+console.log('\n== ۱۰) موتور قالب: رجیستری، قالب‌بندی‌ها و مناطق امن (فاز Preview Engine) ==');
+require(path.join(SRC, 'modules', 'templates.js'));
+const T = globalThis.LGTemplates;
+ok(T.totalCount() === 21, '۲۰ قالب کاتالوگ + ۱ مرجع مجله‌ای');
+ok(T.readyCount() === 3, 'سه قالب مرجع کامل (جدولی/کارتی/مجله‌ای)');
+const ids = T.all().map(t => t.id);
+eq(ids.filter((x, i) => ids.indexOf(x) !== i), [], 'شناسهٔ قالب یکتا');
+for (const f of ['a4p', 'a4l', 'mobile']) {
+  const F = T.fmt(f);
+  ok(F.w > 0 && F.h > 0, 'ابعاد CSS ' + f);
+  ok(Math.abs(T.exportScale(f) - F.rw / F.w) < 1e-9, 'ضریب رندر ' + f);
+}
+ok(T.fmt('a4p').rw === 2480 && T.fmt('a4p').rh === 3508, 'رندر A4 عمودی = 2480×3508');
+ok(T.fmt('a4l').rw === 3508 && T.fmt('a4l').rh === 2480, 'رندر A4 افقی = 3508×2480');
+ok(T.fmt('mobile').rw === 1440 && T.fmt('mobile').rh === 2560, 'رندر موبایل = 1440×2560 (۹:۱۶)');
+ok(T.fmt('mobile').w / T.fmt('mobile').h - 9 / 16 < 0.001, 'نسبت ۹:۱۶ دقیق');
+for (const t of T.all()) {
+  for (const f of t.formats) {
+    const R = T.resolveRegions(t, f);
+    ok(R.content && R.footer && R.logo, 'مناطق کامل: ' + t.id + '/' + f);
+    ok(R.content.x >= 0 && R.content.y >= 0 && R.content.x + R.content.w <= 1.0001 &&
+      R.content.y + R.content.h <= 1.0001, 'مناطق داخل صفحه: ' + t.id + '/' + f);
+  }
+  ok(typeof T.fallbackBgCss(t) === 'string' && T.fallbackBgCss(t).length > 10, 'جایگزین امن: ' + t.id);
+  ok(t.layouts.supported.indexOf(t.layouts.preferred) >= 0, 'چیدمان ترجیحی در فهرست پشتیبانی: ' + t.id);
+}
+eq(T.templateSupports('minimal-white', 'a4p', 'editorial').ok, false, 'قالب‌بندی/چیدمان ناموجود رد می‌شود');
+ok(T.templateSupports('editorial-magazine', 'a4l', 'editorial').ok === true, 'قالب مرجع مجله‌ای پذیرفته می‌شود');
+ok(T.templateSupports('no-such', 'a4p').ok === false, 'قالب ناشناخته رد');
+ok(T.safe('no-such').id === 'modern-geometric', 'قالب ناشناخته → جایگزین امن');
+ok(T.safeLayoutFor(T.get('minimal-white'), 'editorial') === 'table', 'چیدمان ناموجود → سقوط امن به ترجیحی');
+ok(T.bgOf({ settings: { backgrounds: { 'modern-geometric': { a4p: 'x' } } } }, 'modern-geometric', 'a4p') === '', 'پس‌زمینهٔ نامعتبر → خالی');
+ok(T.bgOf({ settings: {} }, 'any', 'a4p') === '', 'بدون پس‌زمینه → خالی');
+
+console.log('\n== ۱۱) ZipMini — فایل ZIP واقعی با راستی‌آزمایی پایتون ==');
+require(path.join(SRC, 'exporters', 'zip.js'));
+const Z = globalThis.ZipMini;
+ok(Z.crc32(Z.strBytes('123456789')) === 0xCBF43926, 'CRC32 بردار مرجع');
+const zipPath = path.join(os.tmpdir(), 'lg-unit-test.zip');
+fs.writeFileSync(zipPath, Buffer.from(Z.build([
+  { name: 'صفحه-1.png', data: new Uint8Array([0x89, 0x50, 0x4E, 0x47, 1, 2, 3, 4]) },
+  { name: 'page-2.png', data: new Uint8Array([9, 8, 7]) },
+])));
+{
+  const out = execFileSync('python3', ['-c', `
+import zipfile, sys
+z = zipfile.ZipFile(${JSON.stringify(zipPath)})
+bad = z.testzip()
+names = sorted(z.namelist())
+assert bad is None, 'CRC خراب: %s' % bad
+assert names == ['page-2.png', 'صفحه-1.png'], names
+d1 = z.read('صفحه-1.png')
+assert d1 == bytes([0x89, 0x50, 0x4E, 0x47, 1, 2, 3, 4]), d1
+print('ok')
+`]);
+  ok(String(out).includes('ok'), 'ZIP با zipfile پایتون سالم باز شد (CRC + نام فارسی + محتوا)');
+}
+
+console.log('\n== ۱۲) اسکیمای v2 — settings قالب/قالب‌بندی/پس‌زمینه/preview + کد کالا ==');
+{
+  const r1 = V.validateState({
+    company: { name: 'ت' },
+    settings: { template: '../etc', format: 'a5', layout: 'editorial', mobile: false,
+      backgrounds: { '../x': { a4p: 'data:image/png;base64,AAAA' }, 'ok-tpl': { a4p: 'javascript:alert(1)', mobile: 'data:image/png;base64,AAAA' } },
+      preview: { fontScale: 99, showCode: 'yes', promo: '  سلام  ' } },
+    products: [{ name: 'P', code: '  C1  ' }],
+  });
+  ok(r1.ok, 'state v2 معتبر');
+  const s = r1.state.settings;
+  ok(s.template === 'modern-geometric', 'شناسهٔ ناامن قالب → پیش‌فرض');
+  ok(s.format === 'a4p', 'قالب‌بندی نامعتبر → a4p');
+  ok(s.layout === 'editorial', 'layout=editorial پذیرفته شد');
+  ok(Object.keys(s.backgrounds).length === 1 && Object.keys(s.backgrounds['ok-tpl']).length === 1,
+    'پس‌زمینهٔ نامعتبر حذف، سالم ماند');
+  ok(s.preview.fontScale === 1.25, 'fontScale clamp شد');
+  ok(s.preview.showCode === false, 'نوع نادرست showCode → پیش‌فرض false');
+  ok(s.preview.promo === 'سلام', 'پرومو trim شد');
+  ok(r1.state.products[0].code === 'C1', 'کد کالا cleanText شد');
+}
+{
+  const r2 = V.validateState({
+    company: { name: 'ت' }, settings: { mobile: true },
+    products: [{ name: 'P' }],
+  });
+  ok(r2.state.settings.format === 'mobile' && r2.state.settings.mobile === true,
+    'مهاجرت: state قدیمی mobile=true → format=mobile');
+  const r3 = V.validateState({
+    company: { name: 'ت' }, settings: { mobile: false }, products: [{ name: 'P' }],
+  });
+  ok(r3.state.settings.format === 'a4p' && r3.state.settings.mobile === false, 'mobile=false → a4p');
+  const r4 = V.validateState({
+    company: { name: 'ت' }, settings: { format: 'a4l' }, products: [{ name: 'P' }],
+  });
+  ok(r4.state.settings.format === 'a4l' && r4.state.settings.mobile === false, 'format=a4l → mirror موبایل خاموش');
+  ok(V.validateState({ company: { name: 'x' }, settings: {}, products: [] }).state.settings.preview.showBrand === true,
+    'پیش‌فرض‌های preview امن');
+}
+
 
 console.log('\n======== نتیجهٔ تست واحد: ' + pass + ' PASS / ' + fail + ' FAIL ========');
 process.exit(fail > 0 ? 1 : 0);

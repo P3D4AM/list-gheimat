@@ -1,8 +1,11 @@
 /* ------------------------------------------------------------------
- * Export — خروجی PDF / چاپ / Excel / PowerPoint / پشتیبان‌گیری
+ * Export — PDF / PNG / ZIP تصاویر / چاپ / Excel / PowerPoint / پشتیبان‌گیری
+ * همهٔ خروجی‌های گرافیکی از «همان رندر پیش‌نمایش» ساخته می‌شوند
+ * (Section 11: پیش‌نمایش و خروجی یکسان‌اند).
  * ------------------------------------------------------------------ */
 'use strict';
 var VAL = window.PriceValidate;
+var T = window.LGTemplates;
 
 var overlayEl;
 function showOverlay(msg) {
@@ -12,6 +15,28 @@ function showOverlay(msg) {
 }
 function hideOverlay() { overlayEl.classList.remove('open'); }
 
+/* ---------------- رندر صفحهٔ n با رزولوشن کامل قالب‌بندی ----------------
+ * dom-to-image سند پنهان را خالی می‌سازد؛ مثل نسخهٔ قبل موقتاً مرئی می‌کنیم.
+ * scale = rw/w قالب‌بندی: a4p ≈ ۳٫۱۲ ، a4l ≈ ۳٫۱۲ ، mobile ≈ ۳٫۳۳ */
+function renderPageImage(pageEl, formatKey, type, quality) {
+  var f = T.fmt(formatKey);
+  var scale = T.exportScale(formatKey);
+  var opts = {
+    width: Math.round(f.w * scale), height: Math.round(f.h * scale),
+    style: {
+      transform: 'scale(' + scale + ')', transformOrigin: 'top left',
+      width: f.w + 'px', height: f.h + 'px',
+    },
+  };
+  if (type === 'jpeg') { opts.quality = quality || 0.92; opts.bgcolor = '#ffffff'; return domtoimage.toJpeg(pageEl, opts); }
+  return domtoimage.toPng(pageEl, opts);
+}
+
+function currentCtxFormat() {
+  return (docRoot && docRoot.dataset && T.FORMAT_KEYS.indexOf(docRoot.dataset.format) >= 0)
+    ? docRoot.dataset.format : state.settings.format;
+}
+
 /* ---------------- PDF (دانلود مستقیم) ---------------- */
 async function exportPDF() {
   try {
@@ -19,40 +44,101 @@ async function exportPDF() {
     showOverlay('در حال ساخت PDF… ممکن است چند لحظه طول بکشد');
     await document.fonts.ready;
     renderDoc();
-    /* اگر تب پیش‌نمایش فعال نیست، سند پنهان است و dom-to-image صفحهٔ خالی می‌سازد؛ موقتاً مرئی می‌کنیم */
     var wrap = document.getElementById('docWrap');
     var wasHidden = wrap && getComputedStyle(wrap).visibility === 'hidden';
     if (wasHidden) wrap.style.visibility = 'visible';
+    var formatKey = currentCtxFormat();
+    var f = T.fmt(formatKey);
     var pages = docRoot.querySelectorAll('.page');
     var imgs = [];
     for (var i = 0; i < pages.length; i++) {
-      var el = pages[i];
-      imgs.push(await domtoimage.toJpeg(el, {
-        quality: 0.93, bgcolor: '#ffffff',
-        width: el.offsetWidth * 2, height: el.offsetHeight * 2,
-        style: { transform: 'scale(2)', transformOrigin: 'top left', width: el.offsetWidth + 'px', height: el.offsetHeight + 'px' },
-      }));
+      imgs.push(await renderPageImage(pages[i], formatKey, 'jpeg', 0.92));
       overlayEl.querySelector('.msg').textContent = 'در حال ساخت PDF… صفحهٔ ' + U.faDigits(i + 1) + ' از ' + U.faDigits(pages.length);
     }
     if (wasHidden) wrap.style.visibility = '';
-    /* اندازهٔ صفحه: A4 یا هم‌اندازهٔ گوشی (نسخهٔ موبایل) — از خود سند خوانده می‌شود */
-    var pg0 = docRoot.querySelector('.page');
-    var pw = pg0 ? pg0.offsetWidth : 793, ph = pg0 ? pg0.offsetHeight : 1121;
+    var tpl = T.safe(state.settings.template);
     var bytes = PdfMini.build({
       images: imgs,
-      pageW: Math.round(pw * 0.75 * 1000) / 1000,
-      pageH: Math.round(ph * 0.75 * 1000) / 1000,
-      title: (state.settings.docTitle || 'لیست قیمت') + ' — ' + U.STYLES[activeStyle()].name + ' ' + U.THEMES[activeSeason()].name,
+      pageW: f.pt, pageH: f.ptH,   /* اندازهٔ دقیق: a4p 595.28×841.89 ، a4l معکوس ، mobile 324×576 */
+      title: (state.settings.docTitle || 'لیست قیمت') + ' — ' + tpl.name,
       author: state.company.name || '',
     });
     downloadBlob(bytes, 'application/pdf', exportBaseName('pdf'));
     hideOverlay();
-    toast('فایل PDF دانلود شد');
+    toast('فایل PDF دانلود شد — ' + U.faDigits(pages.length) + ' صفحه، ' + f.name);
   } catch (e) {
     if (document.getElementById('docWrap').style.visibility) document.getElementById('docWrap').style.visibility = '';
     hideOverlay();
     console.error(e);
     toast('ساخت PDF ناموفق بود؛ از دکمهٔ «چاپ / ذخیرهٔ PDF» استفاده کنید.', 'err', 6000);
+  }
+}
+
+/* ---------------- PNG — تصویر صفحهٔ فعلی با ابعاد کامل قالب‌بندی ---------------- */
+async function exportPNG() {
+  try {
+    if (!state.products.length) { toast('ابتدا حداقل یک محصول اضافه کنید.', 'err'); return; }
+    showOverlay('در حال ساخت تصویر PNG…');
+    await document.fonts.ready;
+    renderDoc();
+    var wrap = document.getElementById('docWrap');
+    var wasHidden = wrap && getComputedStyle(wrap).visibility === 'hidden';
+    if (wasHidden) wrap.style.visibility = 'visible';
+    var formatKey = currentCtxFormat();
+    var f = T.fmt(formatKey);
+    var pages = docRoot.querySelectorAll('.page');
+    /* صفحهٔ فعلیِ ناوبری؛ اگر معتبر نبود، صفحهٔ اول */
+    var idx = Math.min(Math.max(1, activePageIdx || 1), pages.length) - 1;
+    var dataUrl = await renderPageImage(pages[idx], formatKey, 'png');
+    if (wasHidden) wrap.style.visibility = '';
+    /* Data URL → Blob */
+    var b64 = dataUrl.split(',')[1];
+    var bin = atob(b64);
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i) & 0xFF;
+    var name = exportBaseName('png').replace(/\.png$/, '-صفحه-' + U.faDigits(idx + 1) + '.png');
+    downloadBlob(bytes, 'image/png', name);
+    hideOverlay();
+    toast('تصویر PNG دانلود شد (' + f.rw + '×' + f.rh + ')');
+  } catch (e) {
+    if (document.getElementById('docWrap').style.visibility) document.getElementById('docWrap').style.visibility = '';
+    hideOverlay();
+    console.error(e);
+    toast('ساخت PNG ناموفق بود', 'err');
+  }
+}
+
+/* ---------------- ZIP — همهٔ صفحات به‌صورت PNG ---------------- */
+async function exportZIP() {
+  try {
+    if (!state.products.length) { toast('ابتدا حداقل یک محصول اضافه کنید.', 'err'); return; }
+    showOverlay('در حال ساخت ZIP تصاویر…');
+    await document.fonts.ready;
+    renderDoc();
+    var wrap = document.getElementById('docWrap');
+    var wasHidden = wrap && getComputedStyle(wrap).visibility === 'hidden';
+    if (wasHidden) wrap.style.visibility = 'visible';
+    var formatKey = currentCtxFormat();
+    var pages = docRoot.querySelectorAll('.page');
+    var entries = [];
+    for (var i = 0; i < pages.length; i++) {
+      var dataUrl = await renderPageImage(pages[i], formatKey, 'png');
+      var bin = atob(dataUrl.split(',')[1]);
+      var bytes = new Uint8Array(bin.length);
+      for (var j = 0; j < bin.length; j++) bytes[j] = bin.charCodeAt(j) & 0xFF;
+      entries.push({ name: 'صفحه-' + (i + 1) + '.png', data: bytes });
+      overlayEl.querySelector('.msg').textContent = 'در حال رندر تصاویر… صفحهٔ ' + U.faDigits(i + 1) + ' از ' + U.faDigits(pages.length);
+    }
+    if (wasHidden) wrap.style.visibility = '';
+    var zipBytes = ZipMini.build(entries);
+    downloadBlob(zipBytes, 'application/zip', exportBaseName('zip'));
+    hideOverlay();
+    toast('فایل ZIP دانلود شد — ' + U.faDigits(pages.length) + ' تصویر PNG');
+  } catch (e) {
+    if (document.getElementById('docWrap').style.visibility) document.getElementById('docWrap').style.visibility = '';
+    hideOverlay();
+    console.error(e);
+    toast('ساخت ZIP ناموفق بود', 'err');
   }
 }
 
@@ -62,24 +148,30 @@ function printDoc() {
   setTimeout(function () { window.print(); }, 60);
 }
 
-/* ---------------- Excel ---------------- */
+/* ---------------- Excel (دادهٔ ساختاری — نه اسکرین‌شات) ---------------- */
 function exportXLSX() {
   if (!state.products.length) { toast('ابتدا حداقل یک محصول اضافه کنید.', 'err'); return; }
   try {
-    var t = U.THEMES[activeSeason()];
-    var style = activeStyle();
+    var tpl = T.safe(state.settings.template);
+    var P = tpl.palette;
     var cur = state.settings.currency, curLabel = U.CURRENCIES[cur].label;
     var groups = docGroups();
-    var header = ['ردیف', 'نام محصول', 'دسته', 'برند / سازنده', 'قیمت (' + curLabel + ')', 'قیمت پیش از تخفیف', 'درصد تخفیف', 'واحد فروش', 'گارانتی', 'موجودی', 'توضیحات'];
+    var pv = state.settings.preview || {};
+    var anyCode = state.products.some(function (p) { return !!p.code; });
+    var showCode = anyCode && (pv.showCode === undefined ? false : pv.showCode);
+    var header = ['ردیف'];
+    if (showCode) header.push('کد کالا');
+    header = header.concat(['نام محصول', 'دسته', 'برند / سازنده', 'قیمت (' + curLabel + ')', 'قیمت پیش از تخفیف', 'درصد تخفیف', 'واحد فروش', 'گارانتی', 'موجودی', 'توضیحات']);
     var rows = [], n = 0;
     var banded = 0;
     groups.forEach(function (g) {
       g.items.forEach(function (p) {
         n++; banded++;
         var band = (banded % 2 === 0);
+        var row = [{ v: n, s: band ? 11 : 10 }];
+        if (showCode) row.push({ v: p.code || '', s: band ? 5 : 4 });
         var pct = (p.oldPrice && p.oldPrice > (p.price || 0)) ? Math.round((1 - (p.price || 0) / p.oldPrice) * 100) : '';
-        rows.push([
-          { v: n, s: band ? 11 : 10 },
+        row = row.concat([
           { v: p.name || '', s: band ? 5 : 4 },
           { v: g.name, s: band ? 5 : 4 },
           { v: p.brand || '', s: band ? 5 : 4 },
@@ -91,26 +183,26 @@ function exportXLSX() {
           { v: p.available === false ? 'ناموجود' : 'موجود', s: p.available === false ? (band ? 17 : 16) : (band ? 15 : 14) },
           { v: p.desc || '', s: band ? 5 : 4 },
         ]);
+        rows.push(row);
       });
     });
     var contacts = contactItems().map(function (it) { return it.t; }).join('  |  ');
-    /* رنگ سرستون بر اساس سبک طراحی */
-    var theme;
-    if (style === 'dark') theme = { dark: '111827', fill: '1B2436', band: 'F1F3F7' };
-    else if (style === 'lux') theme = { dark: '242C3C', fill: '8A6D2F', band: 'F7F2E3' };
-    else if (style === 'minimal') theme = { dark: U.hex(t.dark), fill: U.hex(t.dark), band: 'F4F5F7' };
-    else theme = { dark: U.hex(t.dark), fill: U.hex(t.primary), band: U.hex(t.band) };
+    /* رنگ سرستون از پالت قالب انتخابی (Section 10: سفارشی‌سازی رنگ در حد مجاز قالب) */
+    var theme = { dark: U.hex(P.dark), fill: U.hex(P.primary), band: U.hex(P.band) };
+    var colWidths = [6];
+    if (showCode) colWidths.push(13);
+    colWidths = colWidths.concat([26, 16, 18, 16, 18, 10, 11, 15, 11, 48]);
     var bytes = XlsxMini.build({
       sheetName: 'لیست قیمت',
       infoRows: 3,
       info: [
         state.company.name || 'لیست قیمت',
         contacts,
-        (state.settings.docTitle || 'لیست قیمت محصولات') + ' — ' + t.name + ' ' + U.faDigits(U.jalaliYear()) +
-        '  |  واحد پول: ' + curLabel + '  |  تاریخ: ' + U.jalaliShort(),
+        (state.settings.docTitle || 'لیست قیمت محصولات') + ' — ' + tpl.name +
+          '  |  واحد پول: ' + curLabel + '  |  تاریخ: ' + U.jalaliShort(),
       ],
       header: header,
-      colWidths: [6, 26, 16, 18, 16, 18, 10, 11, 15, 11, 48],
+      colWidths: colWidths,
       rows: rows,
       theme: theme,
     });
@@ -122,9 +214,7 @@ function exportXLSX() {
   }
 }
 
-/* ---------------- نرمال‌سازی تصاویر برای خروجی‌ها (فاز ۲) ----------------
-   خروجی PPTX به بایت‌های واقعی عکس نیاز دارد؛ در حالت engine عکس‌ها آدرس فایل‌اند.
-   همهٔ آدرس‌های /files/ به Data URL تبدیل می‌شوند (در حالت محلی کار اضافه‌ای نیست). */
+/* ---------------- نرمال‌سازی تصاویر برای خروجی‌ها (فاز ۲) ---------------- */
 function fetchAsDataUrl(u) {
   return fetch(u).then(function (r) {
     if (!r.ok) throw new Error('خواندن فایل عکس ناموفق: ' + u);
@@ -149,26 +239,40 @@ async function stateForExport() {
       tasks.push(fetchAsDataUrl(p.photo).then(function (d) { p.photo = d; }));
     }
   });
+  /* پس‌زمینه‌های /files/ هم برای خروجی مستقل عادی می‌شوند */
+  var bgs = (st.settings && st.settings.backgrounds) || {};
+  Object.keys(bgs).forEach(function (tid) {
+    Object.keys(bgs[tid] || {}).forEach(function (fk) {
+      var v = bgs[tid][fk];
+      if (/^\/files\//.test(v || '')) {
+        tasks.push(fetchAsDataUrl(v).then(function (d) { bgs[tid][fk] = d; }));
+      }
+    });
+  });
   await Promise.all(tasks);
   return st;
 }
 
-/* ---------------- PowerPoint ---------------- */
+/* ---------------- PowerPoint (اسلایدهای قابل ویرایش) ---------------- */
 async function exportPPTX() {
   if (!state.products.length) { toast('ابتدا حداقل یک محصول اضافه کنید.', 'err'); return; }
   try {
     showOverlay('در حال ساخت PowerPoint…');
-    var t = U.THEMES[activeSeason()];
+    var tpl = T.safe(state.settings.template);
     var cur = state.settings.currency;
+    var formatKey = currentCtxFormat();
     var st2 = await stateForExport();
     var pptx = new PptxGenJS();
     PptxBuilder.build(pptx, st2, {
-      theme: t, style: activeStyle(), currency: cur, currencyLabel: U.CURRENCIES[cur].label,
-      seasonLabel: U.STYLES[activeStyle()].name + ' ' + t.name + ' ' + U.faDigits(U.jalaliYear()),
+      template: tpl,
+      palette: tpl.palette,
+      format: formatKey,
+      currency: cur, currencyLabel: U.CURRENCIES[cur].label,
+      seasonLabel: tpl.name,
       dateStr: U.jalaliLong(), company: st2.company,
-      layout: state.settings.layout === 'table' ? 'table' : 'cards',
-      mobile: state.settings.mobile !== false,
+      layout: state.settings.layout === 'table' ? 'table' : (state.settings.layout === 'editorial' ? 'editorial' : 'cards'),
       docTitle: state.settings.docTitle,
+      promo: (state.settings.preview && state.settings.preview.promo) || '',
     });
     var buf = await pptx.write({ outputType: 'arraybuffer' });
     downloadBlob(new Uint8Array(buf), 'application/vnd.openxmlformats-officedocument.presentationml.presentation', exportBaseName('pptx'));
@@ -182,16 +286,12 @@ async function exportPPTX() {
 }
 
 /* ---------------- پشتیبان‌گیری ---------------- */
-/* در حالت engine، موتور نسخهٔ کامل با عکس‌های درون‌سازی‌شده می‌سازد؛
-   در حالت محلی همان خروجی قدبی (عکس‌ها از قبل Data URL هستند). */
 async function backupJSON() {
   var payload = await Store.exportStateJson(state);
   var fname = 'پشتیبان-لیست-قیمت-' + U.jalaliShort().replace(/\//g, '-') + '.json';
   downloadBlob(JSON.stringify(payload, null, 1), 'application/json', fname);
   toast('فایل پشتیبان دانلود شد');
 }
-/* بازیابی پشتیبان — اعتبارسنجی کامل ساختاری قبل از جایگزینی؛
-   فایل مخرب/خراب/ناسازگار هرگز وارد state نمی‌شود و اطلاعات فعلی دست‌نخورده می‌ماند. */
 function restoreJSON(file) {
   if (!file) return;
   var reader = new FileReader();

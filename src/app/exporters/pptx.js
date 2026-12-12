@@ -32,6 +32,26 @@
     };
   }
 
+  /* رنگ‌ها از پالت قالب (فاز موتور پیش‌نمایش) — هم‌ارز ساختار styleColors */
+  function lum(hex6) {
+    var h = String(hex6 || '').replace('#', '');
+    if (h.length !== 6) return 0.5;
+    var r = parseInt(h.slice(0, 2), 16), gg = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
+    return (0.2126 * r + 0.7152 * gg + 0.0722 * b) / 255;
+  }
+  function paletteColors(P) {
+    var dark = lum(P.bg) < 0.45;
+    return {
+      slideBg: U.hex(P.bg), band: U.hex(P.primary), bandText: U.hex(P.onPrimary),
+      sub: dark ? U.hex(P.band) : 'FFFFFF', gold: U.hex(P.gold),
+      cardBg: dark ? U.hex(P.dark) : 'FFFFFF', cardLine: U.hex(P.band),
+      name: U.hex(P.text), desc: dark ? U.hex(P.band) : '6B7280', price: U.hex(P.price),
+      accent: U.hex(P.accent), foot: U.hex(P.dark), footText: U.hex(P.onPrimary),
+      title: U.hex(P.text), titleSub: dark ? U.hex(P.band) : '6B7280',
+      bandLine: U.hex(P.primary),
+    };
+  }
+
   function contactParts(company) {
     var p = [];
     if (company.phone) p.push('تلفن: ' + company.phone);
@@ -180,16 +200,17 @@
    * نسخهٔ موبایل: اسلایدهای عمودی هم‌اندازهٔ گوشی (۵×۱۰٫۸۳ اینچ)
    * هر محصول یک اسلاید تمام‌صفحه (کارتی) یا فهرست ۵تایی (جدولی) — خواندن بدون زوم
    * ================================================================ */
-  function buildMobile(pptx, state, ctx) {
+  function buildMobile(pptx, state, ctx, W, H) {
     var style = ctx.style || 'modern';
-    var C = styleColors(ctx.theme, style);
+    var C = ctx.palette ? paletteColors(ctx.palette) : styleColors(ctx.theme, style);
     ctx.colors = C;
-    pptx.defineLayout({ name: 'PHONE', width: 5, height: 10.83 });
-    pptx.layout = 'PHONE';
+    W = W || 5; H = H || 10.83;
+    var kH = H / 10.83;   /* مقیاس عمودی برای فرمت‌های بلندتر/کوتاه‌تر */
+    pptx.defineLayout({ name: 'LGPORTRAIT', width: W, height: H });
+    pptx.layout = 'LGPORTRAIT';
     pptx.author = ctx.company.name || '';
     pptx.title = 'لیست قیمت — ' + ctx.seasonLabel;
     pptx.rtlMode = true;
-    var W = 5, H = 10.83;
 
     function foot(slide) {
       slide.addShape(pptx.ShapeType.rect, { x: 0, y: H - 0.42, w: W, h: 0.42, fill: { color: C.foot } });
@@ -225,7 +246,7 @@
       s1.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: W, h: 0.14, fill: { color: C.band } });
       if (style === 'lux') s1.addShape(pptx.ShapeType.rect, { x: 0, y: 0.14, w: W, h: 0.05, fill: { color: 'A8853B' } });
     }
-    var ls = 1.55;
+    var ls = Math.min(W * 0.31, 1.55);
     if (ctx.company.logo) {
       s1.addImage({ data: ctx.company.logo, x: (W - ls) / 2, y: 0.78, w: ls, h: ls });
     } else {
@@ -331,9 +352,9 @@
             ]);
           });
           slide.addTable(rows, {
-            x: 0.2, y: 0.78, w: W - 0.4, colW: [1.35, 3.05],
+            x: 0.2, y: 0.78, w: W - 0.4, colW: [(W - 0.4) * 0.31, (W - 0.4) * 0.69],
             border: { type: 'solid', pt: 0.5, color: C.cardLine }, fontFace: FONT,
-            rowH: 1.72, valign: 'middle', margin: 0.05,
+            rowH: Math.max(1.1, (H - 1.2 - 0.42) / 6), valign: 'middle', margin: 0.05,
           });
           foot(slide);
         }
@@ -343,14 +364,14 @@
           var slide = pptx.addSlide();
           slide.background = { color: C.slideBg };
           band(slide, gr.name);
-          var im = 3.1;
+          var im = Math.min(W * 0.62, H * 0.34);
           if (p.photo) {
             slide.addImage({ data: p.photo, x: (W - im) / 2, y: 0.82, w: im, h: im, sizing: { type: 'cover', w: im, h: im } });
           } else {
             placeholderShape(pptx, slide, (W - im) / 2, 0.82, im, im, (p.name || ' ').trim().charAt(0), C);
           }
           slide.addText(p.name || '', {
-            x: 0.3, y: 4.12, w: W - 0.6, h: 0.62, fontFace: FONT, fontSize: 15.5, bold: true,
+            x: 0.3, y: 0.82 + im + 0.18, w: W - 0.6, h: 0.62, fontFace: FONT, fontSize: W > 6 ? 18 : 15.5, bold: true,
             color: C.name, align: 'right', valign: 'middle', rtlMode: true, wrap: true,
           });
           var sub = [];
@@ -358,20 +379,20 @@
           if (p.unit) sub.push('واحد: ' + p.unit);
           if (sub.length) {
             slide.addText(sub.join('  ·  '), {
-              x: 0.3, y: 4.78, w: W - 0.6, h: 0.3, fontFace: FONT, fontSize: 10.5,
+              x: 0.3, y: 0.82 + im + 0.84, w: W - 0.6, h: 0.3, fontFace: FONT, fontSize: 10.5,
               color: C.accent, align: 'right', valign: 'middle', rtlMode: true,
             });
           }
           var desc = p.desc || '';
           if (desc.length > 150) desc = desc.slice(0, 148) + '…';
           slide.addText(desc, {
-            x: 0.3, y: 5.16, w: W - 0.6, h: 1.1, fontFace: FONT, fontSize: 10.5,
+            x: 0.3, y: 0.82 + im + 1.2, w: W - 0.6, h: 1.1, fontFace: FONT, fontSize: 10.5,
             color: C.desc, align: 'right', valign: 'top', rtlMode: true, wrap: true,
           });
           var meta = p.available === false ? 'ناموجود' : 'موجود';
           if (p.warranty) meta += '  ·  گارانتی ' + p.warranty;
           slide.addText(meta, {
-            x: 0.3, y: 6.38, w: W - 0.6, h: 0.32, fontFace: FONT, fontSize: 11, bold: true,
+            x: 0.3, y: H - 0.42 - 2.3, w: W - 0.6, h: 0.32, fontFace: FONT, fontSize: 11, bold: true,
             color: p.available === false ? 'C0271B' : '1E7D46', align: 'right', valign: 'middle', rtlMode: true,
           });
           var runs = [];
@@ -384,7 +405,7 @@
           runs.push({ text: U.fmtPriceShort(p.price, ctx.currency), options: { fontSize: 23, bold: true, color: C.price } });
           runs.push({ text: curTxt, options: { fontSize: 11.5, color: C.desc } });
           slide.addText(runs, {
-            x: 0.3, y: 6.78, w: W - 0.6, h: 1.35, fontFace: FONT, align: 'right', valign: 'middle', rtlMode: true,
+            x: 0.3, y: H - 0.42 - 1.85, w: W - 0.6, h: 1.55, fontFace: FONT, align: 'right', valign: 'middle', rtlMode: true,
           });
           foot(slide);
         });
@@ -392,12 +413,15 @@
     });
   }
 
-  /* ctx = {theme, style, currency, currencyLabel, seasonLabel, dateStr, company, layout, mobile, docTitle} */
+  /* ctx = {template, palette, format, currency, currencyLabel, seasonLabel, dateStr, company, layout, docTitle, promo} */
   function build(pptx, state, ctx) {
-    var T = ctx.theme;
+    var T = ctx.theme || (ctx.template ? ctx.template.palette : null);
     var style = ctx.style || 'modern';
-    if (ctx.mobile) return buildMobile(pptx, state, ctx);
-    var C = styleColors(T, style);
+    /* سه قالب‌بندی مستقل: عمودی/موبایل → اسلایدهای عمودی هم‌اندازهٔ همان فرمت */
+    var fmt = ctx.format || (ctx.mobile ? 'mobile' : 'a4l');
+    if (fmt === 'mobile') return buildMobile(pptx, state, ctx, 5, 8.89);      /* 9:16 */
+    if (fmt === 'a4p') return buildMobile(pptx, state, ctx, 8.27, 11.69);     /* A4 عمودی */
+    var C = ctx.palette ? paletteColors(ctx.palette) : styleColors(T, style);
     ctx.colors = C;
     pptx.layout = 'LAYOUT_16x9';
     pptx.author = ctx.company.name || '';
@@ -484,6 +508,50 @@
     groups.forEach(function (gr) {
       if (ctx.layout === 'table') {
         for (var i = 0; i < gr.items.length; i += 8) addTableSlide(pptx, gr.items.slice(i, i + 8), gr.name, ctx, i / 8);
+      } else if (ctx.layout === 'editorial') {
+        /* مجله‌ای: هر محصول یک اسلاید «ویژه» — تصویر بزرگ یک‌سوم صفحه، تایپوگرافی نمایشی */
+        gr.items.forEach(function (p, pi) {
+          var slide = pptx.addSlide();
+          slide.background = { color: C.slideBg };
+          addBand(pptx, slide, C, style, gr.name, (ctx.seasonLabel || '') + (pi > 0 ? ' — ' + U.faDigits(pi + 1) : ''));
+          var imS = 3.4;
+          var imX = pi % 2 === 0 ? 10 - 0.45 - imS : 0.45;
+          if (p.photo) {
+            slide.addImage({ data: p.photo, x: imX, y: 1.05, w: imS, h: imS, sizing: { type: 'cover', w: imS, h: imS } });
+          } else {
+            placeholderShape(pptx, slide, imX, 1.05, imS, imS, (p.name || ' ').trim().charAt(0), C);
+          }
+          var txX = pi % 2 === 0 ? 0.55 : 0.55 + imS + 0.55;
+          var tw = 10 - txX - 0.55 - 0.1;
+          slide.addText(p.name || '', {
+            x: txX, y: 1.15, w: tw, h: 1.0, fontFace: FONT, fontSize: 24, bold: true,
+            color: C.name, align: 'right', valign: 'middle', rtlMode: true, wrap: true,
+          });
+          if (p.brand) slide.addText(p.brand, {
+            x: txX, y: 2.2, w: tw, h: 0.3, fontFace: FONT, fontSize: 11, color: C.accent,
+            align: 'right', valign: 'middle', rtlMode: true,
+          });
+          var desc = p.desc || '';
+          if (desc.length > 220) desc = desc.slice(0, 218) + '…';
+          slide.addText(desc, {
+            x: txX, y: 2.6, w: tw, h: 1.2, fontFace: FONT, fontSize: 11, color: C.desc,
+            align: 'right', valign: 'top', rtlMode: true, wrap: true,
+          });
+          var runs = [];
+          if (p.oldPrice && p.oldPrice > p.price) {
+            var pct = Math.round((1 - p.price / p.oldPrice) * 100);
+            runs.push({ text: U.fmtPriceShort(p.oldPrice, ctx.currency) + '  ', options: { fontSize: 13, strike: true, color: '9CA3AF' } });
+            runs.push({ text: U.faDigits(pct) + '٪ تخفیف', options: { fontSize: 12, bold: true, color: C.accent } });
+            runs.push({ text: '\\n' });
+          }
+          runs.push({ text: U.fmtPriceShort(p.price, ctx.currency), options: { fontSize: 30, bold: true, color: C.price } });
+          if (ctx.currency !== 'usd' && ctx.currency !== 'eur') runs.push({ text: '  ' + ctx.currencyLabel, options: { fontSize: 12, color: C.desc } });
+          slide.addText(runs, {
+            x: txX, y: 3.85, w: tw, h: 1.3, fontFace: FONT, align: 'right', valign: 'middle', rtlMode: true,
+          });
+          addFooter(pptx, slide, C, ctx.company, true);
+          slide.slideNumber = { x: 9.45, y: 5.29, fontFace: FONT, fontSize: 8, color: C.footText };
+        });
       } else {
         for (var j = 0; j < gr.items.length; j += 4) {
           var slide = pptx.addSlide();

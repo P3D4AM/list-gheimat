@@ -63,7 +63,9 @@ function blankState() {
   return {
     v: 1,
     company: { name: '', logo: '', tagline: '', phone: '', mobile: '', email: '', website: '', instagram: '', telegram: '', address: '' },
-    settings: { currency: 'toman', season: 'auto', layout: 'cards', style: 'modern', docTitle: 'لیست قیمت محصولات', mobile: true },
+    settings: { currency: 'toman', season: 'auto', layout: 'cards', style: 'modern', docTitle: 'لیست قیمت محصولات', mobile: false,
+      template: 'modern-geometric', format: 'a4p', backgrounds: {},
+      preview: { fontScale: 1, density: 1, contentPad: 1, showBrand: true, showWarranty: true, showUnit: true, showCode: false, showImages: true, showDate: true, currencyWord: true, promo: '' } },
     categories: [],
     products: [],
     meta: { seeded: '', demoDismissed: true },
