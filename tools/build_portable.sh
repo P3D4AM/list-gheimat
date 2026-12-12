@@ -14,7 +14,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 REPO="$(pwd)"
 GO_BIN="${GO_BIN:-go}"
-APPVER="1.2.0-rc.2"
+APPVER="1.3.0"
 DIST="$REPO/dist"
 ENGINE="$REPO/engine"
 
@@ -45,7 +45,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 "$GO_BIN" build \
 step '۵) README داخل پکیج (فارسی)'
 cat > "$DIST/ListGheimat-Portable-win64/ListGheimat/README.txt" <<'EOF'
 لیست قیمت‌ساز — نسخهٔ پرتابل (Portable)
-نسخه: 1.2.0-rc.2
+نسخه: 1.3.0 (تم‌های تصویری ۱۳گانه + استودیوی تم)
 
 ▌این چیست؟
 برنامهٔ ساخت «لیست قیمت» آفلاین برای کسب‌وکارهای ایرانی — بدون نیاز به

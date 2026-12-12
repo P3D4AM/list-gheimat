@@ -16,7 +16,7 @@ __APP_CSS__
     <div class="brand">
       <span class="logo-mark" id="brandMark"></span>
       <span>لیست قیمت‌ساز</span>
-      <span class="ver">نسخهٔ ۱٫۲۰</span>
+      <span class="ver">نسخهٔ ۱٫۳۰</span>
       <span class="ver" id="modeBadge" hidden title="ذخیره‌سازی در پوشهٔ Data (SQLite) — جابه‌جایی کل پوشه، اطلاعات را هم جابه‌جا می‌کند">· پرتابل</span>
     </div>
     <div class="save-state" id="saveState"><span></span></div>
@@ -78,7 +78,7 @@ __APP_CSS__
 
       <div class="card">
         <h3>__I_CALENDAR__ تنظیمات خروجی</h3>
-        <div class="sub">واحد پول، تم فصلی و عنوان سند را تعیین کنید.</div>
+        <div class="sub">واحد پول و عنوان سند را تعیین کنید؛ تم گرافیکی، قالب‌بندی صفحه و تنظیمات ظاهری در تب «پیش‌نمایش و خروجی» است.</div>
         <div class="form-grid">
           <div class="field">
             <label>واحد پول</label>
@@ -181,6 +181,13 @@ __APP_CSS__
             <span class="pind" id="pgInd">—</span>
             <button id="pgNext" title="صفحهٔ بعد">__I_DOWN__</button>
           </div>
+          <span class="bar-title">جابه‌جایی:</span>
+          <div class="seg" id="dragSeg">
+            <button data-drag="off" class="active" title="حالت عادی — درگ غیرفعال">__I_X__ خاموش</button>
+            <button data-drag="bg" title="کشیدن تصویر پس‌زمینه روی صفحهٔ پیش‌نمایش">__I_IMAGE__ پس‌زمینه</button>
+            <button data-drag="content" title="کشیدن بلوک جدول/محتوا روی صفحهٔ پیش‌نمایش">__I_LAYERS__ بلوک محتوا</button>
+          </div>
+          <span class="drag-hint" id="dragHint"></span>
           <div class="export-actions">
             <button class="btn btn-primary" id="btnPDF" title="پروندهٔ PDF با ابعاد دقیق قالب‌بندی">__I_DOWNLOAD__ PDF</button>
             <button class="btn btn-outline" id="btnPNG" title="تصویر PNG از صفحهٔ فعلی با رزولوشن کامل">__I_IMAGE__ PNG</button>
@@ -191,7 +198,7 @@ __APP_CSS__
             <button class="btn btn-ghost" id="btnBackup2" title="دریافت فایل پشتیبان JSON">__I_SAVE__</button>
           </div>
         </div>
-        <button class="adv-toggle" id="advToggle"><span>__I_INFO__ تنظیمات محتوا، مناطق امن و پس‌زمینه‌ها</span><span id="advState">نمایش</span></button>
+        <button class="adv-toggle" id="advToggle"><span>__I_INFO__ تنظیمات محتوا و استودیوی تم (پس‌زمینه، جدول، فونت)</span><span id="advState">نمایش</span></button>
         <div class="adv-body" id="advBody" hidden>
           <div class="adv-f">
             <label>عنوان سند</label>
@@ -227,10 +234,7 @@ __APP_CSS__
             <span class="hint">محتوا را از تزیینات لبهٔ پس‌زمینه دورتر نگاه می‌دارد.</span>
           </div>
         </div>
-        <div class="bg-slots" id="bgSlots" hidden></div>
-        <div class="bg-note" id="bgNote" hidden>
-          <b>پس‌زمینه‌ها فقط هویت بصری‌اند:</b> تصویر پس‌زمینه نباید هیچ متن، عدد، قیمت، نام محصول، جدول، خط شبکه یا لوگو داشته باشد — این‌ها را خود برنامه با دادهٔ واقعی شما می‌سازد. تصویر را با ابزار تولید تصویر (مانند Nano Banana) در همان قالب‌بندی انتخابی بسازید: <b>A4 عمودی 2480×3508</b>، <b>A4 افقی 3508×2480</b>، <b>موبایل 1440×2560</b>. پس‌زمینهٔ ناموجود هرگز قالب را نمی‌شکند؛ جایگزین امن (گرادیان + موتیف قالب) استفاده می‌شود.
-        </div>
+        <div class="studio" id="themeStudio" hidden></div>
       </div>
       <p style="font-size:12px;color:#6b7280;margin-top:12px" id="previewNote"></p>
     </section>
@@ -341,7 +345,7 @@ __APP_CSS__
       <div class="help-steps">
         <div class="help-step"><span class="n">۱</span><p>در تب <b>«شرکت و تنظیمات»</b> نام شرکت، لوگو، شماره‌های تماس و واحد پول را وارد کنید. همه‌چیز به‌صورت خودکار ذخیره می‌شود.</p></div>
         <div class="help-step"><span class="n">۲</span><p>در تب <b>«دسته‌بندی‌ها»</b> دسته‌های محصولات را بسازید و در تب <b>«محصولات»</b> محصول‌ها را همراه عکس، قیمت، تخفیف، برند/سازنده، گارانتی، واحد فروش و موجودی اضافه کنید.</p></div>
-        <div class="help-step"><span class="n">۳</span><p>در تب <b>«پیش‌نمایش و خروجی»</b> قالب گرافیکی را از گالری انتخاب کنید، قالب‌بندی صفحه (<b>A4 عمودی</b>، <b>A4 افقی</b> یا <b>موبایل 9:16</b>) و چیدمان محتوا (<b>جدولی</b>، <b>کارتی</b> یا <b>مجله‌ای</b>) را تعیین کنید. با «تنظیمات محتوا» فیلدها، اندازهٔ متن و پیام تبلیغاتی را تغییر دهید و در «پس‌زمینه‌ها» تصویر هویت بصری خود را برای هر قالب‌بندی وارد کنید (بدون متن و جدول — محتوای متنی را خود برنامه می‌سازد).</p></div>
+        <div class="help-step"><span class="n">۳</span><p>در تب <b>«پیش‌نمایش و خروجی»</b> یکی از <b>۱۳ تم تصویری</b> (نوروز، شب یلدا، بهار، تابستان، پاییز، زمستان، بلک فرایدی، جشنواره تخفیف، رمضان، روز زن، روز معلم، روز مهندس و ولنتاین) را از گالری انتخاب کنید و قالب‌بندی صفحه (<b>A4 عمودی</b>، <b>A4 افقی</b> یا <b>موبایل 9:16</b>) و چیدمان محتوا (<b>جدولی</b>، <b>کارتی</b> یا <b>مجله‌ای</b>) را تعیین کنید. در <b>«استودیوی تم»</b> شفافیت و جای پس‌زمینه، رنگ‌ها و خطوط جدول، ستون‌ها، فونت‌ها و جای بلوک محتوا را برای هر تم و هر قالب‌بندی جداگانه تنظیم کنید و با ابزار «جابه‌جایی» تصویر یا بلوک محتوا را مستقیم روی پیش‌نمایش بکشید.</p></div>
         <div class="help-step"><span class="n">۴</span><p>خروجی‌ها: <b>PDF</b> (ابعاد دقیق قالب‌بندی)، <b>PNG</b> (تصویر صفحهٔ فعلی)، <b>ZIP تصاویر</b> (همهٔ صفحات)، <b>Excel</b> (دادهٔ ساختاری)، <b>PowerPoint</b> (اسلایدهای قابل ویرایش) و <b>چاپ</b> (PDF برداری مرورگر با متن قابل جست‌وجو). پیش‌نمایش دقیقاً همان چیزی است که در خروجی می‌رود.</p></div>
       </div>
       <div class="help-note">

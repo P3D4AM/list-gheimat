@@ -86,33 +86,23 @@
     usd: { label: 'دلار', prefix: '$', suffix: '', latin: true },
     eur: { label: 'یورو', prefix: '€', suffix: '', latin: true },
   };
-  function fmtPrice(n, currency) {
+  function fmtPrice(n, currency, opts) {
     var c = CURRENCIES[currency] || CURRENCIES.toman;
     if (n === null || n === undefined || n === '' || isNaN(n)) return '';
-    var grouped = Number(n).toLocaleString('en-US');
+    var sep = !(opts && opts.separator === false);   /* جداکنندهٔ هزارگان (قابل خاموش‌کردن) */
+    var grouped = sep ? Number(n).toLocaleString('en-US') : String(Math.round(Number(n)));
     if (c.latin) return c.prefix + grouped;
     return faDigits(grouped) + c.suffix;
   }
-  function fmtPriceShort(n, currency) { // بدون کلمهٔ واحد (برای جدول‌ها)
+  function fmtPriceShort(n, currency, opts) { // بدون کلمهٔ واحد (برای جدول‌ها)
     var c = CURRENCIES[currency] || CURRENCIES.toman;
     if (n === null || n === undefined || n === '' || isNaN(n)) return '';
-    var grouped = Number(n).toLocaleString('en-US');
+    var sep = !(opts && opts.separator === false);
+    var grouped = sep ? Number(n).toLocaleString('en-US') : String(Math.round(Number(n)));
     return c.latin ? c.prefix + grouped : faDigits(grouped);
   }
 
-  /* ---------- فصل ---------- */
-  function seasonOfJalaliMonth(m) {
-    if (m >= 1 && m <= 3) return 'spring';
-    if (m >= 4 && m <= 6) return 'summer';
-    if (m >= 7 && m <= 9) return 'autumn';
-    return 'winter';
-  }
-  function detectSeason(date) {
-    var j = toJalaali(date || new Date());
-    return seasonOfJalaliMonth(j.jm);
-  }
-
-  /* تاریخ‌ها */
+  /* تاریخ‌ها — تقویم جلالی مستقل از هر تم (v1.3.0: سیستم فصلی قدیمی حذف شد) */
   function jalaliShort(date) { // ۱۴۰۴/۰۸/۲۵
     var j = toJalaali(date || new Date());
     return faDigits(j.jy + '/' + pad2(j.jm) + '/' + pad2(j.jd));
@@ -124,27 +114,12 @@
   }
   function jalaliYear(date) { return toJalaali(date || new Date()).jy; }
 
-  /* ---------- تم‌های چهار فصل ---------- */
-  var THEMES = {
-    spring: { key: 'spring', name: 'بهار', primary: '#2F9E63', dark: '#1E6B44', tint: '#EAF7EF', band: '#D8F0E2', accent: '#E05C8A', price: '#1E6B44', soft: '#F7FBF9', seasonTitle: 'بهار' },
-    summer: { key: 'summer', name: 'تابستان', primary: '#F59F00', dark: '#8A5A00', tint: '#FFF7E0', band: '#FFEFC4', accent: '#1E88E5', price: '#B45309', soft: '#FFFBF2', seasonTitle: 'تابستان' },
-    autumn: { key: 'autumn', name: 'پاییز', primary: '#C2410C', dark: '#7C2D12', tint: '#FDF1E7', band: '#F6E3D3', accent: '#A16207', price: '#9A3412', soft: '#FEF9F5', seasonTitle: 'پاییز' },
-    winter: { key: 'winter', name: 'زمستان', primary: '#1F5F8B', dark: '#123E5C', tint: '#E8F1F8', band: '#D6E7F3', accent: '#0E9BB5', price: '#123E5C', soft: '#F5F9FC', seasonTitle: 'زمستان' },
-  };
-
-  /* ---------- سبک‌های طراحی (ترکیب با تم فصلی) ---------- */
-  var STYLES = {
-    modern:   { key: 'modern',   name: 'مدرن',    desc: 'رنگی و گرادیانی' },
-    minimal:  { key: 'minimal',  name: 'مینیمال', desc: 'ساده و خلوت' },
-    lux:      { key: 'lux',      name: 'لوکس',    desc: 'شکیل و رسمی' },
-    dark:     { key: 'dark',     name: 'تیره',    desc: 'زمینهٔ تیره' },
-  };
   function hex(n) { return String(n).replace('#', ''); }
 
   g.PriceUtils = {
     toJalaali: toJalaali, jalaliShort: jalaliShort, jalaliLong: jalaliLong, jalaliYear: jalaliYear,
     J_MONTHS: J_MONTHS, faDigits: faDigits, enDigits: enDigits,
     CURRENCIES: CURRENCIES, fmtPrice: fmtPrice, fmtPriceShort: fmtPriceShort,
-    detectSeason: detectSeason, THEMES: THEMES, STYLES: STYLES, hex: hex,
+    hex: hex,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

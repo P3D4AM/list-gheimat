@@ -7,6 +7,7 @@
 var U = window.PriceUtils;
 var VAL = window.PriceValidate;
 var Store = window.LGStore;
+var T = window.LGTemplates;   /* رجیستری تم‌ها (modules/templates.js) */
 
 /* ---------------- آیکون‌های SVG ---------------- */
 var ICON_PATHS = {
@@ -61,10 +62,10 @@ function uid() { return Date.now().toString(36) + Math.random().toString(36).sli
 
 function blankState() {
   return {
-    v: 1,
+    v: 3,
     company: { name: '', logo: '', tagline: '', phone: '', mobile: '', email: '', website: '', instagram: '', telegram: '', address: '' },
-    settings: { currency: 'toman', season: 'auto', layout: 'cards', style: 'modern', docTitle: 'لیست قیمت محصولات', mobile: false,
-      template: 'modern-geometric', format: 'a4p', backgrounds: {},
+    settings: { currency: 'toman', layout: 'table', docTitle: 'لیست قیمت محصولات', mobile: false,
+      template: 'nowruz', format: 'a4p', backgrounds: {}, themeConfig: {},
       preview: { fontScale: 1, density: 1, contentPad: 1, showBrand: true, showWarranty: true, showUnit: true, showCode: false, showImages: true, showDate: true, currencyWord: true, promo: '' } },
     categories: [],
     products: [],
@@ -129,19 +130,12 @@ function toast(msg, type, ms) {
   wrap.appendChild(t);
   setTimeout(function () { t.style.opacity = '0'; t.style.transition = 'opacity .3s'; setTimeout(function () { t.remove(); }, 320); }, ms || 3200);
 }
-function activeSeason() {
-  var s = state.settings.season;
-  if (s && s !== 'auto') return s;
-  return U.detectSeason();
-}
-function activeStyle() {
-  return U.STYLES[state.settings.style] ? state.settings.style : 'modern';
-}
+/* رنگ تاکید خود برنامه از پالت تم تصویری فعال می‌آید (v1.3.0 — سیستم فصلی قدیمی حذف شد) */
 function applyThemeAccent() {
-  var t = U.THEMES[activeSeason()];
-  document.documentElement.style.setProperty('--accent', t.primary);
-  document.documentElement.style.setProperty('--accent-dark', t.dark);
-  document.documentElement.style.setProperty('--accent-tint', t.tint);
+  var t = T.safe(state.settings.template);
+  document.documentElement.style.setProperty('--accent', t.palette.primary);
+  document.documentElement.style.setProperty('--accent-dark', t.palette.dark);
+  document.documentElement.style.setProperty('--accent-tint', t.palette.tint);
 }
 function catName(id) {
   var c = state.categories.filter(function (x) { return x.id === id; })[0];
@@ -250,10 +244,10 @@ function downloadBlob(data, mime, filename) {
   setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1500);
 }
 function exportBaseName(ext) {
-  var t = U.THEMES[activeSeason()];
-  var s = U.STYLES[activeStyle()];
-  var label = s.name + '-' + t.name + '-' + U.faDigits(U.jalaliYear());
-  return 'لیست-قیمت-' + label + '.' + ext;
+  /* نام فایل خروجی از تم و قالب‌بندی واقعی فعلی ساخته می‌شود */
+  var t = T.safe(state.settings.template);
+  var f = T.fmt(state.settings.format);
+  return 'لیست-قیمت-' + t.name + '-' + f.name.replace(/\s*\(.+\)$/, '') + '-' + U.faDigits(U.jalaliYear()) + '.' + ext;
 }
 
 /* ---------------- رشته تماس ---------------- */

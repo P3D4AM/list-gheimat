@@ -182,10 +182,10 @@ func (s *Store) SaveState(st *State, rep ValidateReport) (SaveResult, error) {
         }
         res.Products = len(st.Products)
 
-        /* ---- تنظیمات + متا (key-value JSON) ---- */
+        /* ---- تنظیمات + متا (key-value JSON) — v3: season/style حذف؛ themeConfig اضافه ---- */
         settings := map[string]interface{}{
-                "currency": st.Settings.Currency, "season": st.Settings.Season,
-                "layout": st.Settings.Layout, "style": st.Settings.Style,
+                "currency": st.Settings.Currency,
+                "layout": st.Settings.Layout,
                 "docTitle": st.Settings.DocTitle, "mobile": st.Settings.Mobile,
                 "template": st.Settings.Template, "format": st.Settings.Format,
                 "meta.seeded": st.Meta.Seeded, "meta.demoDismissed": st.Meta.DemoDismissed,
@@ -219,6 +219,14 @@ func (s *Store) SaveState(st *State, rep ValidateReport) (SaveResult, error) {
                 return res, perr
         }
         settings["preview"] = string(prevJSON)
+        /* v3 (v1.3.0): پیکربندی مستقل هر تم × هر قالب‌بندی — JSON کامل در یک خانه */
+        if st.Settings.ThemeConfig != nil {
+                tcJSON, terr := json.Marshal(st.Settings.ThemeConfig)
+                if terr != nil {
+                        return res, terr
+                }
+                settings["themeConfig"] = string(tcJSON)
+        }
         for k, v := range settings {
                 if _, err = tx.Exec(`INSERT INTO settings(key,value) VALUES(?,?)
                         ON CONFLICT(key) DO UPDATE SET value=excluded.value`, k, v); err != nil {
@@ -267,14 +275,13 @@ func (s *Store) LoadState() (*State, error) {
         st.Company = c
 
         /* تنظیمات */
-        set := Settings{Currency: "toman", Season: "auto", Layout: "cards", Style: "modern",
-                DocTitle: "لیست قیمت محصولات", Mobile: true}
+        set := Settings{Currency: "toman", Layout: "table",
+                DocTitle: "لیست قیمت محصولات", Mobile: false,
+                Template: "nowruz", Format: "a4p"}
         var seeded string
         var demo string
         s.db.QueryRow("SELECT value FROM settings WHERE key='currency'").Scan(&set.Currency)
-        s.db.QueryRow("SELECT value FROM settings WHERE key='season'").Scan(&set.Season)
         s.db.QueryRow("SELECT value FROM settings WHERE key='layout'").Scan(&set.Layout)
-        s.db.QueryRow("SELECT value FROM settings WHERE key='style'").Scan(&set.Style)
         s.db.QueryRow("SELECT value FROM settings WHERE key='docTitle'").Scan(&set.DocTitle)
         var mob string
         _ = s.db.QueryRow("SELECT value FROM settings WHERE key='mobile'").Scan(&mob)
@@ -283,7 +290,7 @@ func (s *Store) LoadState() (*State, error) {
         _ = s.db.QueryRow("SELECT value FROM settings WHERE key='template'").Scan(&set.Template)
         _ = s.db.QueryRow("SELECT value FROM settings WHERE key='format'").Scan(&set.Format)
         if set.Template == "" {
-                set.Template = "modern-geometric"
+                set.Template = "nowruz"   /* v3: تم پیش‌فرض نوروز */
         }
         if set.Format == "" {
                 set.Format = "a4p"
@@ -296,6 +303,12 @@ func (s *Store) LoadState() (*State, error) {
         _ = s.db.QueryRow("SELECT value FROM settings WHERE key='preview'").Scan(&prevRaw)
         if prevRaw != "" {
                 _ = json.Unmarshal([]byte(prevRaw), &set.Preview)
+        }
+        /* v3 (v1.3.0): پیکربندی تم‌ها */
+        var tcRaw string
+        _ = s.db.QueryRow("SELECT value FROM settings WHERE key='themeConfig'").Scan(&tcRaw)
+        if tcRaw != "" {
+                _ = json.Unmarshal([]byte(tcRaw), &set.ThemeConfig)
         }
         _ = s.db.QueryRow("SELECT value FROM settings WHERE key='meta.seeded'").Scan(&seeded)
         s.db.QueryRow("SELECT value FROM settings WHERE key='meta.demoDismissed'").Scan(&demo)

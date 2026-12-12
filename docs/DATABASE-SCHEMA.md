@@ -69,7 +69,13 @@
 `id=1` (CHECK), فیلدهای متنی + `logo_image_id → files(id) ON DELETE SET NULL`
 
 ### `settings` — key/value
-کلیدها: `currency`, `season`, `layout`, `style`, `docTitle`, `mobile`, `meta.seeded`, `meta.demoDismissed`
+کلیدها: `currency`, `layout`, `docTitle`, `mobile`, `template`, `format`,
+`backgrounds` (JSON)، `preview` (JSON)، `themeConfig` (JSON — v3/v1.3.0:
+پیکربندی مستقل هر تم × هر قالب‌بندی؛ سقف ۴۰ تم × ۳ قالب‌بندی و ۲۵۶KB)،
+`meta.seeded`, `meta.demoDismissed`
+
+> v1.3.0: کلیدهای مردهٔ `season`/`style` (تم فصلی قدیمی حذف‌شده) دیگر نوشته/خوانده
+> نمی‌شوند؛ ردیف‌های قدیمی اگر در دیتابیس‌های موجود باشند، نادیده گرفته می‌شوند.
 
 ## ۳. قواعد یکپارچگی
 

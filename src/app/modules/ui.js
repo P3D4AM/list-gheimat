@@ -411,39 +411,24 @@ var activePageIdx = 1;
 var bgImportFmt = null;
 
 var LAYOUT_NAMES = { table: 'جدولی', cards: 'کارتی', editorial: 'مجله‌ای' };
-var CAT_NAMES = { seasonal: 'فصلی', occasion: 'مناسبتی', permanent: 'تجاری' };
 
-function tplThumbInner(t) {
-  var P = t.palette;
-  var pref = t.layouts.preferred;
-  if (pref === 'table') {
-    return '<span class="tt-bar" style="background:' + P.primary + '"></span>' +
-      '<span class="tt-line tt-l1"></span><span class="tt-line tt-l2" style="left:34%"></span>' +
-      '<span class="tt-line tt-l2" style="left:56%"></span>';
-  }
-  if (pref === 'editorial') {
-    return '<span class="tt-bar" style="background:' + P.primary + ';left:52%"></span>' +
-      '<span class="tt-grid"><span class="tt-cell c1"></span><span class="tt-cell c2"></span></span>';
-  }
-  return '<span class="tt-bar" style="background:' + P.primary + '"></span>' +
-    '<span class="tt-grid"><span class="tt-cell c2"></span><span class="tt-cell c1"></span><span class="tt-cell c2"></span></span>';
-}
-
+/* گالری تم‌ها — بندانگشتی واقعی از تصویر اصلی هر تم (Background/) */
 function renderTplGallery() {
   var g = $('tplGallery');
   var html = '';
   T.all().forEach(function (t) {
     var active = state.settings.template === t.id;
-    var chip = t.status === 'ready'
-      ? '<span class="tpl-chip ready">کامل</span>'
-      : '<span class="tpl-chip">در انتظار پس‌زمینه</span>';
+    var thumb = T.thumbOf(t.id);
+    var bgStyle = thumb
+      ? 'background-image:url(\'' + thumb + '\')'
+      : 'background:' + T.fallbackBgCss(t);
     html += '<button type="button" class="tpl-card' + (active ? ' active' : '') + '" data-tpl="' + t.id + '" title="' + esc(t.desc) + '">' +
-      '<span class="tpl-thumb"><span class="tt-bg" style="background:' + T.fallbackBgCss(t) + '"></span>' + tplThumbInner(t) + '</span>' +
-      '<span class="tpl-info"><span class="tpl-name">' + esc(t.name) + chip + '</span>' +
+      '<span class="tpl-thumb" style="' + bgStyle + '"></span>' +
+      '<span class="tpl-info"><span class="tpl-name">' + esc(t.name) +
+      (t.dark ? '<span class="tpl-chip dark">تیره</span>' : '') + '</span>' +
       '<span class="tpl-desc">' + esc(t.desc) + '</span>' +
-      '<span class="tpl-chips"><span class="tpl-chip cat">' + (CAT_NAMES[t.category] || t.category) + '</span>' +
-      '<span class="tpl-chip">' + (LAYOUT_NAMES[t.layouts.preferred] || t.layouts.preferred) + '</span>' +
-      '<span class="tpl-chip">' + U.faDigits(T.FORMAT_KEYS.length) + ' قالب‌بندی</span></span>' +
+      '<span class="tpl-chips"><span class="tpl-chip">' + (LAYOUT_NAMES[t.layouts.preferred] || '') + '</span>' +
+      '<span class="tpl-chip">' + U.faDigits(t.formats.length) + ' قالب‌بندی</span></span>' +
       '</span></button>';
   });
   g.innerHTML = html;
@@ -480,16 +465,173 @@ function renderBgSlots() {
     var styleAttr = has ? ' class="bprev has" style="background-image:url(\'' + slot[fk] + '\')"' : ' class="bprev"';
     html += '<div class="bg-slot" data-fmt="' + fk + '">' +
       '<div' + styleAttr + '>' +
-      (has ? '' : icon('image', 18) + '<span>جایگزین امن فعال است</span>') + '</div>' +
+      (has ? '' : icon('image', 18) + '<span>تصویر اصلی تم</span>') + '</div>' +
       '<div class="bname"><span>' + f.name + '</span><span style="font-size:9px;color:#94a3b8;direction:ltr">' + f.rw + '×' + f.rh + '</span></div>' +
       '<div class="bbtns">' +
       (has
         ? '<button class="btn btn-outline btn-sm" data-act="replace">جایگزینی</button>' +
         '<button class="btn btn-danger btn-sm" data-act="remove">حذف</button>'
-        : '<button class="btn btn-primary btn-sm" data-act="import">وارد کردن تصویر</button>') +
+        : '<button class="btn btn-outline btn-sm" data-act="import">تصویر سفارشی</button>') +
       '</div></div>';
   });
   box.innerHTML = html;
+}
+
+/* ================= استودیوی تم — پیکربندی مستقل تم×قالب‌بندی ================= */
+
+/* قالب‌بندی نمایش زندهٔ مقادیر اسلایدرها */
+var ST_FMT = {
+  pct: function (v) { return U.faDigits(String(Math.round(v * 100))) + '٪'; },
+  x: function (v) { return '×' + U.faDigits(String(Math.round(v * 100) / 100)); },
+  px: function (v) { return U.faDigits(String(Math.round(v * 100) / 100)) + 'px'; },
+  n: function (v) { return U.faDigits(String(Math.round(v * 100) / 100)); },
+};
+
+function stRange(spec, val) {
+  var f = ST_FMT[spec.fmtKey || 'n'];
+  return '<div class="st-ctl"><label>' + spec.label + '<span class="st-val" data-val="' + spec.path + '">' + f(val) + '</span></label>' +
+    '<input type="range" data-path="' + spec.path + '" data-fmt="' + (spec.fmtKey || 'n') + '" min="' + spec.min + '" max="' + spec.max +
+    '" step="' + spec.step + '" value="' + val + '"></div>';
+}
+function stColor(spec, val) {
+  return '<div class="st-ctl st-color"><label>' + spec.label + '</label>' +
+    '<input type="color" data-path="' + spec.path + '" value="' + val + '"></div>';
+}
+function stCheck(spec, val) {
+  return '<div class="st-ctl st-check"><label class="switch"><input type="checkbox" data-path="' + spec.path + '"' + (val ? ' checked' : '') + '><span class="sl"></span></label>' + spec.label + '</div>';
+}
+function stSelect(spec, val) {
+  var opts = spec.opts.map(function (o) {
+    return '<option value="' + o[0] + '"' + (o[0] === val ? ' selected' : '') + '>' + o[1] + '</option>';
+  }).join('');
+  return '<div class="st-ctl"><label>' + spec.label + '</label>' +
+    '<select data-path="' + spec.path + '">' + opts + '</select></div>';
+}
+
+var BG_SPECS = [
+  { path: 'bg.opacity', label: 'شفافیت تصویر پس‌زمینه', min: 0, max: 1, step: 0.01, fmtKey: 'pct' },
+  { path: 'bg.zoom', label: 'بزرگ‌نمایی', min: 1, max: 3, step: 0.05, fmtKey: 'x' },
+];
+var REGION_SPECS = [
+  { path: 'x', label: 'موقعیت افقی بلوک محتوا', min: 0.02, max: 0.98, step: 0.01, fmtKey: 'pct' },
+  { path: 'y', label: 'موقعیت عمودی بلوک محتوا', min: 0.02, max: 0.98, step: 0.01, fmtKey: 'pct' },
+  { path: 'w', label: 'عرض بلوک محتوا', min: 0.3, max: 0.96, step: 0.01, fmtKey: 'pct' },
+  { path: 'h', label: 'ارتفاع بلوک محتوا', min: 0.2, max: 0.92, step: 0.01, fmtKey: 'pct' },
+];
+
+function renderThemeStudio() {
+  var root = $('themeStudio');
+  if (!root) return;
+  var tpl = T.safe(state.settings.template);
+  var fk = state.settings.format;
+  var cfg = LGThemeCfg.effective(state, tpl.id, fk);
+  if (!cfg) { root.innerHTML = ''; return; }
+  var su = cfg.surface, tb = cfg.table, fo = cfg.fonts, bg = cfg.bg;
+  var R = LGThemeCfg.RANGES;
+  var autoCols = !tb.cols;
+  var html = '';
+
+  html += '<div class="st-head">' +
+    '<div class="st-title">' + icon('image', 14) + ' استودیوی تم <b>' + esc(tpl.name) + '</b> — ' + esc(T.fmt(fk).name) +
+    '<span class="st-note">تنظیمات فقط برای همین تم در همین قالب‌بندی ذخیره می‌شود.</span></div>' +
+    '<div class="st-actions">' +
+    '<button class="btn btn-outline btn-sm" data-st="reset-fmt">بازگردانی این قالب‌بندی</button>' +
+    '<button class="btn btn-ghost btn-sm" data-st="reset-theme">بازگردانی کل تم</button>' +
+    '</div></div>';
+
+  /* --- پس‌زمینه --- */
+  html += '<div class="st-group"><h4>' + icon('image', 12) + ' پس‌زمینه</h4>';
+  BG_SPECS.forEach(function (s) { html += stRange(s, bg[s.path.split('.')[1]]); });
+  html += stSelect({ path: 'bg.fit', label: 'حالت جاگیری تصویر', opts: [['cover', 'کاور (پرکردن صفحه)'], ['contain', 'کامل دیده شود']] }, bg.fit);
+  html += stRange({ path: 'bg.x', label: 'موقعیت افقی تصویر', min: 0, max: 1, step: 0.01, fmtKey: 'pct' }, bg.x);
+  html += stRange({ path: 'bg.y', label: 'موقعیت عمودی تصویر', min: 0, max: 1, step: 0.01, fmtKey: 'pct' }, bg.y);
+  html += '<div class="st-hint">با ابزار «جابه‌جایی ← پس‌زمینه» می‌توانید تصویر را مستقیم روی پیش‌نمایش بکشید. شفافیت فقط تصویر را کم‌رنگ می‌کند؛ متن و قیمت‌ها هرگز شفاف نمی‌شوند.</div>';
+  html += '<div class="st-mount" id="bgSlotsMount"></div></div>';
+
+  /* --- سطح جدول --- */
+  html += '<div class="st-group"><h4>' + icon('table', 12) + ' سطح جدول و کارت‌ها</h4>';
+  html += stColor({ path: 'surface.fill', label: 'رنگ سطح (پشت جدول/کارت‌ها)' }, su.fill);
+  html += stRange({ path: 'surface.fillAlpha', label: 'شفافیت سطح', min: R.fillAlpha[0], max: R.fillAlpha[1], step: 0.02, fmtKey: 'pct' }, su.fillAlpha);
+  html += stColor({ path: 'surface.headFill', label: 'رنگ سرستون' }, su.headFill);
+  html += stColor({ path: 'surface.headText', label: 'رنگ متن سرستون' }, su.headText);
+  html += stColor({ path: 'surface.text', label: 'رنگ متن سطرها' }, su.text);
+  html += stColor({ path: 'surface.line', label: 'رنگ خطوط' }, su.line);
+  html += stRange({ path: 'surface.lineW', label: 'ضخامت خطوط', min: R.lineW[0], max: R.lineW[1], step: 0.25, fmtKey: 'px' }, su.lineW);
+  html += stCheck({ path: 'surface.vlines', label: 'خطوط عمودی بین ستون‌ها' }, su.vlines);
+  html += stCheck({ path: 'surface.zebra', label: 'سطرهای یک‌درمیان (راه‌راه)' }, su.zebra);
+  html += stColor({ path: 'surface.zebraFill', label: 'رنگ سطر راه‌راه' }, su.zebraFill);
+  html += stRange({ path: 'surface.radius', label: 'گردی گوشه‌ها', min: R.radius[0], max: R.radius[1], step: 1, fmtKey: 'px' }, su.radius);
+  html += stRange({ path: 'surface.rowGap', label: 'فاصلهٔ بین سطرها', min: R.rowGap[0], max: R.rowGap[1], step: 0.5, fmtKey: 'px' }, su.rowGap);
+  html += stRange({ path: 'surface.rowH', label: 'ارتفاع سطرها', min: R.rowH[0], max: R.rowH[1], step: 0.05, fmtKey: 'x' }, su.rowH);
+  html += stRange({ path: 'surface.padX', label: 'فاصلهٔ متن از لبهٔ خانه', min: R.padX[0], max: R.padX[1], step: 0.05, fmtKey: 'x' }, su.padX);
+  html += '</div>';
+
+  /* --- ساختار جدول --- */
+  html += '<div class="st-group"><h4>' + icon('layers', 12) + ' ساختار جدول</h4>';
+  html += stCheck({ path: '#autoCols', label: 'انتخاب خودکار ستون‌ها بر اساس داده‌ها' }, autoCols);
+  var curCols = tb.cols || [];
+  html += '<div class="st-cols">';
+  LGThemeCfg.COLS.forEach(function (c) {
+    var on = curCols.indexOf(c.id) >= 0;
+    html += '<label class="st-col"><input type="checkbox" data-col="' + c.id + '"' + (on ? ' checked' : '') + (autoCols ? '' : '') + '>' + c.name + '</label>';
+  });
+  html += '</div>';
+  var ws = tb.widths || {};
+  (tb.cols || []).forEach(function (cid) {
+    if (cid === 'name' || cid === 'price') return;
+    html += stRange({ path: '#w-' + cid, label: 'عرض ستون «' + LGThemeCfg.colName(cid) + '»', min: 0.4, max: 6, step: 0.1, fmtKey: 'x' }, ws[cid] || 1);
+  });
+  html += stSelect({ path: 'table.alignH', label: 'تراز افقی متن سطرها', opts: LGThemeCfg.ALIGNS.map(function (a) { return [a, { auto: 'خودکار', right: 'راست‌چین', center: 'وسط‌چین', left: 'چپ‌چین' }[a]]; }) }, tb.alignH);
+  html += stSelect({ path: 'table.alignV', label: 'تراز عمودی متن', opts: LGThemeCfg.VALIGNS.map(function (a) { return [a, { top: 'بالا', middle: 'وسط', bottom: 'پایین' }[a]]; }) }, tb.alignV);
+  html += stSelect({ path: 'table.wrap', label: 'متن‌های طولانی', opts: LGThemeCfg.WRAPS.map(function (w) { return [w, { wrap: 'شکستن به خط بعد', truncate: 'بریدن با سه‌نقطه' }[w]]; }) }, tb.wrap);
+  html += '</div>';
+
+  /* --- قیمت --- */
+  html += '<div class="st-group"><h4>' + icon('tag', 12) + ' قیمت و تخفیف</h4>';
+  html += stCheck({ path: 'table.price.highlight', label: 'برجسته‌سازی قیمت نهایی' }, tb.price.highlight);
+  html += stColor({ path: 'table.price.color', label: 'رنگ قیمت' }, tb.price.color);
+  html += stCheck({ path: 'table.price.showOld', label: 'نمایش قیمت قبل از تخفیف' }, tb.price.showOld);
+  html += stCheck({ path: 'table.price.showOff', label: 'نمایش درصد تخفیف' }, tb.price.showOff);
+  html += stCheck({ path: 'table.price.separator', label: 'جداکنندهٔ هزارگان' }, tb.price.separator);
+  html += '</div>';
+
+  /* --- فونت --- */
+  html += '<div class="st-group"><h4>' + icon('file', 12) + ' فونت و اندازه‌ها</h4>';
+  html += stSelect({ path: 'fonts.family', label: 'خانوادهٔ فونت', opts: LGThemeCfg.FONTS.map(function (f) { return [f.id, f.name]; }) }, fo.family);
+  html += stRange({ path: 'fonts.lh', label: 'ارتفاع خط (فاصلهٔ سطرها)', min: R.lh[0], max: R.lh[1], step: 0.05, fmtKey: 'n' }, fo.lh);
+  html += stRange({ path: 'fonts.title', label: 'اندازهٔ عنوان اصلی', min: R.scale[0], max: R.scale[1], step: 0.05, fmtKey: 'x' }, fo.title);
+  html += stRange({ path: 'fonts.head', label: 'اندازهٔ سرستون/عنوان دسته', min: R.scale[0], max: R.scale[1], step: 0.05, fmtKey: 'x' }, fo.head);
+  html += stRange({ path: 'fonts.product', label: 'اندازهٔ نام محصول', min: R.scale[0], max: R.scale[1], step: 0.05, fmtKey: 'x' }, fo.product);
+  html += stRange({ path: 'fonts.price', label: 'اندازهٔ قیمت', min: R.scale[0], max: R.scale[1], step: 0.05, fmtKey: 'x' }, fo.price);
+  html += stRange({ path: 'fonts.desc', label: 'اندازهٔ توضیحات', min: R.scale[0], max: R.scale[1], step: 0.05, fmtKey: 'x' }, fo.desc);
+  html += stRange({ path: 'fonts.foot', label: 'اندازهٔ پانویس', min: R.scale[0], max: R.scale[1], step: 0.05, fmtKey: 'x' }, fo.foot);
+  html += stColor({ path: 'fonts.colorTitle', label: 'رنگ عنوان‌ها' }, fo.colorTitle);
+  html += stColor({ path: 'fonts.colorText', label: 'رنگ متن' }, fo.colorText);
+  html += stColor({ path: 'fonts.colorPrice', label: 'رنگ قیمت (اگر برجسته‌سازی روشن باشد)' }, fo.colorPrice);
+  html += stSelect({ path: 'fonts.align', label: 'تراز کلی متن‌ها', opts: LGThemeCfg.ALIGNS.map(function (a) { return [a, { auto: 'خودکار', right: 'راست‌چین', center: 'وسط‌چین', left: 'چپ‌چین' }[a]]; }) }, fo.align);
+  html += '</div>';
+
+  /* --- بلوک محتوا --- */
+  var rg = cfg.region || T.DEFAULT_REGIONS[fk].content;
+  html += '<div class="st-group"><h4>' + icon('grid', 12) + ' جای بلوک محتوا</h4>';
+  REGION_SPECS.forEach(function (s) { html += stRange(s, rg[s.path]); });
+  html += '<button class="btn btn-outline btn-sm" data-st="reset-region">بازگردانی جای اولیه</button>';
+  html += '<div class="st-hint">یا با ابزار «جابه‌جایی ← بلوک محتوا» روی پیش‌نمایش بکشید. مختصات به‌صورت نسبی ذخیره می‌شود تا در PDF و PNG یکسان بماند.</div>';
+  html += '</div>';
+
+  /* نجات اسلات‌های پس‌زمینه قبل از بازنویسی innerHTML (شنونده‌های گره زنده می‌مانند) */
+  var slots = document.getElementById('bgSlots');
+  if (slots && slots.parentNode) slots.parentNode.removeChild(slots);
+  root.innerHTML = html;
+  var mount = $('bgSlotsMount');
+  if (mount) {
+    if (!slots) {   /* مسیر دفاعی: قبل از bindPreview صدا زده شده باشد */
+      slots = document.createElement('div');
+      slots.id = 'bgSlots';
+      slots.className = 'bg-slots';
+    }
+    mount.appendChild(slots);
+  }
 }
 
 function renderPreviewControls() {
@@ -505,6 +647,7 @@ function renderPreviewControls() {
   });
   syncAdvancedInputs();
   renderBgSlots();
+  renderThemeStudio();
 }
 
 /* ناوبری صفحات — renderDoc پس از هر رندر تعداد را اعلام می‌کند */
@@ -531,6 +674,13 @@ function ensurePreviewSettings() {
 }
 
 function bindPreview() {
+  /* ظرف اسلات‌های پس‌زمینهٔ سفارشی — داخل استودیوی تم جابه‌جا می‌شود */
+  if (!$('bgSlots')) {
+    var slots = document.createElement('div');
+    slots.id = 'bgSlots';
+    slots.className = 'bg-slots';
+    document.body.appendChild(slots);
+  }
   $('tplGallery').addEventListener('click', function (e) {
     var card = e.target.closest ? e.target.closest('.tpl-card') : null;
     if (!card) return;
@@ -557,8 +707,7 @@ function bindPreview() {
   $('advToggle').addEventListener('click', function () {
     var open = $('advBody').hidden;
     $('advBody').hidden = !open;
-    $('bgSlots').hidden = !open;
-    $('bgNote').hidden = !open;
+    $('themeStudio').hidden = !open;
     $('advState').textContent = open ? 'بستن' : 'نمایش';
   });
   $('a-docTitle').addEventListener('input', function () {
@@ -638,6 +787,185 @@ function bindPreview() {
   $('btnExcel').addEventListener('click', exportXLSX);
   $('btnPPT').addEventListener('click', exportPPTX);
   $('btnBackup2').addEventListener('click', backupJSON);
+
+  /* ابزار جابه‌جایی — درگ پس‌زمینه/بلوک محتوا روی پیش‌نمایش (Section ۵) */
+  qa('#dragSeg button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      dragMode = b.dataset.drag;
+      qa('#dragSeg button').forEach(function (x) { x.classList.toggle('active', x === b); });
+      document.body.classList.toggle('dragmode', dragMode !== 'off');
+      var hint = $('dragHint');
+      if (hint) hint.textContent = dragMode === 'bg'
+        ? 'روی صفحهٔ پیش‌نمایش بکشید تا موقعیت تصویر پس‌زمینه جابه‌جا شود. برای جابه‌جایی افقی/عمودی اول بزرگ‌نمایی یا حالت تصویر را تغییر دهید.'
+        : dragMode === 'content'
+          ? 'روی صفحهٔ پیش‌نمایش بکشید تا بلوک جدول/محتوا جابه‌جا شود.' : '';
+    });
+  });
+  bindDocDrag();
+  bindThemeStudio();
+}
+
+/* ---------- استودیوی تم: رویدادها ---------- */
+var persistT = null;
+function schedulePersist() { clearTimeout(persistT); persistT = setTimeout(persist, 450); }
+
+function studioApply(path, value) {
+  var tpl = T.safe(state.settings.template);
+  LGThemeCfg.setVal(state, tpl.id, state.settings.format, path, value);
+  scheduleDocRender(); schedulePersist();
+}
+
+function collectStudioCols() {
+  var cols = [];
+  qa('#themeStudio [data-col]').forEach(function (el) {
+    if (el.checked) cols.push(el.dataset.col);
+  });
+  return cols.length ? cols : null;
+}
+
+function bindThemeStudio() {
+  var root = $('themeStudio');
+  if (!root) return;
+  root.addEventListener('input', function (e) {
+    var el = e.target;
+    var path = el.getAttribute && el.getAttribute('data-path');
+    if (!path) return;
+    if (path.charAt(0) === '#') {
+      if (path.indexOf('#w-') === 0) {
+        var col = path.slice(3);
+        var tpl = T.safe(state.settings.template);
+        var cfg = LGThemeCfg.effective(state, tpl.id, state.settings.format);
+        var w = (cfg.table.widths) || {};
+        w[col] = parseFloat(el.value);
+        LGThemeCfg.setVal(state, tpl.id, state.settings.format, 'table.widths', w);
+        scheduleDocRender(); schedulePersist();
+        var disp = root.querySelector('[data-val="' + path + '"]');
+        if (disp) disp.textContent = ST_FMT.x(parseFloat(el.value));
+      }
+      return;
+    }
+    var val;
+    if (el.type === 'range') val = parseFloat(el.value);
+    else if (el.type === 'checkbox') val = el.checked;
+    else val = el.value;
+    studioApply(path, val);
+    if (el.type === 'range') {
+      var d2 = root.querySelector('[data-val="' + path + '"]');
+      if (d2) d2.textContent = (ST_FMT[el.getAttribute('data-fmt') || 'n'])(val);
+    }
+  });
+  root.addEventListener('change', function (e) {
+    var el = e.target;
+    var path = el.getAttribute && el.getAttribute('data-path');
+    var tpl = T.safe(state.settings.template);
+    var fk = state.settings.format;
+    if (path === '#autoCols') {
+      /* روشن: ستون‌ها خودکار؛ خاموش: ساختار صریح از ستون‌های فعلی */
+      var seed;
+      if (el.checked) seed = null;
+      else {
+        var ctx = buildRenderCtx();
+        seed = tableColsFor(ctx, docGroups());
+      }
+      LGThemeCfg.setVal(state, tpl.id, fk, 'table.cols', seed);
+      persist(); renderDoc(); renderThemeStudio();
+      return;
+    }
+    if (el.hasAttribute && el.hasAttribute('data-col')) {
+      LGThemeCfg.setVal(state, tpl.id, fk, 'table.cols', collectStudioCols());
+      persist(); renderDoc(); renderThemeStudio();
+      return;
+    }
+    if (el.type === 'color' || el.tagName === 'SELECT') {
+      studioApply(path, el.value); persist();
+    }
+  });
+  root.addEventListener('click', function (e) {
+    var btn = e.target.closest ? e.target.closest('[data-st]') : null;
+    if (!btn) return;
+    var tpl = T.safe(state.settings.template);
+    var fk = state.settings.format;
+    if (btn.dataset.st === 'reset-fmt') {
+      LGThemeCfg.resetFormat(state, tpl.id, fk);
+      persist(); renderAll(); toast('تنظیمات این قالب‌بندی به حالت اولیهٔ تم بازگشت');
+    } else if (btn.dataset.st === 'reset-theme') {
+      LGThemeCfg.resetTheme(state, tpl.id);
+      persist(); renderAll(); toast('کل تنظیمات این تم بازگردانی شد');
+    } else if (btn.dataset.st === 'reset-region') {
+      LGThemeCfg.setVal(state, tpl.id, fk, 'region', null);
+      persist(); renderDoc(); renderThemeStudio();
+    }
+  });
+}
+
+/* ---------- جابه‌جایی درگ روی پیش‌نمایش ---------- */
+var dragMode = 'off';
+var dragState = null;
+function bindDocDrag() {
+  var root = document.getElementById('docRoot');
+  root.addEventListener('pointerdown', function (e) {
+    if (dragMode === 'off' || e.button !== 0) return;
+    var page = e.target.closest ? e.target.closest('.page') : null;
+    if (!page) return;
+    e.preventDefault();
+    dragState = { page: page, lastX: e.clientX, lastY: e.clientY, mode: dragMode };
+    document.body.classList.add('dragging');
+  });
+  document.addEventListener('pointermove', function (e) {
+    if (!dragState) return;
+    var dx = e.clientX - dragState.lastX, dy = e.clientY - dragState.lastY;
+    dragState.lastX = e.clientX; dragState.lastY = e.clientY;
+    if (!dx && !dy) return;
+    applyDrag(dragState, dx, dy);
+  });
+  function endDrag() {
+    if (!dragState) return;
+    dragState = null;
+    document.body.classList.remove('dragging');
+    persist(); renderDoc(); renderThemeStudio();
+  }
+  document.addEventListener('pointerup', endDrag);
+  document.addEventListener('pointercancel', endDrag);
+}
+/* تبدیل درگ ماوس به تغییر مختصات نسبی — مستقل از رزولوشن (پیش‌نمایش = خروجی) */
+function applyDrag(d, dxPx, dyPx) {
+  var page = d.page;
+  var scale = (page.getBoundingClientRect().width / page.offsetWidth) || 1;
+  var dx = dxPx / scale, dy = dyPx / scale;
+  var ctx = buildRenderCtx();
+  var tpl = ctx.tpl, fk = ctx.format;
+  if (d.mode === 'bg') {
+    var cfg = LGThemeCfg.effective(state, tpl.id, fk);
+    var bw = ctx.f.w, bh = ctx.f.h;
+    var ar = (tpl.imgW && tpl.imgH) ? (tpl.imgW / tpl.imgH) : (bw / bh);
+    var zoom = cfg.bg.zoom || 1;
+    var dispW, dispH;
+    if (cfg.bg.fit === 'contain') { dispW = Math.min(bw, bh * ar); dispH = Math.min(bh, bw / ar); }
+    else { dispW = Math.max(bw, bh * ar); dispH = Math.max(bh, bw / ar); }
+    dispW *= zoom; dispH *= zoom;
+    var slackX = dispW - bw, slackY = dispH - bh;
+    var nx = cfg.bg.x, ny = cfg.bg.y;
+    if (slackX > 0.5) nx = LGThemeCfg.clamp(cfg.bg.x - dx / slackX, 0, 1, cfg.bg.x);
+    if (slackY > 0.5) ny = LGThemeCfg.clamp(cfg.bg.y - dy / slackY, 0, 1, cfg.bg.y);
+    LGThemeCfg.setVal(state, tpl.id, fk, 'bg.x', nx);
+    LGThemeCfg.setVal(state, tpl.id, fk, 'bg.y', ny);
+    var pos = (nx * 100) + '% ' + (ny * 100) + '%';
+    var img = page.querySelector('.bg-layer img.bg-img');
+    if (img) { img.style.objectPosition = pos; img.style.transformOrigin = pos; }
+  } else if (d.mode === 'content') {
+    var cfg2 = LGThemeCfg.effective(state, tpl.id, fk);
+    var rr = cfg2.region || T.DEFAULT_REGIONS[fk].content;
+    var bw2 = ctx.f.w, bh2 = ctx.f.h;
+    var nx2 = LGThemeCfg.clamp(rr.x + dx / bw2, 0.02, Math.max(0.02, 0.99 - rr.w), rr.x);
+    var ny2 = LGThemeCfg.clamp(rr.y + dy / bh2, 0.02, Math.max(0.02, 0.985 - rr.h), rr.y);
+    var reg = { x: Math.round(nx2 * 100) / 100, y: Math.round(ny2 * 100) / 100, w: rr.w, h: rr.h };
+    LGThemeCfg.setVal(state, tpl.id, fk, 'region', reg);
+    var el = page.querySelector('.rg-content');
+    if (el) {
+      el.style.left = Math.round(bw2 * reg.x) + 'px';
+      el.style.top = Math.round(bh2 * reg.y) + 'px';
+    }
+  }
 }
 
 /* ---------- خروج از حالت نمونه / شروع از صفر ---------- */
@@ -661,10 +989,11 @@ function bindMisc() {
     confirmDialog('بازگرداندن دادهٔ نمونه',
       'اطلاعات فعلی (شرکت، دسته‌ها و محصولات) با دادهٔ نمونهٔ حوزهٔ تجهیزات پزشکی زیبایی جایگزین می‌شود. ادامه می‌دهید؟',
       async function () {
-        /* تنظیمات نمایشی انتخابی کاربر حفظ می‌شود */
+        /* تنظیمات نمایشی انتخابی کاربر حفظ می‌شود (تم/قالب‌بندی/چیدمان/پیکربندی تم) */
         var keep = {
-          currency: state.settings.currency, season: state.settings.season,
-          style: state.settings.style, layout: state.settings.layout,
+          currency: state.settings.currency, layout: state.settings.layout,
+          template: state.settings.template, format: state.settings.format,
+          themeConfig: state.settings.themeConfig,
         };
         state = await seedDemo();
         Object.assign(state.settings, keep);
@@ -840,10 +1169,11 @@ function refreshPortableStatus() {
       try { await Store.save(state); } catch (e) { }
     }
   }
-  /* پارامترهای URL برای تولید نمونه: ?print=1&season=spring&style=lux */
+  /* پارامترهای URL برای تولید نمونه: ?print=1&template=nowruz&format=a4p&layout=table
+   * شناسهٔ تم‌های قدیمی به‌طور خودکار روی تم جدید مهاجرت می‌شوند */
   var params = new URLSearchParams(location.search);
   var tplP = params.get('template');
-  if (tplP && T.get(tplP)) state.settings.template = tplP;
+  if (tplP && /^[a-z0-9][a-z0-9\-]*$/.test(tplP)) state.settings.template = T.safe(tplP).id;
   var fmtP = params.get('format');
   if (fmtP && T.FORMAT_KEYS.indexOf(fmtP) >= 0) {
     state.settings.format = fmtP;
@@ -851,10 +1181,6 @@ function refreshPortableStatus() {
   }
   var layP = params.get('layout');
   if (layP === 'table' || layP === 'cards' || layP === 'editorial') state.settings.layout = layP;
-  var sp = params.get('season');
-  if (sp && U.THEMES[sp]) state.settings.season = sp;
-  var stp = params.get('style');
-  if (stp && U.STYLES[stp]) state.settings.style = stp;
   if (params.get('print') === '1') {
     document.body.classList.add('printonly');
     document.body.insertAdjacentHTML('beforeend',
@@ -878,7 +1204,7 @@ function refreshPortableStatus() {
     el.style.display = 'inline-flex';
   });
   $('brandMark').innerHTML = icon('sparkle', 18);
-  $('previewNote').textContent = 'پیش‌نمایش همان خروجی واقعی است: همان قالب، پس‌زمینه، فونت و صفحه‌بندی در PDF/PNG/ZIP می‌رود. ۳ قالب مرجع کامل، ۲۰ قالب کاتالوگی (با جایگزین امن فعال، آمادهٔ پس‌زمینهٔ شما). برای PDF با متن قابل جست‌وجو از «چاپ» استفاده کنید.';
+  $('previewNote').textContent = 'پیش‌نمایش همان خروجی واقعی است: همان تم تصویری، پس‌زمینه، فونت، جدول و صفحه‌بندی در PDF/PNG/ZIP/PowerPoint می‌رود. تنظیمات هر تم برای هر قالب‌بندی جداگانه ذخیره می‌شود. برای PDF با متن قابل جست‌وجو از «چاپ» استفاده کنید.';
 
   renderAll();
   switchTab('company');

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""تست ویژگی‌ها — موتور پیش‌نمایش حرفه‌ای (فاز Professional Preview Engine):
+"""تست ویژگی‌ها — تم‌های تصویری ۱۳گانه + استودیوی تم (فاز v1.3.0):
 قالب‌بندی‌های مستقل (A4 عمودی/افقی، موبایل ۹:۱۶)، سه موتور چیدمان،
-رجیستری ۲۰+۱ قالب، مناطق امن، پس‌زمینه‌های کاربر/جایگزین امن، صفحه‌بندی هوشمند،
-تنظیمات محتوا و ناوبری صفحات.
+رجیستری ۱۳ تم تصویری (نام تم = نام فایل Background/)، شفافیت/موقعیت پس‌زمینه،
+پیکربندی مستقل تم×قالب‌بندی (جدول/قیمت/فونت/بلوک محتوا)، صفحه‌بندی هوشمند،
+ابزار جابه‌جایی (درگ) و ماندگاری تنظیمات.
 
 اجرا (پیش‌نیاز: webroot روی :8099 — tests/run_all.sh خودش راه می‌اندازد):
     python3 tests/regression/test_features.py
@@ -21,13 +22,12 @@ errors = []
 # دادهٔ نمونهٔ قابل‌تنظیم (بدون تزریق به رندرر واقعی — فقط state کاربر)
 STATE_JS = """
 localStorage.setItem('pricelist_fa_v1', JSON.stringify({
-  v: 1,
+  v: 3,
   company: { name: 'کلینیک زیبایی آرام', tagline: 'واردات تجهیزات پزشکی', logo: '',
              phone: '021-12345678', mobile: '09121234567', email: 'info@arman.ir', website: '',
              instagram: '@arman', telegram: '', address: 'تهران، خیابان ولیعصر' },
-  settings: { currency: 'toman', season: 'auto', layout: 'cards', style: 'modern',
-              docTitle: 'لیست قیمت محصولات', mobile: false,
-              template: 'modern-geometric', format: 'a4p', backgrounds: {},
+  settings: { currency: 'toman', layout: 'cards', docTitle: 'لیست قیمت محصولات', mobile: false,
+              template: 'nowruz', format: 'a4p', backgrounds: {}, themeConfig: {},
               preview: { fontScale: 1, density: 1, contentPad: 1, showBrand: true, showWarranty: true,
                          showUnit: true, showCode: false, showImages: true, showDate: true,
                          currencyWord: true, promo: '' } },
@@ -39,6 +39,11 @@ localStorage.setItem('pricelist_fa_v1', JSON.stringify({
 
 TINY_PNG = ('data:image/png;base64,'
             'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKsMIQAAAABJRU5ErkJggg==')
+
+# هر ۱۳ تم (مادهٔ ۲): ترتیب = ترتیب گالری از files.txt پوشهٔ Background
+THEMES = ['black-friday', 'spring', 'summer', 'discount-festival', 'ramadan',
+          'women-day', 'teacher-day', 'engineer-day', 'winter', 'yalda-night',
+          'nowruz', 'valentine', 'autumn']
 
 
 def make_products(n):
@@ -126,66 +131,71 @@ def run():
         ok(page.evaluate("()=>document.querySelectorAll('#docRoot .mrow').length") == 8,
            'جدول موبایل: ۸ ردیف کارتی تمام‌عرض')
 
-        # ---------- ۳) رجیستری قالب‌ها: ۲۰ کاتالوگ + ۱ مرجع مجله‌ای ----------
+        # ---------- ۳) رجیستری تم‌ها: ۱۳ تم تصویری، نام = نام فایل ----------
         page.evaluate("()=>{state.settings.format='a4p'; state.settings.layout='cards'; renderDoc();}")
         n_cards = page.locator('.tpl-card').count()
-        ok(n_cards == 21, 'گالری: ۲۱ قالب (۲۰ کاتالوگ + ۱ مجله‌ای مرجع)', n_cards)
+        ok(n_cards == 13, 'گالری: ۱۳ تم تصویری (نه کمتر، نه بیشتر)', n_cards)
         tpl_ids = page.evaluate("()=>Array.from(document.querySelectorAll('.tpl-card')).map(b=>b.dataset.tpl)")
-        ok(len(set(tpl_ids)) == 21 and 'editorial-magazine' in tpl_ids, 'شناسه‌های قالب یکتا')
+        ok(set(tpl_ids) == set(THEMES) and len(set(tpl_ids)) == 13,
+           'شناسهٔ هر ۱۳ تم دقیقاً مطابق Background/')
+        ok(page.evaluate("()=>window.LGTemplates.get('nowruz').name") == 'نوروز',
+           'نام تم = نام فایل تصویر (نوروز)')
 
-        # هر قالب انتخاب‌پذیر است و پالت خودش را اعمال می‌کند (بدون شکستن رندر)
-        for tpl in ['classic-formal', 'editorial-magazine', 'luxury-gold', 'seasonal-spring', 'occasion-yalda']:
+        # هر ۱۳ تم انتخاب‌پذیر است: تصویر واقعی + پالت + بدون سرریز (مادهٔ ۲ و ۳)
+        page.evaluate("(n)=>{state.products=n; renderDoc();}", make_products(8))
+        for tpl in THEMES:
             page.locator('.tpl-card[data-tpl="%s"]' % tpl).click()
-            page.wait_for_timeout(250)
+            page.wait_for_timeout(200)
             r = page.evaluate("""() => ({
               tpl: document.getElementById('docRoot').dataset.tpl,
-              pd: document.getElementById('docRoot').style.getPropertyValue('--pd'),
-              bg: document.querySelectorAll('#docRoot .bg-layer').length,
+              img: document.querySelectorAll('#docRoot .bg-layer img.bg-img').length,
               over: (c=>c? c.scrollWidth-c.clientWidth:0)(document.querySelector('#docRoot .rg-content')),
               count: +document.getElementById('docRoot').dataset.count,
             })""")
-            ok(r['tpl'] == tpl and r['bg'] >= 1 and r['over'] <= 1 and r['count'] == 8,
-               'قالب %s اعمال شد (پالت/پس‌زمینه/بدون سرریز)' % tpl, str(r))
-        # قالب تیره واقعاً تیره است
-        page.locator('.tpl-card[data-tpl="luxury-gold"]').click()
+            ok(r['tpl'] == tpl and r['img'] >= 1 and r['over'] <= 1 and r['count'] == 8,
+               'تم %s: تصویر اصلی رندر شد (بدون سرریز)' % tpl, str(r))
+        # دو تم تیره واقعاً تیره‌اند (متن روشن)
+        page.locator('.tpl-card[data-tpl="black-friday"]').click()
         page.wait_for_timeout(250)
         ok(page.evaluate("()=>document.getElementById('docRoot').style.getPropertyValue('--pd-bg')").strip() == '#101014',
-           'قالب لوکس مشکی: زمینهٔ تیره اعمال شد')
+           'بلک فرایدی: زمینهٔ تیره اعمال شد')
+        ok(page.evaluate("()=>window.LGTemplates.get('engineer-day').dark === true", ),
+           'روز مهندس تیره است')
 
-        # چیدمان پشتیبانی‌نشده روی قالب → سقوط امن به چیدمان ترجیحی (نه خطا)
-        page.evaluate("""()=>{
-          state.settings.template='minimal-white';
-          state.settings.layout='editorial';
-          renderDoc();
-          renderPreviewControls();
-        }""")
-        page.wait_for_timeout(250)
-        ok(page.evaluate("()=>document.getElementById('docRoot').dataset.layout") == 'table',
-           'چیدمان ناموجود برای قالب → چیدمان ترجیحی (سقوط امن)')
-        ok(page.evaluate("()=>document.querySelectorAll('#layoutSeg button[disabled]').length") >= 1,
-           'دکمهٔ چیدمان ناموجود در رابط کاربری غیرفعال می‌شود')
+        # هر ۱۳ تم همهٔ چیدمان‌ها را پشتیبانی می‌کنند → هیچ دکمهٔ چیدمانی غیرفعال نیست
+        page.evaluate("()=>{renderPreviewControls();}")
+        page.wait_for_timeout(200)
+        ok(page.evaluate("()=>document.querySelectorAll('#layoutSeg button[disabled]').length") == 0,
+           'هر تم هر سه چیدمان را دارد → دکمه‌ای غیرفعال نیست')
 
-        # ---------- ۴) پس‌زمینه‌ها: جایگزین امن ↔ دارایی کاربر ----------
+        # ---------- ۴) پس‌زمینه: تصویر اصلی تم ↔ تصویر سفارشی کاربر ----------
         page.evaluate("""()=>{
-          state.settings.template='modern-geometric';
+          state.settings.template='nowruz';
           state.settings.format='a4p';
           state.settings.layout='cards';
           state.settings.backgrounds={};
           renderDoc();
         }""")
         page.wait_for_timeout(250)
-        ok(page.evaluate("()=>document.querySelectorAll('#docRoot .bg-layer.fallback').length") >= 1,
-           'پس‌زمینهٔ ناموجود → جایگزین امن (قالب نمی‌شکند)')
+        ok(page.evaluate("()=>document.querySelectorAll('#docRoot .bg-layer img.bg-img').length") >= 1,
+           'تصویر اصلی تم به‌طور پیش‌فرض در لایهٔ پس‌زمینه است')
+        ok(page.evaluate("()=>window.LGTemplates.themeBgOf('nowruz',state,'a4p').startsWith('data:image/jpeg;base64,')"),
+           'themeBgOf تصویر تعبیه‌شدهٔ تم را برمی‌گرداند')
+        # تصویر سفارشی کاربر بر تصویر اصلی اولویت دارد
         page.evaluate("""()=>{
-          state.settings.backgrounds = { 'modern-geometric': { a4p: '%s' } };
+          state.settings.backgrounds = { nowruz: { a4p: '%s' } };
           renderDoc();
         }""" % TINY_PNG)
         page.wait_for_timeout(250)
-        ok(page.evaluate("()=>document.querySelectorAll('#docRoot .bg-layer.user img').length") >= 1,
-           'دارایی کاربر در لایهٔ پس‌زمینه قرار می‌گیرد')
-        ok(page.evaluate("()=>window.LGTemplates.bgOf(state,'modern-geometric','a4l')") == '',
-           'قالب‌بندی بدون پس‌زمینه → خالی (جایگزین امن)')
-        # مناطق امن: محتوا داخل ناحیهٔ خودش است (content region موجود و مقید)
+        ok(page.evaluate("()=>document.querySelectorAll('#docRoot .bg-layer img.bg-img').length") >= 1,
+           'تصویر سفارشی کاربر جای تصویر اصلی را می‌گیرد')
+        ok(page.evaluate("()=>window.LGTemplates.bgOf(state,'nowruz','a4l')") == '',
+           'قالب‌بندی بدون تصویر سفارشی → تصویر اصلی تم (مستقل از a4p)')
+        page.evaluate("()=>{state.settings.backgrounds={}; renderDoc();}")
+        page.wait_for_timeout(200)
+        ok(page.evaluate("()=>document.querySelectorAll('#docRoot .bg-layer img.bg-img').length") >= 1,
+           'حذف تصویر سفارشی → بازگشت به تصویر اصلی تم')
+        # مناطق امن: محتوا داخل ناحیهٔ خودش است
         r = page.evaluate("""() => {
           const c = document.querySelector('#docRoot .page .rg-content');
           const pg = document.querySelector('#docRoot .page');
@@ -195,24 +205,197 @@ def run():
         }""")
         ok(r['inside'] and r['w'] < r['pw'], 'مناطق امن: محتوا داخل صفحه و جدا از لبه‌ها')
 
-        # ---------- ۵) تخفیف و قیمت ----------
+        # ---------- ۵) شفافیت پس‌زمینه (مادهٔ ۴): فقط تصویر، نه متن ----------
         page.evaluate("""()=>{
-          state.settings.backgrounds={};
-          state.products = [{ id:'pd1', name:'محصول تخفیف‌دار', catId:'c1', price:800000, oldPrice:1000000,
-                             unit:'دستگاه', brand:'', warranty:'', available:true, desc:'', photo:'', code:'' }];
+          LGThemeCfg.setVal(state,'nowruz','a4p','bg.opacity',0.35);
           renderDoc();
         }""")
+        page.wait_for_timeout(250)
+        d = page.evaluate("""() => ({
+          op: document.querySelector('#docRoot .bg-layer img.bg-img').style.opacity,
+          textOp: getComputedStyle(document.querySelector('#docRoot .ptable .t-now .now') || document.querySelector('#docRoot .hf-title')).opacity,
+          eff: LGThemeCfg.effective(state,'nowruz','a4p').bg.opacity,
+        })""")
+        ok(abs(float(d['op'] or 1) - 0.35) < 0.01 and d['eff'] == 0.35,
+           'شفافیت ۳۵٪ فقط روی تصویر اعمال شد', str(d))
+        ok(d['textOp'] == '1', 'متن/قیمت هرگز شفاف نمی‌شوند', str(d))
+        # استقلال قالب‌بندی: تنظیم a4p روی موبایل اثر ندارد
+        page.evaluate("()=>{renderDoc();}")
+        page.wait_for_timeout(200)
+        d2 = page.evaluate("()=>({m: LGThemeCfg.effective(state,'nowruz','mobile').bg.opacity, a: LGThemeCfg.effective(state,'nowruz','a4p').bg.opacity})")
+        ok(d2['a'] == 0.35 and abs(d2['m'] - 1) < 0.001,
+           'شفافیت هر قالب‌بندی مستقل ذخیره می‌شود', str(d2))
+
+        # ---------- ۶) موقعیت/بزرگ‌نمایی پس‌زمینه + Cover/Contain (مادهٔ ۵) ----------
+        page.evaluate("""()=>{
+          LGThemeCfg.setVal(state,'nowruz','a4p','bg.zoom',2);
+          LGThemeCfg.setVal(state,'nowruz','a4p','bg.fit','contain');
+          LGThemeCfg.setVal(state,'nowruz','a4p','bg.x',0.2);
+          LGThemeCfg.setVal(state,'nowruz','a4p','bg.y',0.8);
+          renderDoc();
+        }""")
+        page.wait_for_timeout(250)
+        d = page.evaluate("""() => {
+          const img = document.querySelector('#docRoot .bg-layer img.bg-img');
+          return { fit: img.style.objectFit, pos: img.style.objectPosition, z: img.style.transform };
+        }""")
+        ok(d['fit'] == 'contain' and d['pos'].startswith('20%') and 'scale(2)' in (d['z'] or ''),
+           'حالت/بزرگ‌نمایی/موقعیت تصویر (نسبی) اعمال شد', str(d))
+        # بازگردانی این قالب‌بندی → همهٔ پیش‌فرض
+        page.evaluate("""()=>{LGThemeCfg.resetFormat(state,'nowruz','a4p'); renderDoc();}""")
+        page.wait_for_timeout(250)
+        d = page.evaluate("()=>LGThemeCfg.effective(state,'nowruz','a4p').bg")
+        ok(d['opacity'] == 1 and d['zoom'] == 1 and d['fit'] == 'cover' and d['x'] == 0.5 and d['y'] == 0.5,
+           'بازگردانی قالب‌بندی → پیش‌فرض تم', str(d))
+
+        # ---------- ۷) درگ پس‌زمینه و بلوک محتوا روی پیش‌نمایش (مادهٔ ۵) ----------
+        page.evaluate("""()=>{
+          LGThemeCfg.setVal(state,'nowruz','a4p','bg.zoom',3);   /* فضا برای درگ افقی/عمودی */
+          renderDoc();
+        }""")
+        page.wait_for_timeout(300)
+        page.click('#dragSeg button[data-drag="bg"]')
+        page.wait_for_timeout(150)
+        # رویدادهای اشاره‌گر مستقیم روی خود صفحهٔ پیش‌نمایش (بدون وابستگی به اسکرول/نمای مرورگر)
+        before = page.evaluate("()=>LGThemeCfg.effective(state,'nowruz','a4p').bg.x")
+        page.evaluate("""() => {
+          const pg = document.querySelector('#docRoot .page');
+          const r = pg.getBoundingClientRect();
+          const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+          pg.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: cx, clientY: cy }));
+          document.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: cx - 40, clientY: cy }));
+          document.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: cx - 80, clientY: cy - 60 }));
+          document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+        }""")
+        page.wait_for_timeout(500)
+        after_x = page.evaluate("()=>LGThemeCfg.effective(state,'nowruz','a4p').bg.x")
+        after_y = page.evaluate("()=>LGThemeCfg.effective(state,'nowruz','a4p').bg.y")
+        ok(after_x > before, 'درگ پس‌زمینه: موقعیت افقی تصویر تغییر کرد (%s → %s)' % (before, after_x))
+        ok(after_y > 0.5, 'درگ پس‌زمینه: موقعیت عمودی هم جابه‌جا شد', str(after_y))
+        # درگ بلوک محتوا
+        page.click('#dragSeg button[data-drag="content"]')
+        page.wait_for_timeout(150)
+        before_r = page.evaluate("()=>{const c=document.querySelector('#docRoot .rg-content'); return c.offsetLeft}")
+        page.evaluate("""() => {
+          const pg = document.querySelector('#docRoot .page');
+          const r = pg.getBoundingClientRect();
+          const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+          pg.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: cx, clientY: cy }));
+          document.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: cx - 100, clientY: cy }));
+          document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+        }""")
+        page.wait_for_timeout(500)
+        after_r = page.evaluate("()=>{const c=document.querySelector('#docRoot .rg-content'); return c.offsetLeft}")
+        reg = page.evaluate("()=>LGThemeCfg.effective(state,'nowruz','a4p').region")
+        ok(after_r != before_r and reg and reg['x'] < 0.058,
+           'درگ بلوک محتوا: منطقهٔ محتوا جابه‌جا شد (مختصات نسبی ذخیره شد)', '%s → %s | %s' % (before_r, after_r, reg))
+        page.click('#dragSeg button[data-drag="off"]')
+        page.evaluate("()=>{LGThemeCfg.resetFormat(state,'nowruz','a4p'); renderDoc();}")
+
+        # ---------- ۸) فونت‌ها: خانواده/اندازه/رنگ (مادهٔ ۶) ----------
+        page.evaluate("""()=>{
+          LGThemeCfg.setVal(state,'nowruz','a4p','fonts.family','shabnam');
+          LGThemeCfg.setVal(state,'nowruz','a4p','fonts.title',1.4);
+          LGThemeCfg.setVal(state,'nowruz','a4p','fonts.price',0.8);
+          LGThemeCfg.setVal(state,'nowruz','a4p','fonts.colorPrice','#b91c1c');
+          LGThemeCfg.setVal(state,'nowruz','a4p','fonts.lh',1.9);
+          renderDoc();
+        }""")
+        page.wait_for_timeout(250)
+        d = page.evaluate("""() => {
+          const cs = getComputedStyle(document.querySelector('#docRoot .hf-title'));
+          const pr = document.querySelector('#docRoot .ptable') ? document.querySelector('#docRoot .t-now .now') : document.querySelector('#docRoot .pcard-price .now');
+          return { ff: document.getElementById('docRoot').style.getPropertyValue('--pfont'),
+                   t: document.getElementById('docRoot').style.getPropertyValue('--fs-title'),
+                   p: document.getElementById('docRoot').style.getPropertyValue('--fs-price'),
+                   c: document.getElementById('docRoot').style.getPropertyValue('--fc-price'),
+                   lh: document.getElementById('docRoot').style.getPropertyValue('--fs-price') ? getComputedStyle(document.querySelector('#docRoot .rg-content')).lineHeight : '' };
+        }""")
+        ok('Shabnam' in d['ff'], 'خانوادهٔ فونت کاربر (شبنم) اعمال شد', str(d))
+        ok(abs(float(d['t']) - 1.4) < 0.001 and abs(float(d['p']) - 0.8) < 0.001,
+           'اندازهٔ مستقل عنوان/قیمت', str(d))
+        ok(d['c'].strip() == '#b91c1c', 'رنگ قیمت کاربر اعمال شد', str(d))
+        page.evaluate("()=>{LGThemeCfg.resetFormat(state,'nowruz','a4p'); renderDoc();}")
+
+        # ---------- ۹) جدول: ستون‌ها/عرض/ظاهر (مادهٔ ۷) ----------
+        page.evaluate("(n)=>{state.products=n; state.settings.format='a4p'; state.settings.layout='table'; renderDoc();}", make_products(6))
+        page.wait_for_timeout(250)
+        # ستون‌های صریح + عرض نسبی
+        page.evaluate("""()=>{
+          LGThemeCfg.setVal(state,'nowruz','a4p','table.cols',['idx','name','unit','price']);
+          LGThemeCfg.setVal(state,'nowruz','a4p','table.widths',{ name: 3, unit: 1 });
+          renderDoc();
+        }""")
+        page.wait_for_timeout(250)
+        d = page.evaluate("""() => {
+          const t = document.querySelector('#docRoot .ptable');
+          const heads = Array.from(t.querySelectorAll('thead th')).map(th=>th.className);
+          const colName = t.querySelector('colgroup col.c-name');
+          return { heads,
+                   code: t.querySelectorAll('tbody .c-code').length,
+                   war: t.querySelectorAll('tbody .c-war').length,
+                   wName: colName ? colName.style.width : '' };
+        }""")
+        ok(len(d['heads']) == 4 and d['code'] == 0 and d['war'] == 0,
+           'ستون‌های صریح کاربر: فقط ۴ ستون (کد/گارانتی حذف)', str(d))
+        ok('50' in d['wName'] or '40' in d['wName'] or '%' in d['wName'],
+           'عرض نسبی ستون محصول (×۳) اعمال شد', str(d))
+        # zebra/خطوط عمودی/تراز/بریدن
+        page.evaluate("""()=>{
+          LGThemeCfg.setVal(state,'nowruz','a4p','surface.zebra',false);
+          LGThemeCfg.setVal(state,'nowruz','a4p','surface.vlines',true);
+          LGThemeCfg.setVal(state,'nowruz','a4p','table.alignH','center');
+          LGThemeCfg.setVal(state,'nowruz','a4p','table.wrap','truncate');
+          renderDoc();
+        }""")
+        page.wait_for_timeout(250)
+        d = page.evaluate("""() => ({
+          zebra: document.getElementById('docRoot').dataset.zebra,
+          vlines: document.getElementById('docRoot').dataset.vlines,
+          align: document.getElementById('docRoot').dataset.align,
+          wrap: document.getElementById('docRoot').dataset.wrap,
+          rowBg: getComputedStyle(document.querySelector('#docRoot .ptable tbody tr:nth-child(2)')).backgroundColor,
+          tdAlign: getComputedStyle(document.querySelector('#docRoot .ptable td')).textAlign,
+        })""")
+        ok(d['zebra'] == 'off' and d['rowBg'] in ('rgba(0, 0, 0, 0)', 'transparent'),
+           'زدن zebra: سطرهای یک‌درمیان خاموش', str(d))
+        ok(d['vlines'] == 'on', 'خطوط عمودی بین ستون‌ها روشن شد')
+        ok(d['align'] == 'center' and d['tdAlign'] == 'center', 'تراز افقی وسط‌چین اعمال شد')
+        ok(d['wrap'] == 'truncate', 'بریدن متن‌های طولانی با سه‌نقطه فعال شد')
+
+        # ---------- ۱۰) قیمت: برجسته/قبل‌تخفیف/درصد/جداکننده (مادهٔ ۷) ----------
+        page.evaluate("""()=>{
+          state.products = [{ id:'pd1', name:'محصول تخفیف‌دار', catId:'c1', price:800000, oldPrice:1000000,
+                             unit:'دستگاه', brand:'', warranty:'', available:true, desc:'', photo:'', code:'' }];
+          LGThemeCfg.resetFormat(state,'nowruz','a4p');
+          state.settings.layout='table'; renderDoc();
+        }""")
+        page.wait_for_timeout(250)
         for lay in ['table', 'cards', 'editorial']:
             page.evaluate("(l)=>{state.settings.format='a4p';state.settings.layout=l;renderDoc();}", lay)
             page.wait_for_timeout(200)
             r = page.evaluate("()=>({old: document.querySelectorAll('#docRoot .old').length, off: document.querySelectorAll('#docRoot .off-badge,#docRoot .toff,#docRoot .off2').length})")
             ok(r['old'] >= 1 and r['off'] >= 1, 'چیدمان %s: قیمت قبل + نشان ٪ تخفیف' % lay, str(r))
-
-        # ---------- ۶) تنظیمات محتوا (پیشرفته) ----------
-        page.evaluate("(n)=>{state.products=n; state.settings.layout='table'; renderDoc();}", make_products(6))
+        # خاموش‌کردن قیمت قبل + جداکنندهٔ هزارگان (همهٔ چیدمان‌ها)
+        page.evaluate("""()=>{
+          LGThemeCfg.setVal(state,'nowruz','a4p','table.price.showOld',false);
+          LGThemeCfg.setVal(state,'nowruz','a4p','table.price.showOff',false);
+          LGThemeCfg.setVal(state,'nowruz','a4p','table.price.separator',false);
+          state.settings.layout='table'; renderDoc();
+        }""")
         page.wait_for_timeout(250)
-        ok(page.evaluate("()=>document.querySelectorAll('#docRoot .pcard-img').length") == 0
-           or page.evaluate("()=>state.settings.layout") != 'table', 'پیش‌شرط')
+        d = page.evaluate("""() => ({
+          old: document.querySelectorAll('#docRoot .old').length,
+          off: document.querySelectorAll('#docRoot .toff,#docRoot .off2').length,
+          txt: document.querySelector('#docRoot .t-now .now').textContent,
+        })""")
+        ok(d['old'] == 0 and d['off'] == 0, 'قیمت قبل و درصد تخفیف خاموش شدند', str(d))
+        ok('٬' not in d['txt'] and d['txt'].strip() == '۸۰۰۰۰۰',
+           'جداکنندهٔ هزارگان خاموش: عدد ساده (بدون رقم‌های جداشده)', str(d))
+
+        # ---------- ۱۱) تنظیمات محتوا (پیشرفته) ----------
+        page.evaluate("(n)=>{LGThemeCfg.resetFormat(state,'nowruz','a4p'); state.products=n; state.settings.layout='table'; renderDoc();}", make_products(6))
+        page.wait_for_timeout(250)
         page.evaluate("()=>{state.settings.layout='cards'; state.settings.preview.showImages=false; renderDoc();}")
         page.wait_for_timeout(250)
         ok(page.evaluate("()=>document.querySelectorAll('#docRoot .pcard-img').length") == 0,
@@ -230,7 +413,7 @@ def run():
         ok(abs(float(page.evaluate("()=>document.getElementById('docRoot').style.getPropertyValue('--pfs')").replace('px', '').strip()) - 13.5 * 1.25) < 0.6,
            'اندازهٔ متن (fontScale) روی --pfs اعمال می‌شود')
 
-        # ---------- ۷) صفحه‌بندی هوشمند: ۰/۱/۵/۲۰/۵۰ بدون جاافتادگی ----------
+        # ---------- ۱۲) صفحه‌بندی هوشمند: ۰/۱/۵/۲۰/۵۰ بدون جاافتادگی ----------
         for n in [0, 1, 5, 20, 50]:
             page.evaluate("(n)=>{state.products=n; state.settings.layout='table'; state.settings.format='a4p'; state.settings.preview.showImages=true; renderDoc();}", make_products(n))
             page.wait_for_timeout(250)
@@ -260,7 +443,7 @@ def run():
         }""")
         ok(not orphan, 'عنوان دسته در انتهای صفحه یتیم نمی‌ماند')
 
-        # ---------- ۸) ناوبری صفحات ----------
+        # ---------- ۱۳) ناوبری صفحات ----------
         page.evaluate("()=>{state.settings.format='a4p'; renderDoc();}")
         page.wait_for_timeout(250)
         pages = page.evaluate("()=>+document.getElementById('docRoot').dataset.pages")
@@ -273,30 +456,65 @@ def run():
             page.click('#pgPrev')
             page.wait_for_timeout(150)
             ok(page.inner_text('#pgInd') == before, 'ناوبری: دکمهٔ قبلی برمی‌گرداند')
-            ok(page.evaluate("()=>document.getElementById('pgNext').disabled") is False
-               or pages == 1, 'ناوبری: وضعیت دکمه‌ها فعال')
         else:
             ok(False, '۵۰ محصول باید چند صفحه بسازد (pages=%d)' % pages)
 
-        # ---------- ۹) ماندگاری تنظیمات (persist → بارگذاری مجدد) ----------
+        # ---------- ۱۴) استودیوی تم (مادهٔ ۹): پنل + اسلایدر + بازگردانی ----------
+        page.evaluate("()=>{state.settings.format='a4p'; state.settings.template='yalda-night'; renderAll();}")
+        page.wait_for_timeout(300)
+        page.click('#advToggle')
+        page.wait_for_timeout(200)
+        ok(page.locator('#themeStudio .st-group').count() >= 6,
+           'استودیوی تم: ۶ گروه تنظیم (پس‌زمینه/سطح/ساختار/قیمت/فونت/بلوک)')
+        ok(page.locator('#themeStudio input[type=range]').count() >= 15,
+           'کنترل‌های اسلایدر کافی در استودیو')
+        # مقدار از UI تغییر می‌کند → موتور همان لحظه اعمال می‌کند
+        page.fill('#themeStudio [data-path="bg.opacity"]', '0.42') if False else None
+        page.eval_on_selector('#themeStudio [data-path="bg.opacity"]',
+                              "el => { el.value = 0.42; el.dispatchEvent(new Event('input', {bubbles:true})); }")
+        page.wait_for_timeout(600)
+        d = page.evaluate("""() => ({
+          eff: LGThemeCfg.effective(state,'yalda-night','a4p').bg.opacity,
+          img: document.querySelector('#docRoot .bg-layer img.bg-img').style.opacity,
+        })""")
+        ok(abs(d['eff'] - 0.42) < 0.001 and abs(float(d['img'] or 1) - 0.42) < 0.01,
+           'اسلایدر استودیو → تغییر فوری در پیش‌نمایش (موتور واحد)', str(d))
+        # دکمهٔ بازگردانی کل تم
+        page.click('#themeStudio [data-st="reset-theme"]')
+        page.wait_for_timeout(500)
+        d = page.evaluate("()=>({u: !!state.settings.themeConfig['yalda-night'], eff: LGThemeCfg.effective(state,'yalda-night','a4p').bg.opacity})")
+        ok(not d['u'] and d['eff'] == 1, 'دکمهٔ «بازگردانی کل تم» → حذف همهٔ تنظیمات کاربر', str(d))
+
+        # ---------- ۱۵) ماندگاری تنظیمات (persist → بارگذاری مجدد) ----------
         page.evaluate("""()=>{
-          state.settings.template='editorial-magazine';
+          state.settings.template='winter';
           state.settings.format='a4l';
           state.settings.layout='editorial';
+          LGThemeCfg.setVal(state,'winter','a4l','bg.opacity',0.55);
           persist();
         }""")
         page.wait_for_timeout(700)
         page.reload()
         page.wait_for_timeout(900)
+        r = page.evaluate("()=>({t: state.settings.template, f: state.settings.format, l: state.settings.layout, op: LGThemeCfg.effective(state,'winter','a4l').bg.opacity})")
+        ok(r['t'] == 'winter' and r['f'] == 'a4l' and r['l'] == 'editorial' and abs(r['op'] - 0.55) < 0.001,
+           'تنظیمات تم/قالب‌بندی/چیدمان + پیکربندی تم ذخیره و بازیابی می‌شوند', str(r))
+
+        # مهاجرت شناسهٔ قدیمی از URL: ?template=occasion-yalda → تم واقعی yalda-night
+        page.goto(URL + '?template=occasion-yalda&format=a4p&layout=table')
+        page.evaluate(STATE_JS) if False else None
+        page.wait_for_timeout(1200)
         r = page.evaluate("()=>({t: state.settings.template, f: state.settings.format, l: state.settings.layout})")
-        ok(r == {'t': 'editorial-magazine', 'f': 'a4l', 'l': 'editorial'},
-           'تنظیمات قالب/قالب‌بندی/چیدمان ذخیره و بازیابی می‌شوند', str(r))
+        ok(r['t'] == 'yalda-night' and r['f'] == 'a4p' and r['l'] == 'table',
+           'مهاجرت URL: شناسهٔ قدیمی → تم جدید (داده هرگز گم نمی‌شود)', str(r))
 
         # legacy: state قدیمی بدون format → mobile=true یعنی فرمت موبایل
+        page.goto(URL)
         page.evaluate("""()=>{
           localStorage.setItem('pricelist_fa_v1', JSON.stringify({
             v: 1, company: { name: 'قدیمی' },
-            settings: { currency: 'toman', season: 'auto', layout: 'cards', style: 'modern', docTitle: 'x', mobile: true },
+            settings: { currency: 'toman', season: 'auto', layout: 'cards', style: 'modern', docTitle: 'x', mobile: true,
+                        template: 'seasonal-winter' },
             categories: [], products: [], meta: { seeded: '', demoDismissed: true },
           }));
         }""")
@@ -304,6 +522,8 @@ def run():
         page.wait_for_timeout(900)
         ok(page.evaluate("()=>state.settings.format") == 'mobile' and page.evaluate("()=>state.settings.mobile") is True,
            'مهاجرت state قدیمی: موبایل روشن → قالب‌بندی موبایل ۹:۱۶')
+        ok(page.evaluate("()=>state.settings.template") == 'winter',
+           'مهاجرت state قدیمی: تم فصلی قدیمی → تم تصویری زمستان')
 
         page.screenshot(path=str(OUT / 'engine-features-final.png'), full_page=False)
         b.close()

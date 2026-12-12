@@ -63,8 +63,8 @@ func floatPtr(f float64) *float64 { return &f }
 func sampleState(nProducts int) *State {
         st := &State{V: 1}
         st.Company = Company{Name: "شرکت تست", Website: "example.com", Logo: dataURL(png1x1())}
-        st.Settings = Settings{Currency: "toman", Season: "auto", Layout: "cards", Style: "modern",
-                DocTitle: "لیست تست", Mobile: true}
+        st.Settings = Settings{Currency: "toman", Layout: "table",
+                DocTitle: "لیست تست", Mobile: false, Template: "nowruz", Format: "a4p"}
         st.Categories = []Category{{ID: "c1", Name: "دستهٔ یک"}, {ID: "c2", Name: "دستهٔ دو"}}
         st.Products = []Product{}
         for i := 0; i < nProducts; i++ {
@@ -178,7 +178,7 @@ func TestStateRoundTrip(t *testing.T) {
         if out.Products[0].Photo == "" || !strings.HasPrefix(out.Products[0].Photo, "/files/images/products/") {
                 t.Fatalf("عکس محصول به فایل نگاشت نشد: %q", out.Products[0].Photo)
         }
-        if out.Settings.DocTitle != in.Settings.DocTitle || !out.Settings.Mobile {
+        if out.Settings.DocTitle != in.Settings.DocTitle || out.Settings.Mobile != in.Settings.Mobile {
                 t.Fatalf("تنظیمات رفت‌وبرگشت نشدند: %+v", out.Settings)
         }
         if out.Meta.Seeded != "demo" {
@@ -202,133 +202,198 @@ func TestStateRoundTrip(t *testing.T) {
 /* ---------- v2: موتور پیش‌نمایش حرفه‌ای ---------- */
 
 func TestPreviewEngineRoundTrip(t *testing.T) {
-	s, root := newTestStore(t)
-	in := sampleState(2)
-	in.Settings.Template = "classic-formal"
-	in.Settings.Format = "a4l"
-	in.Settings.Backgrounds = map[string]map[string]string{
-		"classic-formal": {"a4l": dataURL(png1x1())},
-	}
-	in.Settings.Preview = map[string]interface{}{
-		"fontScale": 1.15, "showCode": true, "promo": "تخفیف ویژهٔ هفته",
-	}
-	in.Products[0].Code = "SKU-1001"
-	if _, err := s.SaveState(in, ValidateReport{}); err != nil {
-		t.Fatalf("SaveState v2: %v", err)
-	}
-	out, err := s.LoadState()
-	if err != nil {
-		t.Fatalf("LoadState v2: %v", err)
-	}
-	if out.Settings.Template != "classic-formal" || out.Settings.Format != "a4l" {
-		t.Fatalf("قالب/قالب‌بندی رفت‌وبرگشت نشد: %+v", out.Settings)
-	}
-	if out.Products[0].Code != "SKU-1001" {
-		t.Fatalf("کد کالا رفت‌وبرگشت نشد: %q", out.Products[0].Code)
-	}
-	bg := out.Settings.Backgrounds["classic-formal"]["a4l"]
-	if !strings.HasPrefix(bg, "/files/images/custom/") {
-		t.Fatalf("پس‌زمینه باید به فایل نسبی نگاشت شود: %q", bg)
-	}
-	/* فایل واقعی روی دیسک؟ */
-	if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(strings.TrimPrefix(bg, "/files/")))); err != nil {
-		t.Fatalf("فایل پس‌زمینه روی دیسک نیست: %v", err)
-	}
-	/* ذخیرهٔ دوباره با همان آدرس موتور → بدون تکرار فایل (Dedup) */
-	var before int
-	_ = s.db.QueryRow("SELECT COUNT(*) FROM files").Scan(&before)
-	if _, err := s.SaveState(out, ValidateReport{}); err != nil {
-		t.Fatalf("SaveState دوباره: %v", err)
-	}
-	var after int
-	_ = s.db.QueryRow("SELECT COUNT(*) FROM files").Scan(&after)
-	if after != before {
-		t.Fatalf("تکرار فایل: قبل %d بعد %d", before, after)
-	}
-	/* گزینه‌های پیش‌نمایش با clamp رفت‌وبرگشت شوند */
-	pv := out.Settings.Preview
-	if v, _ := pv["fontScale"].(float64); v != 1.15 {
-		t.Fatalf("fontScale رفت‌وبرگشت نشد: %v", pv["fontScale"])
-	}
-	if pv["showCode"] != true || pv["promo"] != "تخفیف ویژهٔ هفته" {
-		t.Fatalf("گزینه‌های پیش‌نمایش رفت‌وبرگشت نشدند: %+v", pv)
-	}
-	/* حذف پس‌زمینه: خانهٔ خالی → کل خانه حذف می‌شود */
-	out.Settings.Backgrounds = map[string]map[string]string{}
-	if _, err := s.SaveState(out, ValidateReport{}); err != nil {
-		t.Fatal(err)
-	}
-	out2, _ := s.LoadState()
-	if len(out2.Settings.Backgrounds["classic-formal"]) != 0 {
-		t.Fatalf("حذف پس‌زمینه رفت‌وبرگشت نشد: %+v", out2.Settings.Backgrounds)
-	}
+        s, root := newTestStore(t)
+        in := sampleState(2)
+        in.Settings.Template = "yalda-night"
+        in.Settings.Format = "a4l"
+        in.Settings.Backgrounds = map[string]map[string]string{
+                "yalda-night": {"a4l": dataURL(png1x1())},
+        }
+        in.Settings.Preview = map[string]interface{}{
+                "fontScale": 1.15, "showCode": true, "promo": "تخفیف ویژهٔ هفته",
+        }
+        in.Products[0].Code = "SKU-1001"
+        if _, err := s.SaveState(in, ValidateReport{}); err != nil {
+                t.Fatalf("SaveState v2: %v", err)
+        }
+        out, err := s.LoadState()
+        if err != nil {
+                t.Fatalf("LoadState v2: %v", err)
+        }
+        if out.Settings.Template != "yalda-night" || out.Settings.Format != "a4l" {
+                t.Fatalf("قالب/قالب‌بندی رفت‌وبرگشت نشد: %+v", out.Settings)
+        }
+        if out.Products[0].Code != "SKU-1001" {
+                t.Fatalf("کد کالا رفت‌وبرگشت نشد: %q", out.Products[0].Code)
+        }
+        bg := out.Settings.Backgrounds["yalda-night"]["a4l"]
+        if !strings.HasPrefix(bg, "/files/images/custom/") {
+                t.Fatalf("پس‌زمینه باید به فایل نسبی نگاشت شود: %q", bg)
+        }
+        /* فایل واقعی روی دیسک؟ */
+        if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(strings.TrimPrefix(bg, "/files/")))); err != nil {
+                t.Fatalf("فایل پس‌زمینه روی دیسک نیست: %v", err)
+        }
+        /* ذخیرهٔ دوباره با همان آدرس موتور → بدون تکرار فایل (Dedup) */
+        var before int
+        _ = s.db.QueryRow("SELECT COUNT(*) FROM files").Scan(&before)
+        if _, err := s.SaveState(out, ValidateReport{}); err != nil {
+                t.Fatalf("SaveState دوباره: %v", err)
+        }
+        var after int
+        _ = s.db.QueryRow("SELECT COUNT(*) FROM files").Scan(&after)
+        if after != before {
+                t.Fatalf("تکرار فایل: قبل %d بعد %d", before, after)
+        }
+        /* گزینه‌های پیش‌نمایش با clamp رفت‌وبرگشت شوند */
+        pv := out.Settings.Preview
+        if v, _ := pv["fontScale"].(float64); v != 1.15 {
+                t.Fatalf("fontScale رفت‌وبرگشت نشد: %v", pv["fontScale"])
+        }
+        if pv["showCode"] != true || pv["promo"] != "تخفیف ویژهٔ هفته" {
+                t.Fatalf("گزینه‌های پیش‌نمایش رفت‌وبرگشت نشدند: %+v", pv)
+        }
+        /* حذف پس‌زمینه: خانهٔ خالی → کل خانه حذف می‌شود */
+        out.Settings.Backgrounds = map[string]map[string]string{}
+        if _, err := s.SaveState(out, ValidateReport{}); err != nil {
+                t.Fatal(err)
+        }
+        out2, _ := s.LoadState()
+        if len(out2.Settings.Backgrounds["yalda-night"]) != 0 {
+                t.Fatalf("حذف پس‌زمینه رفت‌وبرگشت نشد: %+v", out2.Settings.Backgrounds)
+        }
+}
+
+/* v3 (v1.3.0): پیکربندی مستقل هر تم × هر قالب‌بندی — رفت‌وبرگشت کامل SQLite
+   (مادهٔ ۱۰ مأموریت: تنظیمات تم‌ها در پرتابل گم نمی‌شوند؛ بکاپ/بازیابی هم همان جدول را می‌برد) */
+func TestThemeConfigRoundTrip(t *testing.T) {
+        s, _ := newTestStore(t)
+        in := sampleState(1)
+        in.Settings.ThemeConfig = map[string]map[string]map[string]interface{}{
+                "yalda-night": {
+                        "a4p": {
+                                "bg":     map[string]interface{}{"opacity": 0.42, "zoom": 2, "x": 0.3, "y": 0.7, "fit": "contain"},
+                                "surface": map[string]interface{}{"fill": "#fffaf3", "fillAlpha": 0.6, "vlines": true},
+                                "table":  map[string]interface{}{"cols": []interface{}{"idx", "name", "price"}},
+                                "fonts":  map[string]interface{}{"family": "shabnam", "title": 1.3},
+                        },
+                        "mobile": {
+                                "bg": map[string]interface{}{"opacity": 0.8},
+                        },
+                },
+        }
+        if _, err := s.SaveState(in, ValidateReport{}); err != nil {
+                t.Fatalf("SaveState v3: %v", err)
+        }
+        out, err := s.LoadState()
+        if err != nil {
+                t.Fatalf("LoadState v3: %v", err)
+        }
+        tc := out.Settings.ThemeConfig
+        if len(tc) != 1 || tc["yalda-night"] == nil {
+                t.Fatalf("themeConfig رفت‌وبرگشت نشد: %+v", tc)
+        }
+        slot := tc["yalda-night"]["a4p"]
+        if slot == nil {
+                t.Fatalf("قالب‌بندی a4p گم شد: %+v", tc["yalda-night"])
+        }
+        if bg, _ := slot["bg"].(map[string]interface{}); bg["opacity"] != 0.42 || bg["fit"] != "contain" {
+                t.Fatalf("پیکربندی پس‌زمینه گم شد: %+v", slot["bg"])
+        }
+        if tc["yalda-night"]["mobile"] == nil {
+                t.Fatalf("استقلال قالب‌بندی‌ها در رفت‌وبرگشت از بین رفت: %+v", tc["yalda-night"])
+        }
+        /* اعتبارسنجی شکل: شناسهٔ ناامن حذف؛ قالب‌بندی/گروه ناشنته حذف؛ سالم می‌ماند */
+        bad := map[string]interface{}{
+                "../evil": map[string]interface{}{"a4p": map[string]interface{}{"bg": map[string]interface{}{"opacity": 0.5}}},
+                "nowruz": map[string]interface{}{
+                        "a9":  map[string]interface{}{"bg": map[string]interface{}{"opacity": 0.5}},
+                        "a4p": map[string]interface{}{"hax": map[string]interface{}{"x": 1}, "bg": map[string]interface{}{"opacity": 0.9}},
+                },
+        }
+        got := validThemeConfig(bad)
+        if len(got) != 1 || got["nowruz"] == nil {
+                t.Fatalf("شناسهٔ ناامن حذف نشد یا تم سالم گم شد: %+v", got)
+        }
+        if len(got["nowruz"]) != 1 || got["nowruz"]["a4p"] == nil {
+                t.Fatalf("قالب‌بندی ناشنته حذف نشد: %+v", got["nowruz"])
+        }
+        if bg, _ := got["nowruz"]["a4p"]["bg"].(map[string]interface{}); bg == nil || bg["opacity"] != 0.9 {
+                t.Fatalf("گروه سالم باید نگه داشته شود: %+v", got["nowruz"]["a4p"])
+        }
+        if _, ok := got["nowruz"]["a4p"]["hax"]; ok {
+                t.Fatalf("گروه ناشنته حذف نشد: %+v", got["nowruz"]["a4p"])
+        }
+        if validThemeConfig("junk") != nil || validThemeConfig(nil) != nil {
+                t.Fatalf("ورودی غیرمجاز باید nil شود")
+        }
 }
 
 func TestValidateStateV2Whitelists(t *testing.T) {
-	/* قالب با شناسهٔ ناامن رد؛ قالب‌بندی فقط سه کلید مجاز؛
-	   پس‌زمینه فقط تصویر سالم؛ کد کالا پاک‌سازی می‌شود */
-	raw := map[string]interface{}{
-		"company":  map[string]interface{}{"name": "تست"},
-		"settings": map[string]interface{}{
-			"template": "../etc/passwd", "format": "a5", "layout": "editorial",
-			"backgrounds": map[string]interface{}{
-				"bad id": map[string]interface{}{"a4p": "data:image/png;base64,AAAA"},
-				"ok-tpl": map[string]interface{}{"a4p": "javascript:alert(1)", "mobile": dataURL(png1x1())},
-			},
-			"preview": map[string]interface{}{"fontScale": 99.0, "showCode": "yes", "promo": "x"},
-		},
-		"categories": []interface{}{},
-		"products": []interface{}{
-			map[string]interface{}{"name": "P", "code": "  C1  "},
-		},
-	}
-	st, rep, ok := ValidateState(raw)
-	if !ok {
-		t.Fatalf("state معتبر رد شد")
-	}
-	if st.Settings.Template != "modern-geometric" {
-		t.Fatalf("شناسهٔ قالب ناامن باید به پیش‌فرض برگردد: %q", st.Settings.Template)
-	}
-	if st.Settings.Format != "a4p" {
-		t.Fatalf("قالب‌بندی نامعتبر باید به a4p برگردد: %q", st.Settings.Format)
-	}
-	if st.Settings.Layout != "editorial" {
-		t.Fatalf("layout=editorial باید پذبرده شود: %q", st.Settings.Layout)
-	}
-	if len(st.Settings.Backgrounds) != 1 || len(st.Settings.Backgrounds["ok-tpl"]) != 1 {
-		t.Fatalf("پس‌زمینه‌های نامعتبر باید حذف شوند: %+v", st.Settings.Backgrounds)
-	}
-	if v := st.Settings.Backgrounds["ok-tpl"]["mobile"]; !strings.HasPrefix(v, "data:image/png") {
-		t.Fatalf("پس‌زمینهٔ سالم باید بماند: %q", v)
-	}
-	if pv := st.Settings.Preview; pv["fontScale"].(float64) != 1.25 {
-		t.Fatalf("fontScale باید clamp شود به ۱٫۲۵: %v", pv["fontScale"])
-	}
-	if st.Products[0].Code != "C1" {
-		t.Fatalf("کد کالا باید trim شود: %q", st.Products[0].Code)
-	}
-	_ = rep
+        /* قالب با شناسهٔ ناامن رد؛ قالب‌بندی فقط سه کلید مجاز؛
+           پس‌زمینه فقط تصویر سالم؛ کد کالا پاک‌سازی می‌شود */
+        raw := map[string]interface{}{
+                "company":  map[string]interface{}{"name": "تست"},
+                "settings": map[string]interface{}{
+                        "template": "../etc/passwd", "format": "a5", "layout": "editorial",
+                        "backgrounds": map[string]interface{}{
+                                "bad id": map[string]interface{}{"a4p": "data:image/png;base64,AAAA"},
+                                "ok-tpl": map[string]interface{}{"a4p": "javascript:alert(1)", "mobile": dataURL(png1x1())},
+                        },
+                        "preview": map[string]interface{}{"fontScale": 99.0, "showCode": "yes", "promo": "x"},
+                },
+                "categories": []interface{}{},
+                "products": []interface{}{
+                        map[string]interface{}{"name": "P", "code": "  C1  "},
+                },
+        }
+        st, rep, ok := ValidateState(raw)
+        if !ok {
+                t.Fatalf("state معتبر رد شد")
+        }
+        if st.Settings.Template != "nowruz" {
+                t.Fatalf("شناسهٔ تم ناامن باید به پیش‌فرض برگردد: %q", st.Settings.Template)
+        }
+        if st.Settings.Format != "a4p" {
+                t.Fatalf("قالب‌بندی نامعتبر باید به a4p برگردد: %q", st.Settings.Format)
+        }
+        if st.Settings.Layout != "editorial" {
+                t.Fatalf("layout=editorial باید پذبرده شود: %q", st.Settings.Layout)
+        }
+        if len(st.Settings.Backgrounds) != 1 || len(st.Settings.Backgrounds["ok-tpl"]) != 1 {
+                t.Fatalf("پس‌زمینه‌های نامعتبر باید حذف شوند: %+v", st.Settings.Backgrounds)
+        }
+        if v := st.Settings.Backgrounds["ok-tpl"]["mobile"]; !strings.HasPrefix(v, "data:image/png") {
+                t.Fatalf("پس‌زمینهٔ سالم باید بماند: %q", v)
+        }
+        if pv := st.Settings.Preview; pv["fontScale"].(float64) != 1.25 {
+                t.Fatalf("fontScale باید clamp شود به ۱٫۲۵: %v", pv["fontScale"])
+        }
+        if st.Products[0].Code != "C1" {
+                t.Fatalf("کد کالا باید trim شود: %q", st.Products[0].Code)
+        }
+        _ = rep
 }
 
 func TestValidateStateLegacyMobileMigration(t *testing.T) {
-	/* state قدیمی (v1) بدون format → موبایل روشن یعنی فرمت موبایل؛ mobile آینه می‌ماند */
-	raw := map[string]interface{}{
-		"company":  map[string]interface{}{"name": "تست"},
-		"settings": map[string]interface{}{"mobile": true},
-		"products": []interface{}{map[string]interface{}{"name": "P"}},
-	}
-	st, _, ok := ValidateState(raw)
-	if !ok {
-		t.Fatal("state قدیمی معتبر است")
-	}
-	if st.Settings.Format != "mobile" || !st.Settings.Mobile {
-		t.Fatalf("مهاجرت فرمت قدیمی نشد: %+v", st.Settings)
-	}
-	raw["settings"] = map[string]interface{}{"mobile": false}
-	st, _, _ = ValidateState(raw)
-	if st.Settings.Format != "a4p" || st.Settings.Mobile {
-		t.Fatalf("مهاجرت فرمت a4p نشد: %+v", st.Settings)
-	}
+        /* state قدیمی (v1) بدون format → موبایل روشن یعنی فرمت موبایل؛ mobile آینه می‌ماند */
+        raw := map[string]interface{}{
+                "company":  map[string]interface{}{"name": "تست"},
+                "settings": map[string]interface{}{"mobile": true},
+                "products": []interface{}{map[string]interface{}{"name": "P"}},
+        }
+        st, _, ok := ValidateState(raw)
+        if !ok {
+                t.Fatal("state قدیمی معتبر است")
+        }
+        if st.Settings.Format != "mobile" || !st.Settings.Mobile {
+                t.Fatalf("مهاجرت فرمت قدیمی نشد: %+v", st.Settings)
+        }
+        raw["settings"] = map[string]interface{}{"mobile": false}
+        st, _, _ = ValidateState(raw)
+        if st.Settings.Format != "a4p" || st.Settings.Mobile {
+                t.Fatalf("مهاجرت فرمت a4p نشد: %+v", st.Settings)
+        }
 }
 
 func TestStateUpdateDeleteOrphan(t *testing.T) {

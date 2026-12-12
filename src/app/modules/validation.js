@@ -12,7 +12,8 @@
   'use strict';
 
   /* ---------------- ثابت‌ها ---------------- */
-  var SCHEMA_VERSION = 2;           // v2: settings.template/format/backgrounds/preview + products.code (موتور پیش‌نمایش حرفه‌ای)
+  var SCHEMA_VERSION = 3;           // v3: تم‌های تصویری — settings.themeConfig (پیکربندی مستقل هر تم×قالب‌بندی) + مهاجرت شناسهٔ تم‌های قدیمی
+                                    // v2: settings.template/format/backgrounds/preview + products.code
   var LANDING_SCHEMA_VERSION = 2;   // نسخهٔ اسکیمای دادهٔ لندینگ مناسبتی
 
   var MAX = {
@@ -39,12 +40,11 @@
   var URL_REL_OK_RE = /^(#|\/|\.\.?\/)/;
 
   var CURRENCIES = ['toman', 'rial', 'usd', 'eur'];
-  var SEASONS = ['auto', 'spring', 'summer', 'autumn', 'winter'];
-  var STYLES = ['modern', 'minimal', 'lux', 'dark'];
-  var LAYOUTS = ['cards', 'table', 'editorial'];   /* v2: موتور سوم (مجله‌ای) */
+  var LAYOUTS = ['table', 'cards', 'editorial'];      /* سه چیدمان موتور مشترک */
   var FORMAT_KEYS = ['a4p', 'a4l', 'mobile'];       /* v2: سه قالب‌بندی مستقل */
   var PREVIEW_NUMS = { fontScale: [0.8, 1.25], density: [0.75, 1.3], contentPad: [0.5, 1.6] };
   var MAX_CODE = 40;                                 /* کد کالا (SKU) */
+  var MAX_THEME_CFG = 40;                            /* سقف تعداد کلیدهای themeConfig (تم‌ها) */
 
   /* ---------------- ابزار پایه ---------------- */
   function type(v) { return Object.prototype.toString.call(v).slice(8, -1).toLowerCase(); }
@@ -185,30 +185,84 @@
     return d;
   }
 
+  /* v3 — پیکربندی مستقل هر تم × هر قالب‌بندی:
+   * { [tplId]: { [formatKey]: { bg…, surface…, table…, fonts…, region? } } }
+   * اعتبارسنجی از مسیر نویسندهٔ واحد (LGThemeCfg.setVal) بازپخش می‌شود تا
+   * منطق گیراندن/whitelist دقیقاً یک‌جا بماند؛ هر مسیر ناشناخته حذف می‌شود. */
+  var TC_PATHS = [
+    ['bg', 'opacity'], ['bg', 'zoom'], ['bg', 'x'], ['bg', 'y'], ['bg', 'fit'],
+    ['surface', 'fill'], ['surface', 'fillAlpha'], ['surface', 'headFill'], ['surface', 'headText'],
+    ['surface', 'line'], ['surface', 'lineW'], ['surface', 'text'], ['surface', 'radius'],
+    ['surface', 'zebra'], ['surface', 'vlines'], ['surface', 'zebraFill'], ['surface', 'rowGap'], ['surface', 'rowH'], ['surface', 'padX'],
+    ['table', 'alignH'], ['table', 'alignV'], ['table', 'wrap'], ['table', 'cols'], ['table', 'widths'],
+    ['table', 'price', 'highlight'], ['table', 'price', 'color'], ['table', 'price', 'showOld'],
+    ['table', 'price', 'showOff'], ['table', 'price', 'separator'],
+    ['fonts', 'family'], ['fonts', 'lh'], ['fonts', 'title'], ['fonts', 'head'], ['fonts', 'product'],
+    ['fonts', 'price'], ['fonts', 'desc'], ['fonts', 'foot'], ['fonts', 'align'],
+    ['fonts', 'colorTitle'], ['fonts', 'colorText'], ['fonts', 'colorPrice'],
+  ];
+  function validThemeConfig(raw) {
+    var out = {};
+    if (!isObj(raw)) return out;
+    var C = g.LGThemeCfg;
+    if (!C || !C.setVal) return out;
+    var idRe = /^[a-z0-9][a-z0-9\-]*$/;
+    Object.keys(raw).slice(0, MAX_THEME_CFG).forEach(function (tid) {
+      if (typeof tid !== 'string' || tid.length > MAX.id || !idRe.test(tid)) return;
+      var slot = raw[tid];
+      if (!isObj(slot)) return;
+      var fake = { settings: { themeConfig: {} } };
+      var touched = false;
+      Object.keys(slot).forEach(function (fk) {
+        if (FORMAT_KEYS.indexOf(fk) < 0) return;
+        var fslot = slot[fk];
+        if (!isObj(fslot)) return;
+        TC_PATHS.forEach(function (p) {
+          var node = fslot;
+          for (var i = 0; i < p.length - 1; i++) {
+            node = (node && isObj(node[p[i]])) ? node[p[i]] : null;
+          }
+          if (!node) return;
+          var leaf = node[p[p.length - 1]];
+          if (leaf === undefined) return;
+          if (C.setVal(fake, tid, fk, p.join('.'), leaf)) touched = true;
+        });
+        if (fslot.region !== undefined) {
+          if (C.setVal(fake, tid, fk, 'region', fslot.region === null ? null : fslot.region)) touched = true;
+        }
+      });
+      if (touched && fake.settings.themeConfig[tid]) out[tid] = fake.settings.themeConfig[tid];
+    });
+    return out;
+  }
+
   function validSettings(raw) {
     var s = {
-      currency: 'toman', season: 'auto', layout: 'cards', style: 'modern',
-      docTitle: 'لیست قیمت محصولات', mobile: true,
+      currency: 'toman', layout: 'table',
+      docTitle: 'لیست قیمت محصولات', mobile: false,
       /* v2 — موتور قالب */
       template: null, format: null, backgrounds: {}, preview: validPreviewOpts(null),
+      /* v3 — تم‌های تصویری: پیکربندی مستقل هر تم×قالب‌بندی
+       * (فیلدهای قدیمی season/style در v3 حذف شدند — سیستم تم فصلی از ریشه برداشته شد) */
+      themeConfig: {},
     };
-    if (!isObj(raw)) { s.template = 'modern-geometric'; s.format = 'a4p'; return s; }
+    if (!isObj(raw)) { s.template = 'nowruz'; s.format = 'a4p'; return s; }
     if (CURRENCIES.indexOf(raw.currency) >= 0) s.currency = raw.currency;
-    if (SEASONS.indexOf(raw.season) >= 0) s.season = raw.season;
     if (LAYOUTS.indexOf(raw.layout) >= 0) s.layout = raw.layout;
-    if (STYLES.indexOf(raw.style) >= 0) s.style = raw.style;
     if (raw.docTitle !== undefined) s.docTitle = cleanText(raw.docTitle, MAX.docTitle) || s.docTitle;
-    s.mobile = boolOr(raw.mobile, true);
-    /* v2 */
+    s.mobile = boolOr(raw.mobile, false);
+    /* v3: شناسهٔ تم‌های قدیمی روی تم واقعی جدید نگاشت می‌شود (داده هرگز گم نمی‌شود) */
     if (typeof raw.template === 'string' && raw.template.length <= MAX.id &&
-      /^[a-z0-9][a-z0-9\-]*$/.test(raw.template)) s.template = raw.template;
-    else s.template = 'modern-geometric';
+      /^[a-z0-9][a-z0-9\-]*$/.test(raw.template)) {
+      s.template = (g.LGThemeCfg && g.LGThemeCfg.migrateTemplateId) ? g.LGThemeCfg.migrateTemplateId(raw.template) : raw.template;
+    } else s.template = 'nowruz';
     if (FORMAT_KEYS.indexOf(raw.format) >= 0) s.format = raw.format;
     else if (raw.mobile === true) s.format = 'mobile';   /* مهاجرت: نسخهٔ قدیمی موبایل=روشن */
     else if (raw.mobile === false) s.format = 'a4p';
     else s.format = 'a4p';
     s.backgrounds = validBackgrounds(raw.backgrounds);
     s.preview = validPreviewOpts(raw.preview);
+    s.themeConfig = validThemeConfig(raw.themeConfig);   /* v3 */
     s.mobile = s.format === 'mobile';   /* mirror: برنامه‌های قدیمی mobile را می‌خوانند */
     return s;
   }

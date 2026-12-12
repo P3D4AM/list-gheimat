@@ -17,9 +17,44 @@ function ok(cond, name) {
 }
 function eq(a, b, name) { ok(JSON.stringify(a) === JSON.stringify(b), name + ' → ' + JSON.stringify(a)); }
 
-/* بارگذاری ماژول‌ها در Node */
+/* بارگذاری ماژول‌ها در Node
+ * ترتیب مهم: دارایی تم‌ها (LGThemeBG) قبل از templates.js ساخته می‌شود؛
+ * theme-config قبل از validation تا مهاجرت شناسهٔ تم‌های قدیمی فعال باشد. */
 require(path.join(SRC, 'modules', 'utils.js'));
 const U = globalThis.PriceUtils;
+
+/* ---- دارایی تم‌ها از پوشهٔ Background — همان نگاشت tools/build_app.py ---- */
+const BG_DIR = path.resolve(__dirname, '..', '..', 'Background');
+const THEME_SOURCES = [
+  ['بلک فرایدی.jpeg', 'black-friday'],
+  ['بهار.jpeg', 'spring'],
+  ['تابستان.jpeg', 'summer'],
+  ['جشنواره تخفیف.jpeg', 'discount-festival'],
+  ['رمضان.jpeg', 'ramadan'],
+  ['روز زن.jpeg', 'women-day'],
+  ['روز معلم.jpeg', 'teacher-day'],
+  ['روز مهندس.jpeg', 'engineer-day'],
+  ['زمستان.jpeg', 'winter'],
+  ['شب یلدا.jpeg', 'yalda-night'],
+  ['نوروز.jpeg', 'nowruz'],
+  ['ولنتاین.jpeg', 'valentine'],
+  ['پاییز.jpeg', 'autumn'],
+];
+const IMG_DIMS = { 'تابستان.jpeg': [1152, 864] };   /* بقیه ۸۶۴×۱۱۵۲ عمودی */
+globalThis.LGThemeBG = { order: [], names: {}, meta: {}, data: {}, thumb: {} };
+THEME_SOURCES.forEach(function (pair) {
+  const fname = pair[0], tid = pair[1];
+  const raw = fs.readFileSync(path.join(BG_DIR, fname));
+  const b64 = 'data:image/jpeg;base64,' + raw.toString('base64');
+  const dims = IMG_DIMS[fname] || [864, 1152];
+  globalThis.LGThemeBG.order.push(tid);
+  globalThis.LGThemeBG.names[tid] = fname.replace(/\.jpe?g$/i, '');
+  globalThis.LGThemeBG.meta[tid] = { w: dims[0], h: dims[1], file: fname };
+  globalThis.LGThemeBG.data[tid] = b64;
+  globalThis.LGThemeBG.thumb[tid] = b64;
+});
+require(path.join(SRC, 'modules', 'theme-config.js'));
+const Cfg = globalThis.LGThemeCfg;
 require(path.join(SRC, 'modules', 'validation.js'));
 const V = globalThis.PriceValidate;
 require(path.join(SRC, 'exporters', 'xlsx.js'));
@@ -52,8 +87,6 @@ PAIRS.forEach(function (p) {
 /* روز هفته: ۲۱ دسامبر ۲۰۲۶ = دوشنبه = ۳۰ آذر ۱۴۰۵ (اصلاح باگ لندینگ) */
 ok(U.jalaliLong(new Date(2026, 11, 21, 12)).indexOf('دوشنبه ۳۰ آذر ۱۴۰۵') === 0,
   'jalaliLong(2026-12-21) = دوشنبه ۳۰ آذر ۱۴۰۵');
-ok(U.detectSeason(new Date(2026, 11, 21)) === 'autumn', 'فصل ۳۰ آذر = پاییز');
-ok(U.detectSeason(new Date(2026, 11, 23)) === 'winter', 'فصل ۲ دی = زمستان');
 
 console.log('\n== ۲) اعداد فارسی و قیمت ==');
 eq(U.faDigits('1,234,567'), '۱٬۲۳۴٬۵۶۷', 'faDigits تبدیل رقم + جداکننده');
@@ -71,8 +104,8 @@ eq(disc(0, 100), 100, 'رایگان = ۱۰۰٪');
 
 console.log('\n== ۳) اعتبارسنجی اسکیمای state ==');
 const goodState = {
-  v: 1, company: { name: 'آزمایش', logo: 'data:image/png;base64,iVBORw0KGgo=', phone: '021' },
-  settings: { currency: 'toman', season: 'winter', style: 'lux', layout: 'table', docTitle: 'عنوان', mobile: false },
+  v: 3, company: { name: 'آزمایش', logo: 'data:image/png;base64,iVBORw0KGgo=', phone: '021' },
+  settings: { currency: 'toman', layout: 'table', docTitle: 'عنوان', mobile: false },
   categories: [{ id: 'c1', name: 'دسته ۱' }],
   products: [{ id: 'p1', name: 'محصول ۱', catId: 'c1', price: 120000, oldPrice: 180000, unit: 'عدد', brand: 'برند', warranty: 'یک سال', available: true, desc: 'توضیح', photo: 'data:image/jpeg;base64,/9j/4AAQ' }],
   meta: { seeded: 'demo', demoDismissed: false },
@@ -80,11 +113,11 @@ const goodState = {
 let r = V.validateState(goodState);
 ok(r.ok, 'دادهٔ سالم پذیرفته می‌شود');
 eq(r.state.products[0].price, 120000, 'قیمت سالم حفظ');
-eq(r.state.settings.style, 'lux', 'سبک سالم حفظ');
+eq(r.state.settings.template, 'nowruz', 'تم پیش‌فرض = نوروز');
 
 r = V.validateState({
   company: { name: '<img src=x onerror=alert(1)>', evil: 'x' },
-  settings: { currency: 'euro', style: 'hacker', layout: 'injection', extra: 1 },
+  settings: { currency: 'euro', layout: 'injection', extra: 1 },
   categories: [{ id: 'c1', name: 'دسته' }, { id: 'c1', name: 'تکراری' }, 'junk', { id: 'c3' }],
   products: [
     { id: 'p1', name: 'سالم', catId: 'c1', price: 5, oldPrice: 9, photo: 'data:text/html;base64,PHNjcmlwdD4=' },
@@ -98,7 +131,7 @@ ok(r.ok, 'دادهٔ مخلوط پذیرفته و پاک‌سازی می‌شو�
 eq(r.state.company.evil, undefined, 'کلید ناشناس شرکت حذف شد');
 ok(r.state.company.name === '<img src=x onerror=alert(1)>', 'متن مخرب حفظ (escape در رندر)');
 eq(r.state.settings.currency, 'toman', 'واحد نامعتبر → پیش‌فرض');
-eq(r.state.settings.style, 'modern', 'سبک نامعتبر → پیش‌فرض');
+eq(r.state.settings.layout, 'table', 'چیدمان نامعتبر → جدولی (پیش‌فرض)');
 eq(r.state.settings.extra, undefined, 'کلید ناشناس تنظیمات حذف شد');
 eq(r.state.products.length, 2, 'محصولات سالم + مخرب-اما-پاک‌شدنی');
 eq(r.state.products[0].photo, '', 'photo با MIME text/html حذف شد');
@@ -249,13 +282,26 @@ ok(V.cleanText('  سلام\x00\x01دنیا  ', 100) === 'سلامدنیا', 'cle
 ok(V.cleanText('۱۲۳'.repeat(100), 10).length === 10, 'cleanTxt سقف طول');
 
 
-console.log('\n== ۱۰) موتور قالب: رجیستری، قالب‌بندی‌ها و مناطق امن (فاز Preview Engine) ==');
+console.log('\n== ۱۰) تم‌های تصویری: رجیستری ۱۳تایی + قالب‌بندی‌ها + مناطق امن (فاز v1.3.0) ==');
 require(path.join(SRC, 'modules', 'templates.js'));
 const T = globalThis.LGTemplates;
-ok(T.totalCount() === 21, '۲۰ قالب کاتالوگ + ۱ مرجع مجله‌ای');
-ok(T.readyCount() === 3, 'سه قالب مرجع کامل (جدولی/کارتی/مجله‌ای)');
+ok(T.totalCount() === 13, '۱۳ تم تصویری دقیقاً (نه کمتر، نه بیشتر)');
+ok(T.readyCount() === 13, 'همهٔ ۱۳ تم کامل و آماده‌اند');
 const ids = T.all().map(t => t.id);
-eq(ids.filter((x, i) => ids.indexOf(x) !== i), [], 'شناسهٔ قالب یکتا');
+eq(ids.filter((x, i) => ids.indexOf(x) !== i), [], 'شناسهٔ تم یکتا');
+/* نام هر تم = دقیقاً نام فایل تصویر (مادهٔ ۲ مأموریت) */
+THEME_SOURCES.forEach(function (pair) {
+  const t = T.get(pair[1]);
+  ok(!!t, 'تم ثبت شده: ' + pair[1]);
+  if (t) {
+    eq(t.name, pair[0].replace(/\.jpe?g$/i, ''), 'نام تم = نام فایل: ' + pair[1]);
+    ok(T.bgDataOf(pair[1]).indexOf('data:image/jpeg;base64,') === 0, 'تصویر اصلی تعبیه‌شده: ' + pair[1]);
+    ok(!!t.imgW && !!t.imgH, 'ابعاد تصویر ثبت شد: ' + pair[1]);
+    ok(T.thumbOf(pair[1]).length > 0, 'بندانگشتی گالری: ' + pair[1]);
+  }
+});
+ok(T.get('black-friday').dark === true && T.get('engineer-day').dark === true, 'دو تم تیره: بلک فرایدی و روز مهندس');
+ok(T.get('nowruz').dark === false, 'نوروز روشن');
 for (const f of ['a4p', 'a4l', 'mobile']) {
   const F = T.fmt(f);
   ok(F.w > 0 && F.h > 0, 'ابعاد CSS ' + f);
@@ -275,13 +321,59 @@ for (const t of T.all()) {
   ok(typeof T.fallbackBgCss(t) === 'string' && T.fallbackBgCss(t).length > 10, 'جایگزین امن: ' + t.id);
   ok(t.layouts.supported.indexOf(t.layouts.preferred) >= 0, 'چیدمان ترجیحی در فهرست پشتیبانی: ' + t.id);
 }
-eq(T.templateSupports('minimal-white', 'a4p', 'editorial').ok, false, 'قالب‌بندی/چیدمان ناموجود رد می‌شود');
-ok(T.templateSupports('editorial-magazine', 'a4l', 'editorial').ok === true, 'قالب مرجع مجله‌ای پذیرفته می‌شود');
-ok(T.templateSupports('no-such', 'a4p').ok === false, 'قالب ناشناخته رد');
-ok(T.safe('no-such').id === 'modern-geometric', 'قالب ناشناخته → جایگزین امن');
-ok(T.safeLayoutFor(T.get('minimal-white'), 'editorial') === 'table', 'چیدمان ناموجود → سقوط امن به ترجیحی');
-ok(T.bgOf({ settings: { backgrounds: { 'modern-geometric': { a4p: 'x' } } } }, 'modern-geometric', 'a4p') === '', 'پس‌زمینهٔ نامعتبر → خالی');
+ok(T.templateSupports('nowruz', 'a4l', 'editorial').ok === true, 'هر تم همهٔ قالب‌بندی‌ها/چیدمان‌ها را دارد');
+ok(T.templateSupports('no-such', 'a4p').ok === false, 'تم ناشناخته رد');
+ok(T.templateSupports('nowruz', 'a5', 'table').ok === false, 'قالب‌بندی ناموجود رد');
+ok(T.safe('no-such').id === 'nowruz', 'تم ناشناخته → نوروز (سقوط امن)');
+ok(T.safeLayoutFor(T.get('nowruz'), 'editorial') === 'editorial', 'چیدمان معتبر پذیرفته شد');
+ok(T.bgOf({ settings: { backgrounds: { nowruz: { a4p: 'x' } } } }, 'nowruz', 'a4p') === '', 'پس‌زمینهٔ نامعتبر → خالی');
 ok(T.bgOf({ settings: {} }, 'any', 'a4p') === '', 'بدون پس‌زمینه → خالی');
+ok(T.themeBgOf('nowruz', { settings: {} }, 'a4p').indexOf('data:image/jpeg;base64,') === 0, 'تصویر مؤثر تم = تصویر اصلی وقتی سفارشی نیست');
+
+/* مهاجرت تم‌های قدیمی (سیستم ۲۰تایی حذف‌شده) → تم واقعی جدید؛ داده هرگز گم نمی‌شود */
+console.log('\n== ۱۰-ب) مهاجرت تم‌های قدیمی + پیکربندی تم×قالب‌بندی (theme-config) ==');
+eq(Cfg.migrateTemplateId('seasonal-spring'), 'spring', 'مهاجرت: seasonal-spring → spring');
+eq(Cfg.migrateTemplateId('occasion-yalda'), 'yalda-night', 'مهاجرت: occasion-yalda → yalda-night');
+eq(Cfg.migrateTemplateId('luxury-gold'), 'black-friday', 'مهاجرت: luxury-gold → black-friday');
+eq(Cfg.migrateTemplateId('modern-geometric'), 'nowruz', 'مهاجرت: modern-geometric → nowruz');
+ok(T.safe('occasion-yalda').id === 'yalda-night', 'safe با مهاجرت: شناسهٔ قدیمی → تم جدید');
+{
+  const st = { settings: {} };
+  const d = Cfg.defaultsFor('nowruz', 'a4p');
+  ok(d.bg.opacity === 1 && d.bg.fit === 'cover', 'پیش‌فرض پس‌زمینه سالم');
+  ok(d.surface.headFill === T.get('nowruz').palette.primary, 'رنگ سرستون از پالت تم اشتقاق شد');
+  ok(d.table.price.showOld === true && d.table.price.separator === true, 'پیش‌فرض قیمت');
+  /* گیراندن ورودی ناامن */
+  ok(Cfg.setVal(st, 'nowruz', 'a4p', 'bg.opacity', 7) && st.settings.themeConfig.nowruz.a4p.bg.opacity === 1, 'شفافیت خارج از محدوده → ۱');
+  ok(Cfg.setVal(st, 'nowruz', 'a4p', 'bg.zoom', -2) && st.settings.themeConfig.nowruz.a4p.bg.zoom === 1, 'بزرگ‌نمایی منفی → ۱');
+  ok(Cfg.setVal(st, 'nowruz', 'a4p', 'bg.fit', 'stretch') === true && st.settings.themeConfig.nowruz.a4p.bg.fit === undefined, 'حالت نامعتبر ذخیره نشد');
+  ok(Cfg.setVal(st, 'nowruz', 'a4p', 'surface.fill', 'not-a-color') === true && st.settings.themeConfig.nowruz.a4p.surface.fill === undefined, 'رنگ نامعتبر → حذف override');
+  ok(Cfg.setVal(st, 'nowruz', 'a4p', 'table.cols', ['price', 'zzz']) &&
+    JSON.stringify(st.settings.themeConfig.nowruz.a4p.table.cols) === JSON.stringify(['name', 'price']),
+    'ستون نامعتبر حذف؛ نام/قیمت همیشه سبز');
+  ok(Cfg.setVal(st, 'nowruz', 'a4p', 'fonts.family', 'comic-sans') === true &&
+    st.settings.themeConfig.nowruz.a4p.fonts.family === undefined, 'فونت ناشناخته ذخیره نشد');
+  ok(Cfg.setVal(st, 'nowruz', 'a4p', 'region', { x: -1, y: 0.5, w: 2, h: 0.3 }) &&
+    st.settings.themeConfig.nowruz.a4p.region.x >= 0.02 && st.settings.themeConfig.nowruz.a4p.region.x + st.settings.themeConfig.nowruz.a4p.region.w <= 0.99 + 1e-9,
+    'منطقهٔ ناامن گیراندن شد و داخل صفحه ماند');
+  /* پیکربندی مؤثر: کاربر روی پیش‌فرض اولویت دارد */
+  Cfg.setVal(st, 'nowruz', 'a4p', 'bg.opacity', 0.35);
+  const eff = Cfg.effective(st, 'nowruz', 'a4p');
+  ok(eff.bg.opacity === 0.35, 'کاربر روی پیش‌فرض اولویت دارد');
+  ok(eff.surface.fill === T.get('nowruz').defaults.base.surface.fill, 'پیش‌فرض سطح = همان رنگ تعریف‌شدهٔ تم');
+  /* استقلال قالب‌بندی‌ها: تنظیم موبایل روی a4p اثر ندارد */
+  Cfg.setVal(st, 'nowruz', 'mobile', 'bg.opacity', 0.8);
+  ok(Cfg.effective(st, 'nowruz', 'a4p').bg.opacity === 0.35 &&
+    Cfg.effective(st, 'nowruz', 'mobile').bg.opacity === 0.8, 'پیکربندی هر قالب‌بندی مستقل');
+  ok(Cfg.effective(st, 'nowruz', 'mobile').surface.fillAlpha === T.get('nowruz').defaults.mobile.surface.fillAlpha,
+    'پیش‌فرض ویژهٔ موبایل (سطح پررنگ‌تر) اعمال شد');
+  /* بازگردانی */
+  Cfg.resetFormat(st, 'nowruz', 'mobile');
+  ok(!st.settings.themeConfig.nowruz.mobile, 'بازگردانی فقط همان قالب‌بندی');
+  Cfg.resetTheme(st, 'nowruz');
+  ok(!st.settings.themeConfig.nowruz, 'بازگردانی کل تم');
+  ok(Cfg.effective(st, 'nowruz', 'a4p').bg.opacity === 1, 'بعد از بازگردانی → پیش‌فرض تم');
+}
 
 console.log('\n== ۱۱) ZipMini — فایل ZIP واقعی با راستی‌آزمایی پایتون ==');
 require(path.join(SRC, 'exporters', 'zip.js'));
@@ -318,7 +410,7 @@ console.log('\n== ۱۲) اسکیمای v2 — settings قالب/قالب‌بن�
   });
   ok(r1.ok, 'state v2 معتبر');
   const s = r1.state.settings;
-  ok(s.template === 'modern-geometric', 'شناسهٔ ناامن قالب → پیش‌فرض');
+  ok(s.template === 'nowruz', 'شناسهٔ ناامن قالب → پیش‌فرض نوروز');
   ok(s.format === 'a4p', 'قالب‌بندی نامعتبر → a4p');
   ok(s.layout === 'editorial', 'layout=editorial پذیرفته شد');
   ok(Object.keys(s.backgrounds).length === 1 && Object.keys(s.backgrounds['ok-tpl']).length === 1,
@@ -327,6 +419,49 @@ console.log('\n== ۱۲) اسکیمای v2 — settings قالب/قالب‌بن�
   ok(s.preview.showCode === false, 'نوع نادرست showCode → پیش‌فرض false');
   ok(s.preview.promo === 'سلام', 'پرومو trim شد');
   ok(r1.state.products[0].code === 'C1', 'کد کالا cleanText شد');
+}
+{
+  /* اسکیمای v3 — themeConfig: پاک‌سازی مسیرهای ناشناخته + گیراندن مقادیر */
+  const rt = V.validateState({
+    company: { name: 'ت' },
+    settings: {
+      template: 'nowruz', format: 'a4p',
+      themeConfig: {
+        nowruz: {
+          a4p: {
+            bg: { opacity: 2.5, zoom: 0.2, evil: 1 },
+            surface: { fill: 'javascript:alert(1)', fillAlpha: -2, vlines: 'yes' },
+            table: { cols: ['zzz', 'price'], price: { showOld: 0 } },
+            fonts: { family: 'hack-font', title: 99 },
+            region: { x: -5, y: 9, w: 3, h: -1 },
+            unknownKey: { a: 1 },
+          },
+          a9: { bg: { opacity: 0.2 } },   /* قالب‌بندی ناشناخته → حذف */
+        },
+        '../evil': { a4p: { bg: { opacity: .5 } } },   /* شناسهٔ ناامن → حذف */
+      },
+    },
+    products: [{ name: 'P' }],
+  });
+  ok(rt.ok, 'state با themeConfig معتبر');
+  const tc = rt.state.settings.themeConfig;
+  ok(Object.keys(tc).length === 1 && tc.nowruz, 'فقط تم شناخته‌شده ماند');
+  const slot = tc.nowruz.a4p;
+  ok(slot.bg.opacity === 1, 'شفافیت خارج محدوده → ۱ (گیراندن)');
+  ok(slot.bg.zoom === 1, 'بزرگ‌نمایی زیر محدوده → ۱');
+  ok(slot.bg.evil === undefined, 'کلید ناشناخته bg حذف');
+  ok(slot.surface.fill === undefined, 'رنگ مخرب → حذف override');
+  ok(slot.surface.fillAlpha === 0, 'شفافیت سطح منفی → ۰');
+  ok(slot.surface.vlines === true, 'رشتهٔ نابولین → بولین (coerce) شد');
+  ok(JSON.stringify(slot.table.cols) === JSON.stringify(['name', 'price']), 'ستون نامعتبر حذف شد');
+  ok(slot.table.price.showOld === false, '۰ → false (نه حذف)');
+  ok(slot.fonts.family === undefined, 'فونت ناشناخته ذخیره نشد');
+  ok(slot.fonts.title === 1.5, 'اندازهٔ خارج از محدوده → سقف ۱٫۵ گیراندن شد');
+  ok(slot.region.x >= 0.02 && slot.region.y >= 0.02, 'منطقهٔ ناامن گیراندن شد');
+  ok(slot.unknownKey === undefined, 'کلید ناشناختهٔ اسلات حذف');
+  ok(!tc.nowruz.a9, 'قالب‌بندی ناشناخته حذف');
+  const eff = Cfg.effective(rt.state, 'nowruz', 'a4p');
+  ok(eff.bg.opacity === 1 && eff.surface.fill === T.get('nowruz').defaults.base.surface.fill, 'پیکربندی مؤثر پس از پاک‌سازی سالم');
 }
 {
   const r2 = V.validateState({

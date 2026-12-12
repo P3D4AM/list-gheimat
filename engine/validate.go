@@ -6,6 +6,7 @@ package main
 
 import (
         "encoding/base64"
+        "encoding/json"
         "fmt"
         "math"
         "regexp"
@@ -105,17 +106,18 @@ type Company struct {
 
 type Settings struct {
         Currency string `json:"currency"`
-        Season   string `json:"season"`
         Layout   string `json:"layout"`
-        Style    string `json:"style"`
         DocTitle string `json:"docTitle"`
         Mobile   bool   `json:"mobile"`
 
         /* v2 — موتور پیش‌نمایش حرفه‌ای */
-        Template    string                 `json:"template"`    /* شناسهٔ قالب */
+        Template    string                 `json:"template"`    /* شناسهٔ تم تصویری */
         Format      string                 `json:"format"`      /* a4p | a4l | mobile */
         Backgrounds map[string]map[string]string `json:"backgrounds"` /* tplId → format → /files/… */
         Preview     map[string]interface{} `json:"preview"`     /* گزینه‌های ظاهری پیش‌نمایش */
+
+        /* v3 — پیکربندی مستقل هر تم × هر قالب‌بندی (v1.3.0) */
+        ThemeConfig map[string]map[string]map[string]interface{} `json:"themeConfig"`
 }
 
 type Category struct {
@@ -192,9 +194,10 @@ func validateCompany(raw map[string]interface{}) (Company, int) {
 }
 
 func validateSettings(raw map[string]interface{}) (Settings, int) {
-        s := Settings{Currency: "toman", Season: "auto", Layout: "cards", Style: "modern",
-                DocTitle: "لیست قیمت محصولات", Mobile: true,
-                Template: "modern-geometric", Format: "a4p"}
+        /* v3: فیلدهای مردهٔ قدیمی (season/style) از اسکیما حذف شدند — تم پیش‌فرض = نوروز */
+        s := Settings{Currency: "toman", Layout: "table",
+                DocTitle: "لیست قیمت محصولات", Mobile: false,
+                Template: "nowruz", Format: "a4p"}
         san := 0
         if raw == nil {
                 return s, san
@@ -206,24 +209,10 @@ func validateSettings(raw map[string]interface{}) (Settings, int) {
                         san++
                 }
         }
-        if v, ok := raw["season"].(string); ok {
-                if contains([]string{"auto", "spring", "summer", "autumn", "winter"}, v) {
-                        s.Season = v
-                } else if v != "" {
-                        san++
-                }
-        }
         if v, ok := raw["layout"].(string); ok {
                 /* v2: موتور سوم (مجله‌ای) */
-                if contains([]string{"cards", "table", "editorial"}, v) {
+                if contains([]string{"table", "cards", "editorial"}, v) {
                         s.Layout = v
-                } else if v != "" {
-                        san++
-                }
-        }
-        if v, ok := raw["style"].(string); ok {
-                if contains([]string{"modern", "minimal", "lux", "dark"}, v) {
-                        s.Style = v
                 } else if v != "" {
                         san++
                 }
@@ -259,7 +248,67 @@ func validateSettings(raw map[string]interface{}) (Settings, int) {
         s.Mobile = s.Format == "mobile" /* سازگاری: برنامه‌های قدیمی mobile را می‌خوانند */
         s.Backgrounds = validBackgrounds(raw["backgrounds"])
         s.Preview = validPreviewOpts(raw["preview"])
+        s.ThemeConfig = validThemeConfig(raw["themeConfig"]) /* v3 (v1.3.0) */
         return s, san
+}
+
+/* validThemeConfig — v3 (v1.3.0): پیکربندی مستقل هر تم × هر قالب‌بندی.
+   JS تک‌نویسندهٔ اصلی whitelist است (LGThemeCfg.setVal بازپخش می‌شود)؛ اینجا
+   دفاع در عمق: شکل (تم ← قالب‌بندی ← گروه‌های معروف)، سقف تعداد (۴۰×۳) و سقف حجم. */
+var themeIDRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,40}$`)
+
+func validThemeConfig(raw interface{}) map[string]map[string]map[string]interface{} {
+        m, ok := raw.(map[string]interface{})
+        if !ok {
+                return nil
+        }
+        groups := []string{"bg", "surface", "table", "fonts", "region"}
+        out := map[string]map[string]map[string]interface{}{}
+        nThemes := 0
+        for tid, slotRaw := range m {
+                if nThemes >= 40 {
+                        break
+                }
+                if !themeIDRe.MatchString(tid) {
+                        continue
+                }
+                slot, ok := slotRaw.(map[string]interface{})
+                if !ok {
+                        continue
+                }
+                fslot := map[string]map[string]interface{}{}
+                for fk, cfgRaw := range slot {
+                        if fk != "a4p" && fk != "a4l" && fk != "mobile" {
+                                continue
+                        }
+                        cfg, ok := cfgRaw.(map[string]interface{})
+                        if !ok {
+                                continue
+                        }
+                        clean := map[string]interface{}{}
+                        for gk, gv := range cfg {
+                                if !contains(groups, gk) {
+                                        continue
+                                }
+                                clean[gk] = gv
+                        }
+                        if len(clean) > 0 {
+                                fslot[fk] = clean
+                        }
+                }
+                if len(fslot) > 0 {
+                        out[tid] = fslot
+                        nThemes++
+                }
+        }
+        if len(out) == 0 {
+                return nil
+        }
+        /* سقف حجم: پیکربندی غول‌پیکر ذخیره نمی‌شود (حالت عادی < ۲۰KB) */
+        if b, err := json.Marshal(out); err == nil && len(b) > 256*1024 {
+                return nil
+        }
+        return out
 }
 
 /* validBackgrounds — فقط تصویر امن و شناسهٔ قالب سالم (سقف ۳ قالب‌بندی × قالب‌ها) */
