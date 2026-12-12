@@ -1,0 +1,1 @@
+Get-ChildItem -File | Select-Object -ExpandProperty Name | Out-File -FilePath files.txt -Encoding utf8
