@@ -1,0 +1,7 @@
+# خروجی‌های محلی Build/تست (بازتولید‌شدنی با tools/ و tests/)
+.testout/
+.webroot/
+engine/bin/
+engine/ui_embed/
+dist/
+__pycache__/

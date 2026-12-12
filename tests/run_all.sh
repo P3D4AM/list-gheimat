@@ -1,24 +1,34 @@
 #!/usr/bin/env bash
-# اجرای کل مجموعهٔ تست پروژه — خروج: 0 = همه سبز
-# پیش‌نیازها: python3 + playwright (chromium و firefox) + node + openpyxl + pillow + poppler-utils (pdfinfo/pdftoppm)
+# اجرای کل مجموعهٔ تست «محصول اصلی» — خروج: 0 = همه سبز
+#
+# فاز ۲ مأموریت (بخش ۹): این جریان کاملاً از لندینگ یلدا جدا شده است؛
+#   - yalda-landing.html در Build ساخته نمی‌شود.
+#   - هیچ تست محصول اصلی به آن اشاره یا وابستگی ندارد.
+#   - تست‌های رگرسیون اپ، درون همین مخزن (tests/regression/) نگه‌داری می‌شوند.
+#
+# پیش‌نیازها: python3 + playwright (chromium و firefox) + node + openpyxl + poppler-utils
 set -u
 cd "$(dirname "$0")/.."
 REPO="$(pwd)"
-ROOT="$(dirname "$REPO")"
+OUT="${LG_TEST_OUT:-$REPO/.testout}"
+WEBROOT="${LG_WEBROOT:-$REPO/.webroot}"
+export LG_TEST_OUT="$OUT"
+export LG_APP_URL="${LG_APP_URL:-http://localhost:8099/app.html}"
+PORT="${LG_PORT:-8099}"
 
 FAIL=0
 step() { echo; echo "════════ $1 ════════"; }
 
-step '۱) ساخت اپ و لندینگ (Build)'
-python3 tools/build_app.py "$REPO/list-gheimat.html" "$ROOT/build/webroot/app.html" "$ROOT/download/لیست-قیمت.html" || FAIL=1
-python3 tools/build_landing.py "$REPO/yalda-landing.html" "$ROOT/download/لندینگ-شب-یلدا.html" || FAIL=1
+step '۱) ساخت محصول اصلی (Build — فقط List Gheimat)'
+python3 tools/build_app.py "$REPO/list-gheimat.html" "$WEBROOT/app.html" || FAIL=1
 
 step '۲) تست واحد (Node — بدون مرورگر)'
 node tests/unit/test_units.js || FAIL=1
 
-step '۳) سرور محلی تست (:8099)'
-if ! curl -s -o /dev/null http://localhost:8099/app.html; then
-  (cd "$ROOT/build/webroot" && nohup python3 -m http.server 8099 >/tmp/serve8099.log 2>&1 &)
+step '۳) سرور محلی تست (:'"$PORT"')'
+if ! curl -s -o /dev/null "http://localhost:$PORT/app.html"; then
+  mkdir -p "$WEBROOT"
+  (cd "$WEBROOT" && nohup python3 -m http.server "$PORT" >/tmp/serve8099.log 2>&1 &)
   sleep 1.5
 fi
 
@@ -31,16 +41,18 @@ python3 tests/e2e/test_exports.py || FAIL=1
 step '۶) تست دودبین چندمرورگری (کروم + فایرفاکس)'
 python3 tests/e2e/test_browsers.py || FAIL=1
 
-step '۷) رگرسیون کامل اپ (موجود از نسخهٔ قبل)'
-python3 "$ROOT/scripts/test_app.py" || FAIL=1
+step '۷) رگرسیون کامل اپ (درون‌مخزنی)'
+python3 tests/regression/test_app_full.py || FAIL=1
 
-step '۸) رگرسیون لندینگ یلدا (موجود از نسخهٔ قبل)'
-python3 "$ROOT/scripts/check_yalda_landing.py" || FAIL=1
-python3 "$ROOT/scripts/check_yalda_admin.py" || FAIL=1
+step '۸) تست ویژگی‌ها (موبایل/سبک‌ها/جدول)'
+python3 tests/regression/test_features.py || FAIL=1
+
+step '۹) تست پروتکل file:// (خروجی تک‌فایلی بدون سرور)'
+python3 tests/regression/test_file_protocol.py "$REPO/list-gheimat.html" || FAIL=1
 
 echo
 if [ "$FAIL" = "0" ]; then
-  echo '✅ همهٔ تست‌ها سبز است.'
+  echo '✅ همهٔ تست‌های محصول اصلی سبز است.'
 else
   echo '❌ حداقل یک مجموعه شکست خورده — خروجی‌های بالا را ببینید.'
 fi

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""تست سرتاسری امنیت — تلاش واقعی برای تزریق از مسیرهای ورودی، در مرورگر.
+"""تست سرتاسری امنیت محصول اصلی — تلاش واقعی برای تزریق از مسیرهای ورودی، در مرورگر.
 
-اجرا (پیش‌نیاز: build/webroot روی :8099 و لندینگ ساخته‌شده در download/):
+اجرا (پیش‌نیاز: webroot روی :8099 — tests/run_all.sh خودش راه می‌اندازد):
     python3 tests/e2e/test_security.py
 
 پوشش:
@@ -9,20 +9,20 @@
     - فایل پشتیبان مخرب (XSS در نام/لوگو/عکس، scheme خطرناک، ساختار بی‌ربط)
     - state فعلی دست‌نخورده می‌ماند؛ کناری XSS اجرا نمی‌شود
     - ذخیرهٔ آلوده در localStorage → پاک‌سازی در بارگذاری بعدی
-  لندینگ یلدا:
-    - ctaUrl مخرب → مسدود/بازگشت به پیش‌فرض
-    - عکس آیتم مخرب (خروج از صفت) → حذف؛ SVG پیش‌فرض می‌ماند
-    - bought آلوده → پاک‌سازی
+
+توجه: تست‌های مخصوص لندینگ یلدا از جریان محصول اصلی جدا شده‌اند
+(فاز ۲ مأموریت — بخش ۹) و در این مجموعه اجرا نمی‌شوند.
 """
 import json
+import os
 import sys
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-APP = 'http://localhost:8099/app.html'
-LANDING = 'file:///home/z/my-project/download/لندینگ-شب-یلدا.html'
-OUT = Path('/home/z/my-project/build/test')
+REPO = Path(__file__).resolve().parents[2]
+APP = os.environ.get('LG_APP_URL', 'http://localhost:8099/app.html')
+OUT = Path(os.environ.get('LG_TEST_OUT', REPO / '.testout'))
 OUT.mkdir(parents=True, exist_ok=True)
 
 passed, failed = [], []
@@ -166,69 +166,6 @@ def run():
         name_ok = page.evaluate("state.products.some(p=>p.name.includes('لیزر'))")
         ok(name_ok, 'محتوای پشتیبان پس از بازیابی حفظ شد')
 
-        browser.close()
-
-        # ---------- لندینگ یلدا ----------
-        print('== لندینگ یلدا: تزریق از localStorage ==')
-        browser = p.chromium.launch()
-        ctx = browser.new_context(viewport={'width': 1280, 'height': 900})
-        page = ctx.new_page()
-        errors = []
-        page.on('pageerror', lambda e: errors.append(str(e)))
-        page.goto(LANDING, wait_until='networkidle')
-        page.wait_for_timeout(1000)
-
-        evil_d = {
-            'texts': {'heroTitle': 'تیتر <img src=x onerror="window.__yl1=1">'},
-            'ctaUrl': 'javascript:window.__yl2=1',
-            'countdown': '2026-12-21T16:53',
-            'images': {'hero': '" onerror="window.__yl3=1', 'logo': 'data:text/html;base64,PHNjcmlwdD4='},
-            'items': [
-                {'id': 'i1', 'n': 'انار <script>window.__yl4=1</script>', 'p': 100, 'old': 150,
-                 'u': 'عدد', 'c': 'میوه', 'ic': 'evil-icon', 'img': '" onerror="window.__yl5=1'},
-                {'id': 'i2', 'n': 'هندوانه سالم', 'p': 90, 'old': '', 'u': 'عدد', 'c': 'میوه', 'ic': 'melon'},
-                {'id': 'i3', 'n': 'گردو سالم', 'p': 293, 'old': 310, 'u': 'کیلوگرم', 'c': 'آجیل', 'ic': 'walnut'},
-                {'id': 'i4', 'n': '', 'p': 10},
-                'junk',
-            ],
-            'pdf': {'hero': False},
-        }
-        page.evaluate('(d) => localStorage.setItem("yalda-landing-v2", JSON.stringify(d))', evil_d)
-        page.evaluate('localStorage.setItem("yalda-bought-ids", JSON.stringify({"":1,"i1":true,"junk-payload":"x"}))')
-        page.goto(LANDING, wait_until='networkidle')
-        page.wait_for_timeout(1500)
-
-        # XSS کاناری‌ها
-        canaries = page.evaluate('({y1: window.__yl1||0, y2: window.__yl2||0, y3: window.__yl3||0, y4: window.__yl4||0, y5: window.__yl5||0})')
-        ok(sum(canaries.values()) == 0, 'هیچ کاناری XSS لندینگ اجرا نشد: ' + json.dumps(canaries))
-
-        href = page.evaluate("document.querySelector('[data-href=cta]').getAttribute('href')")
-        ok(href == 'https://github.com/P3D4AM/list-gheimat', f'ctaUrl مخرب → پیش‌فرض شد ({href})')
-
-        title = page.evaluate("document.querySelector('[data-t=heroTitle]').textContent")
-        ok('<img' in title, 'تیتر مخرب به‌صورت متن خام (بی‌خطر)')
-
-        ic0 = page.evaluate("document.querySelectorAll('.card .ic')[0].innerHTML.slice(0,60)")
-        ok('<svg' in ic0 and '<img' not in ic0, 'عکس مخرب آیتم درج نشد؛ SVG آیکون ماند')
-        n_cards = page.evaluate('document.querySelectorAll(".card").length')
-        ok(n_cards == 3, f'آیتم‌های سالم نگه داشته شدند ({n_cards} کارت از ۳ سالم)')
-        disc_shown = page.evaluate("document.querySelector('.card .offb') ? document.querySelector('.card .offb').textContent : ''")
-        ok('٪ تخفیف' in disc_shown, f'تخفیف آیتم سالم محاسبه شد ({disc_shown})')
-
-        hero_img_src = page.evaluate("document.querySelector('#heroImg').getAttribute('src')")
-        ok(hero_img_src is None or hero_img_src == '', 'تصویر هیرو مخرب درج نشد')
-        logo_visible = page.evaluate("getComputedStyle(document.querySelector('#navLogo svg')).display")
-        ok(logo_visible != 'none', 'SVG لوگوی پیش‌فرض نمایان است')
-
-        # ذخیرهٔ مجدد: save() باید دادهٔ پاک را بنویسد
-        page.evaluate('save()')
-        stored = json.loads(page.evaluate('localStorage.getItem("yalda-landing-v2")'))
-        ok(stored['ctaUrl'] == 'https://github.com/P3D4AM/list-gheimat', 'پس از save، ctaUrl پاک ذخیره شد')
-        ok(stored['items'][0]['img'] == '', 'پس از save، عکس مخرب ذخیره نشد')
-
-        page.screenshot(path=str(OUT / 'sec-landing.png'), full_page=False)
-        real_errors = [e for e in errors if 'ResizeObserver' not in e]
-        ok(not real_errors, 'بدون خطای JS: ' + str(real_errors[:2]))
         browser.close()
 
     print()

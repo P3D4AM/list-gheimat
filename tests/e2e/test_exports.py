@@ -9,6 +9,7 @@ PDF با pdfinfo/pdftoppm، XLSX با openpyxl، PPTX با unzip و بررسی X
 همچنین: رفت‌وبرگشت ذخیره/بازیابی، کارایی با ۳۰۰ محصول.
 """
 import json
+import os
 import subprocess
 import sys
 import time
@@ -17,8 +18,9 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-APP = 'http://localhost:8099/app.html'
-OUT = Path('/home/z/my-project/build/test')
+REPO = Path(__file__).resolve().parents[2]
+APP = os.environ.get('LG_APP_URL', 'http://localhost:8099/app.html')
+OUT = Path(os.environ.get('LG_TEST_OUT', REPO / '.testout'))
 OUT.mkdir(parents=True, exist_ok=True)
 
 passed, failed = [], []

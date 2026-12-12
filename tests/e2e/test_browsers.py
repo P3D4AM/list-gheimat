@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
-"""تست دودبین چندمرورگری — کروم و فایرفاکس (Edge هم‌خانوادهٔ کروم است).
+"""تست دودبین چندمرورگری محصول اصلی — کروم و فایرفاکس (Edge هم‌خانوادهٔ کروم است).
 
 اجرا: python3 tests/e2e/test_browsers.py
-هر مرورگر: بارگذاری اپ و لندینگ، بدون خطای JS، محتوای کلیدی حاضر، دکمه‌های خروجی فعال.
+هر مرورگر: بارگذاری اپ، بدون خطای JS، محتوای کلیدی حاضر، دکمه‌های خروجی فعال.
+
+توجه: لندینگ یلدا از جریان تست محصول اصلی جدا شده است (فاز ۲ — بخش ۹).
 """
+import os
 import sys
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-APP = 'http://localhost:8099/app.html'
-LANDING = 'file:///home/z/my-project/download/لندینگ-شب-یلدا.html'
+REPO = Path(__file__).resolve().parents[2]
+APP = os.environ.get('LG_APP_URL', 'http://localhost:8099/app.html')
 
 passed, failed = [], []
 
@@ -46,22 +49,6 @@ def smoke(browser_type, p):
             page.click('#btnExcel')
         x = dl.value.path()
         ok(Path(x).stat().st_size > 5000, f'[{browser_type}] XLSX واقعی ساخته شد')
-
-        # لندینگ
-        page2 = ctx.new_page()
-        page2.goto(LANDING, wait_until='networkidle')
-        page2.wait_for_timeout(1400)
-        ok(page2.evaluate('document.querySelectorAll(".card").length >= 12', ), f'[{browser_type}] لندینگ: ۱۲ کارت')
-        ok(page2.evaluate("document.querySelector('[data-href=cta]').getAttribute('href').startsWith('https')"),
-           f'[{browser_type}] لندینگ: لینک CTA سالم')
-        page2.click('.card')
-        page2.wait_for_timeout(200)
-        ok(page2.evaluate('document.querySelector(".card").classList.contains("bought")'),
-           f'[{browser_type}] لندینگ: علامت خرید کار می‌کند')
-        page2.click('#fabAdmin')
-        page2.wait_for_timeout(400)
-        ok(page2.evaluate("document.getElementById('adminModal').classList.contains('open')"),
-           f'[{browser_type}] لندینگ: پنل مدیریت باز')
 
         real = [e for e in errors if 'ResizeObserver' not in e]
         ok(not real, f'[{browser_type}] بدون خطای JS ({len(real)})')

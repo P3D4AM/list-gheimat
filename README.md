@@ -30,28 +30,27 @@
 | مسیر | توضیح |
 | --- | --- |
 | `list-gheimat.html` | نرم‌افزار اصلی لیست قیمت‌ساز (تک‌فایل — **خروجی Build**) |
-| `yalda-landing.html` | لندینگ‌پیج مناسبتی شب یلدا — با **پنل مدیریت داخلی** (ویرایش متن‌ها، اقلام، تخفیف‌ها و عکس‌ها)، شمارش معکوس (لنگر به وقت ایران)، لیست خرید و **ساخت PDF از کل صفحه** با انتخاب/حذف هر بخش |
 | `src/app/` | منبع اپ اصلی: `template.html`، `styles/app.css`، `modules/*.js` (شامل `validation.js` — اعتبارسنجی و امنیت)، `exporters/*.js` (PDF/Excel/PowerPoint) |
-| `src/occasions/yalda/` | منبع لندینگ یلدا — الگوی قرارگیری «بستهٔ مناسبت» |
 | `assets/` | فونت‌های وزیرمتن + کتابخانه‌ها (dom-to-image-more، pptxgenjs) + مرجع طراحی |
-| `tools/` | سازنده‌ها: `build_app.py` و `build_landing.py` |
-| `tests/` | تست واحد (Node) + تست سرتاسری امنیت/خروجی/چندمرورگری (Playwright) + `run_all.sh` |
-| `docs/` | BEHAVIOR (رفتار و قابلیت‌ها)، SECURITY-AUDIT (ممیزی)، DESIGN-REFERENCE (معیار طراحی گزارش‌ها)، ROADMAP (نقشهٔ راه) |
+| `tools/` | سازنده‌ها: `build_app.py` (محصول اصلی) |
+| `tests/` | تست واحد (Node) + تست سرتاسری امنیت/خروجی/چندمرورگری (Playwright) + رگرسیون درون‌مخزنی + `run_all.sh` |
+| `docs/` | BEHAVIOR (رفتار و قابلیت‌ها)، SECURITY-AUDIT (ممیزی)، DESIGN-REFERENCE (معیار طراحی گزارش‌ها)، ROADMAP (نقشهٔ راه)، و مستندات فاز Portable |
+| `yalda-landing.html` | **خارج از محدودهٔ توسعه** — محصول مستقل و ثابت‌شده؛ در Build و تست محصول اصلی دخالتی ندارد (فاز ۲، بخش ۹) |
 
 ## توسعه
 
 ```bash
-# ساخت خروجی‌های تک‌فایلی از منبع
+# ساخت خروجی محصول اصلی از منبع
 python3 tools/build_app.py        # → list-gheimat.html
-python3 tools/build_landing.py    # → yalda-landing.html
 
-# کل مجموعهٔ تست (واحد + امنیت + خروجی‌های واقعی + چندمرورگر + رگرسیون)
+# کل مجموعهٔ تست محصول اصلی (واحد + امنیت + خروجی‌های واقعی + چندمرورگر + رگرسیون)
 bash tests/run_all.sh
 ```
 
 - منبع چندفایلی است؛ خروجی توزیع همچنان تک‌فایل و پرتابل است (بازتولید بایت‌به‌بایت).
 - توسعه روی شاخهٔ `develop/professional-foundation` انجام می‌شود؛ شاخهٔ `main` محفوظ است.
-- پیش‌نیازهای تست: `python3 + playwright(chromium, firefox) + node + openpyxl + pillow + poppler-utils` و `fontTools` برای ساخت لندینگ.
+- پیش‌نیازهای تست: `python3 + playwright(chromium, firefox) + node + openpyxl + pillow + poppler-utils`.
+- لندینگ یلدا (`yalda-landing.html`) از فاز ۲ از فرآیند Build و تست محصول اصلی خارج شده است؛ ابزار مستقل آن `tools/build_landing.py` است و در جریان محصول اجرا نمی‌شود.
 
 ## نسخه‌ها
 
