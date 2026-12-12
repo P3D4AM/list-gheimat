@@ -85,4 +85,4 @@
 - [x] اسکیمای v3 (`settings.themeConfig`) + اعتبارسنجی whitelist/گیراندن
 - [x] تست کامل (۵۷۹ ادعا سبز) + بازبینی چشمی VLM (۱۳/۱۳ تم؛ پیش‌نمایش≡PDF)
 - [x] رفع باگ موبایل-مجله‌ای (صفحهٔ اول خالی)
-- [ ] انتشار عمومی v1.3.0 (Release با بستهٔ پرتابل win64/linux64)
+- [x] انتشار عمومی v1.3.0 (Release با بستهٔ پرتابل win64/linux64) — منتشر شد: https://github.com/P3D4AM/list-gheimat/releases/tag/v1.3.0
