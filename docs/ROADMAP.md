@@ -5,6 +5,17 @@
 ## وضعیت شاخه‌ها و انتشار
 - `main`: نسخهٔ پایدار ۱.۱.۰ (دو Release: v1.0.0، v1.1.0).
 - `develop/professional-foundation`: فعال. انتشارهای آزمایشی (prerelease) فقط از این شاخه.
+  - v1.2.0-rc.1: امنیت/تست/تفکیک لندینگ. v1.2.0-rc.2: **نسخهٔ پرتابل (موتور Go + SQLite + پوشهٔ Data)**.
+
+## فاز ۲.۵ — معماری Portable (انجام شد ✅ — v1.2.0-rc.2)
+- [x] موتور محلی تک‌باینری Go (بدون Node/Electron/WebView2؛ `engine/`) — فقط loopback، بدون اتصال خروجی، UI درون‌باینری.
+- [x] SQLite (`modernc.org/sqlite` خالص Go) + اسکیمای نسخه‌دار + تراکنش + FK — `docs/DATABASE-SCHEMA.md`.
+- [x] فایل‌های واقعی در پوشهٔ Data (عکس/پیوست) با مسیر نسبی، dedup هش، فایل یتیم شناسایی‌شده.
+- [x] مهاجرت LocalStorage→SQLite (idempotent + snapshot + عدم حذف بدون اجازه) — `docs/MIGRATION-GUIDE.md`.
+- [x] پشتیبان ZIP + manifest نسخه‌دار + بازیابی نجات — `docs/BACKUP-RESTORE.md`.
+- [x] سناریوی جابه‌جایی پوشه بین دو مسیر متفاوت: ۵۷ تست سبز — `docs/TEST-RESULTS.md`.
+- [x] بستهٔ ویندوزی `ListGheimat.exe` (۱۳.۶MB؛ ZIP ۵.۷MB) با بیلد GUI + `--restore` CLI.
+- [x] تفکیک کامل لندینگ یلدا از Build/تست محصول اصلی (از rc.1).
 
 ## فاز ۰ — بررسی و تثبیت (انجام شد ✅)
 - [x] بررسی آخرین وضعیت مخزن، شاخه‌ها، کامیت‌ها و Releaseها (محلی + API گیت‌هاب).

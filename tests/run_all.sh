@@ -6,7 +6,8 @@
 #   - هیچ تست محصول اصلی به آن اشاره یا وابستگی ندارد.
 #   - تست‌های رگرسیون اپ، درون همین مخزن (tests/regression/) نگه‌داری می‌شوند.
 #
-# پیش‌نیازها: python3 + playwright (chromium و firefox) + node + openpyxl + poppler-utils
+# پیش‌نیازها: python3 + playwright (chromium و firefox) + node + openpyxl + poppler-utils + Go ≥ 1.27
+#   (GO_BIN=/path/to/go برای مسیر غیرپیش‌فرض؛ LG_SKIP_PORTABLE=1 برای حذف گام‌های پرتابل)
 set -u
 cd "$(dirname "$0")/.."
 REPO="$(pwd)"
@@ -24,6 +25,15 @@ python3 tools/build_app.py "$REPO/list-gheimat.html" "$WEBROOT/app.html" || FAIL
 
 step '۲) تست واحد (Node — بدون مرورگر)'
 node tests/unit/test_units.js || FAIL=1
+
+step '۲.۵) تست واحد موتور محلی (Go + race detector — SQLite/فایل/مهاجرت/بکاپ/سرور)'
+GO_BIN="${GO_BIN:-go}"
+if ! command -v "$GO_BIN" >/dev/null 2>&1; then
+  echo "⚠️  Go پیدا نشد — GO_BIN را ست کنید؛ گام موتور رد شد (بدون Pass نقلی)" >&2
+  FAIL=1
+else
+  (cd engine && GOFLAGS=-mod=mod "$GO_BIN" test -race -count=1 ./...) || FAIL=1
+fi
 
 step '۳) سرور محلی تست (:'"$PORT"')'
 if ! curl -s -o /dev/null "http://localhost:$PORT/app.html"; then
@@ -50,9 +60,17 @@ python3 tests/regression/test_features.py || FAIL=1
 step '۹) تست پروتکل file:// (خروجی تک‌فایلی بدون سرور)'
 python3 tests/regression/test_file_protocol.py "$REPO/list-gheimat.html" || FAIL=1
 
+if [ "${LG_SKIP_PORTABLE:-0}" != "1" ]; then
+  step '۱۰) ساخت بستهٔ Portable (ویندوز + لینوکس)'
+  GO_BIN="$GO_BIN" bash tools/build_portable.sh || FAIL=1
+
+  step '۱۱) تست یکپارچگی پرتابل (جابه‌جایی پوشه بین دو مسیر + مهاجرت + نجات)'
+  python3 tests/portable/test_portable.py || FAIL=1
+fi
+
 echo
 if [ "$FAIL" = "0" ]; then
-  echo '✅ همهٔ تست‌های محصول اصلی سبز است.'
+  echo '✅ همهٔ تست‌های محصول اصلی و موتور پرتابل سبز است.'
 else
   echo '❌ حداقل یک مجموعه شکست خورده — خروجی‌های بالا را ببینید.'
 fi
