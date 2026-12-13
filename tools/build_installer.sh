@@ -9,7 +9,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 REPO="$(pwd)"
 GO_BIN="${GO_BIN:-go}"
-APPVER="${LG_APPVER:-1.5.0}"
+APPVER="${LG_APPVER:-1.6.0}"
 DIST="$REPO/dist"
 INSTALLER="$REPO/installer"
 ZIPWIN="$DIST/ListGheimat-Portable-win64-v$APPVER.zip"

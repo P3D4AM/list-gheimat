@@ -7,4 +7,6 @@ engine/engine
 engine/engine.exe
 dist/
 __pycache__/
-installer/
+installer/installer
+installer/installer.exe
+installer/payload/*.zip

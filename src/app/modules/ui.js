@@ -15,6 +15,20 @@ function switchTab(name) {
   qa('.panel').forEach(function (p) { p.classList.toggle('active', p.id === 'tab-' + name); });
   document.body.classList.toggle('show-doc', name === 'preview');
   if (name === 'preview') { renderDoc(); }
+  /* چندکاربره: محتوای تب مدیریت هنگام اولین ورود ساخته می‌شود */
+  if (name === 'admin' && window.LG_AUTH) { LG_AUTH.mountAdminPanel(); }
+}
+
+/* اولین تب مجاز این کاربر — پنهان‌سازی فقط UX است؛ اعمال مجوز سمت سرور است */
+function canTabDefault() {
+  var order = ['company', 'cats', 'products', 'preview'];
+  if (window.LG_AUTH) {
+    for (var i = 0; i < order.length; i++) {
+      var btn = document.querySelector('.tab-btn[data-tab="' + order[i] + '"]');
+      if (!btn || !btn.hidden) return order[i];
+    }
+  }
+  return 'company';
 }
 
 /* ---------- نوار دادهٔ نمونه ---------- */
@@ -1134,7 +1148,9 @@ function bindPortableCard() {
         showOverlay('در حال اعتبارسنجی و بازیابی…');
         try {
           var r = await Store.restoreZip(f);
-          state = await loadState();
+          /* چندکاربره: در حالت سرور، هویت/مجوز کاربر قبل از هر چیز (بخش ۱۰) */
+  await LG_AUTH.bootstrap();
+  state = await loadState();
           renderAll();
           toast('بازیابی کامل شد: ' + U.faDigits(r.products) + ' محصول و ' + U.faDigits(r.images) + ' عکس — نسخهٔ قبل در Data/backups هست', 'ok', 7000);
           refreshPortableStatus();
@@ -1348,7 +1364,10 @@ function refreshPortableStatus() {
   try { if (localStorage.getItem(PANEL_KEY) === '1') setStudioPanel(true); } catch (e) { }
 
   renderAll();
-  switchTab('company');
+  /* چندکاربره: پنهان‌سازی بر اساس مجوزها + فرم‌های مودال */
+  LG_AUTH.applyPerms();
+  LG_AUTH.bindPwModal();
+  switchTab(canTabDefault());
   document.title = 'لیست قیمت‌ساز';
   /* v1.5.0 (بخش ۶): مرکز راهنما + آموزش اولین اجرا */
   if (window.LGHelp) window.LGHelp.mount();

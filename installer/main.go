@@ -25,7 +25,7 @@ import (
 )
 
 // با -ldflags "-X main.AppVersion=1.5.0" در Build تزریق می‌شود
-var AppVersion = "1.5.0"
+var AppVersion = "1.6.0"
 
 const (
 	AppTitle      = "لیست قیمت‌ساز (List Gheimat)"

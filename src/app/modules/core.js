@@ -107,6 +107,20 @@ function persist() {
         setSaveState('در انتظار موتور…', false);
         return;
       }
+      /* چندکاربره (بخش ۱۰.۴): تعارض نسخه → دیالوگ تصمیم کاربر */
+      if (e && e.status === 409 && window.LG_AUTH) {
+        setSaveState('تعارض نسخه', false);
+        LG_AUTH.handleConflict(e.body && typeof e.body.revision === 'number' ? e.body.revision : null);
+        return;
+      }
+      /* چندکاربره: نشست منقضی → صفحهٔ ورود */
+      if (e && e.status === 401 && Store.serverMode) { location.href = 'login'; return; }
+      /* چندکاربره: نبود مجوز → پیام روشن (Backend اعمال کرده) */
+      if (e && e.status === 403 && Store.serverMode) {
+        setSaveState('بدون مجوز', false);
+        toast((e.body && e.body.error) || 'شما مجوز ذخیرهٔ این تغییر را ندارید.', 'err', 6000);
+        return;
+      }
       setSaveState('خطای ذخیره', false);
       if (e && e.quota) {
         toast('حجم داده‌ها بیش از ظرفیت مرورگر است. عکس‌ها را کمتر/کوچکتر کنید یا از «پشتیبان‌گیری فایل» استفاده کنید.', 'err', 6000);

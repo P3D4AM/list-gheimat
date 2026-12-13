@@ -16,7 +16,7 @@ __APP_CSS__
     <div class="brand">
       <span class="logo-mark" id="brandMark"></span>
       <span>لیست قیمت‌ساز</span>
-      <span class="ver">نسخهٔ ۱٫۵۰</span>
+      <span class="ver">نسخهٔ ۱٫۶۰</span>
       <span class="ver" id="modeBadge" hidden title="ذخیره‌سازی در پوشهٔ Data (SQLite) — جابه‌جایی کل پوشه، اطلاعات را هم جابه‌جا می‌کند">· پرتابل</span>
     </div>
     <div class="save-state" id="saveState"><span></span></div>
@@ -36,12 +36,46 @@ __APP_CSS__
     <span>داده‌های شما محفوظ است؛ تغییرات ذخیره‌شده بعد از برقراری اتصال خودکار ارسال می‌شود. نیازی به بازکردن دوبارهٔ EXE نیست.</span>
   </div>
 
+  <!-- چندکاربره (حالت سرور): تعارض ویرایش (بخش ۱۰.۴) -->
+  <div class="backdrop" id="conflictBack" hidden>
+    <div class="modal" style="width:470px">
+      <div class="modal-head"><h3 class="m-title">تغییرات دیگری ذخیره شده است</h3></div>
+      <div class="modal-body"><p class="m-msg" style="font-size:13.5px;line-height:2.1;color:#374151">
+        داده‌های مشترک روی سرور توسط کاربر دیگری تازه‌تر ذخیره شده است. برای جلوگیری از حذف ناخواستهٔ تغییرات او، ذخیرهٔ شما متوقف شد.
+      </p></div>
+      <div class="modal-foot">
+        <button class="btn btn-primary" id="conflictTake">بارگذاری آخرین نسخه</button>
+        <button class="btn btn-outline" id="conflictRetry">ذخیرهٔ دوبارهٔ من</button>
+        <button class="btn btn-ghost" id="conflictKeep">بعداً</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- چندکاربره: تغییر رمز عبور خود کاربر -->
+  <div class="backdrop" id="pwBack" hidden>
+    <div class="modal" style="width:420px">
+      <div class="modal-head"><h3 class="m-title">تغییر رمز عبور</h3><button class="btn-icon x" id="pwClose">__I_X__</button></div>
+      <div class="modal-body">
+        <p class="m-msg" id="pwMsg" style="font-size:12.5px;line-height:2;color:#374151"></p>
+        <form id="pwForm" style="display:flex;flex-direction:column;gap:10px;margin-top:8px">
+          <input type="password" id="pwCur" placeholder="رمز فعلی" autocomplete="current-password" required>
+          <input type="password" id="pwNext" placeholder="رمز جدید (حداقل ۱۲ کاراکتر)" autocomplete="new-password" minlength="12" required>
+          <input type="password" id="pwNext2" placeholder="تکرار رمز جدید" autocomplete="new-password" required>
+        </form>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-primary" id="pwSave" form="pwForm" type="submit">__I_CHECK__ ذخیره</button>
+      </div>
+    </div>
+  </div>
+
   <!-- تب‌ها -->
   <nav class="tabs">
     <button class="tab-btn active" data-tab="company">__I_BUILDING__ شرکت و تنظیمات</button>
     <button class="tab-btn" data-tab="cats">__I_LAYERS__ دسته‌بندی‌ها</button>
     <button class="tab-btn" data-tab="products">__I_BOX__ محصولات <span class="badge-n" id="prodCount">۰</span></button>
     <button class="tab-btn" data-tab="preview">__I_EYE__ پیش‌نمایش و خروجی</button>
+    <button class="tab-btn" data-tab="admin" id="adminTabBtn" hidden>__I_SHIELD__ مدیریت</button>
   </nav>
 
   <main>
@@ -226,6 +260,9 @@ __APP_CSS__
       </div>
       <p style="font-size:12px;color:#6b7280;margin-top:12px" id="previewNote"></p>
     </section>
+
+    <!-- تب مدیریت (چندکاربره — فقط با مجوز مدیریتی؛ محتوا با multiuser.js ساخته می‌شود) -->
+    <section class="panel" id="tab-admin" hidden></section>
   </main>
 </div>
 

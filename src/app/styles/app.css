@@ -726,3 +726,50 @@ body.printonly .print-hint{position:fixed;bottom:14px;left:50%;transform:transla
   .hp-wrap{grid-template-columns:1fr;grid-template-rows:auto 1fr}
   .hp-side{max-height:30vh;border-inline-end:0;border-bottom:1px solid var(--border)}
 }
+
+/* ================= چندکاربره (حالت سرور — multiuser.js) ================= */
+.account{position:relative;margin-inline-end:6px}
+.acc-btn{display:inline-flex;align-items:center;gap:6px;background:transparent;border:1px solid var(--line,#e5e7eb);border-radius:8px;padding:5px 10px;font:inherit;font-size:12.5px;cursor:pointer;color:inherit}
+.acc-btn:hover{background:var(--tint,#f3f4f6)}
+.acc-role{background:var(--accent-tint,#e0f2fe);color:var(--accent-dark,#075985);border-radius:6px;padding:1px 7px;font-size:11px}
+.acc-menu{position:absolute;top:calc(100% + 6px);inset-inline-end:0;background:var(--bg-card,#fff);border:1px solid var(--line,#e5e7eb);border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,.16);min-width:210px;z-index:60;padding:6px}
+.acc-me{font-size:11.5px;color:#6b7280;padding:8px 10px 6px;border-bottom:1px solid var(--line,#eef0f3);margin-bottom:4px;line-height:1.9}
+.acc-item{display:block;width:100%;text-align:start;background:none;border:none;font:inherit;font-size:13px;padding:8px 10px;border-radius:7px;cursor:pointer;color:inherit}
+.acc-item:hover{background:var(--tint,#f3f4f6)}
+.acc-item.danger{color:#dc2626}
+.engine-banner.shared{background:#fffbeb;border:1px solid #fde68a;color:#92400e;display:flex;align-items:center;gap:10px;padding:8px 14px;font-size:12.5px;flex-wrap:wrap}
+.engine-banner.shared span{font-size:11.5px;color:#a16207}
+.admin-wrap{display:flex;flex-direction:column;gap:18px;max-width:1080px}
+.admin-card .sub{margin:4px 0 12px}
+.admin-toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.admin-toolbar input[type=text],.admin-toolbar select{font:inherit;font-size:12.5px;padding:6px 10px;border:1px solid var(--line,#d1d5db);border-radius:8px;background:var(--bg-card,#fff);color:inherit;min-width:150px}
+.admin-tbl{width:100%;border-collapse:collapse;font-size:12.5px}
+.admin-tbl th{text-align:start;font-size:11.5px;color:#6b7280;border-bottom:1px solid var(--line,#e5e7eb);padding:7px 8px;font-weight:700}
+.admin-tbl td{border-bottom:1px solid var(--line,#f0f1f4);padding:8px;vertical-align:middle}
+.admin-tbl .act{white-space:nowrap}
+.admin-tbl .num{text-align:center}
+.admin-tbl .dim,.dim{color:#9ca3af;font-size:11.5px}
+.pill{display:inline-block;border-radius:999px;padding:1px 9px;font-size:11px;background:var(--tint,#f3f4f6);color:#6b7280}
+.pill.ok{background:#dcfce7;color:#166534}
+.pill.off{background:#fee2e2;color:#991b1b}
+.btn-icon.danger{color:#dc2626}
+.role-card{border:1px solid var(--line,#e5e7eb);border-radius:12px;padding:12px 14px;margin-bottom:12px;background:var(--bg-card,#fff)}
+.role-head{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.role-head .btn-icon{margin-inline-start:auto}
+.perm-tbl{width:100%;border-collapse:collapse;font-size:12px}
+.perm-tbl td{border-top:1px solid var(--line,#f0f1f4);padding:6px 8px;vertical-align:top}
+.perm-tbl .pg{width:130px;color:#6b7280;font-weight:700;font-size:11.5px}
+.perm-chip{display:inline-flex;align-items:center;gap:5px;margin:2px 10px 2px 0;font-size:12px;cursor:pointer}
+.perm-chip input{accent-color:var(--accent,#0ea5e9)}
+.pad8{padding:8px}
+.dlg-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+.mu-dlg-body{max-height:64vh;overflow:auto}
+.modal-wide{width:min(860px,94vw)}
+.temp-pw{width:100%;font:inherit;font-size:15px;letter-spacing:.5px;padding:10px;border:1px dashed var(--accent,#0ea5e9);border-radius:8px;background:var(--accent-tint,#f0f9ff);color:inherit;margin-top:8px}
+.srv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+.srv-cell{border:1px solid var(--line,#e5e7eb);border-radius:10px;padding:10px 12px}
+.srv-l{font-size:11px;color:#9ca3af;margin-bottom:4px}
+.srv-v{font-size:13px;font-weight:600}
+.srv-v code{background:var(--tint,#f3f4f6);border-radius:6px;padding:2px 6px;font-size:12px}
+/* مودال چندکاربره */
+#pwBack input{width:100%;font:inherit;font-size:13px;padding:9px 11px;border:1px solid var(--line,#d1d5db);border-radius:8px;background:var(--bg-card,#fff);color:inherit}

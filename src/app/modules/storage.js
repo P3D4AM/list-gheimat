@@ -32,6 +32,7 @@ var LGStore = (function (g) {
   };
 
   /* ---------- ابزار HTTP (فقط حالت engine) ---------- */
+  /* خطا همیشه err.status دارد تا UI بتواند 401/403/409 را تشخیص دهد */
   function api(method, path, body) {
     return fetch(path, {
       method: method,
@@ -39,9 +40,12 @@ var LGStore = (function (g) {
       body: body === undefined ? undefined : JSON.stringify(body),
     }).then(function (r) {
       if (!r.ok) return r.text().then(function (t) {
-        var msg = '';
-        try { msg = (JSON.parse(t) || {}).error || t; } catch (e) { msg = t; }
-        throw new Error('HTTP ' + r.status + (msg ? ': ' + String(msg).slice(0, 200) : ''));
+        var msg = '', parsed = null;
+        try { parsed = JSON.parse(t); msg = (parsed || {}).error || t; } catch (e) { msg = t; }
+        var err = new Error('HTTP ' + r.status + (msg ? ': ' + String(msg).slice(0, 200) : ''));
+        err.status = r.status;
+        err.body = parsed;
+        throw err;
       });
       return r.json();
     });
@@ -55,6 +59,7 @@ var LGStore = (function (g) {
     return api('GET', 'api/health').then(function (info) {
       st.mode = 'engine';
       st.engineInfo = info || {};
+      st.serverMode = !!(info && info.mode === 'server');
       st.ready = true;
       return 'engine';
     }).catch(function (e) {
@@ -65,10 +70,12 @@ var LGStore = (function (g) {
   };
 
   /* ---------- خواندن state ---------- */
-  /* خروجی: state تاییدشده یا null (بدون دادهٔ قبلی) */
+  /* خروجی: state تاییدشده یا null (بدون دادهٔ قبلی) — نسخهٔ هم‌زمانی در st.stateRevision */
+  st.stateRevision = -1;
   st.load = function () {
     if (st.mode === 'engine') {
       return api('GET', 'api/state').then(function (res) {
+        if (typeof res.revision === 'number') st.stateRevision = res.revision;
         if (!res || !res.state) return null;
         var out = VAL.validateState(res.state);
         return out.ok ? out.state : null;   /* دفاع در عمق: موتور هم اعتبارسنجی کرده */
@@ -94,14 +101,22 @@ var LGStore = (function (g) {
   };
 
   /* ---------- نوشتن state ---------- */
-  /* خطا با پرچم err.quota=true → پیام مخصوص ظرفیت مرورگر (مثل نسخهٔ قبل) */
-  st.save = function (state) {
+  /* حالت سرور: همراه با شمارهٔ نسخه (Optimistic Concurrency) — تعارض = err.conflict=true
+     + err.latestRevision؛ UI دیالوگ بارگذاری نسخهٔ جدید نشان می‌دهد (بخش ۱۰.۴). */
+  st.save = function (s) {
     if (st.mode === 'engine') {
-      return api('PUT', 'api/state', { state: state }).then(function () { return true; });
+      var body = { state: s };
+      if (st.serverMode && typeof st.stateRevision === 'number' && st.stateRevision >= 0) {
+        body.revision = st.stateRevision;
+      }
+      return api('PUT', 'api/state', body).then(function (res) {
+        if (res && typeof res.revision === 'number') st.stateRevision = res.revision;
+        return true;
+      });
     }
     return new Promise(function (resolve, reject) {
       try {
-        g.localStorage.setItem(LG_STORE_KEY, JSON.stringify(state));
+        g.localStorage.setItem(LG_STORE_KEY, JSON.stringify(s));
         resolve(true);
       } catch (e) {
         e.quota = true;
@@ -183,7 +198,9 @@ var LGStore = (function (g) {
         fails = 0;
         st.engineInfo = info || st.engineInfo;
         report('connected', info);
-      }).catch(function () {
+      }).catch(function (e) {
+        /* در حالت سرور، 401 یعنی نشست منقضی شده → صفحهٔ ورود */
+        if (st.serverMode && e && e.status === 401) { location.href = 'login'; return; }
         fails++;
         if (fails >= 2) report('disconnected', null);
       });

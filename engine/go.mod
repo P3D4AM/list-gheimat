@@ -3,6 +3,7 @@ module github.com/P3D4AM/list-gheimat/engine
 go 1.27
 
 require (
+	golang.org/x/crypto v0.49.0
 	golang.org/x/sys v0.49.0
 	modernc.org/sqlite v1.64.0
 )
@@ -13,7 +14,6 @@ require (
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/ncruces/go-strftime v1.1.0 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
-	golang.org/x/crypto v0.49.0 // indirect
 	modernc.org/libc v1.83.2 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.13.2 // indirect
