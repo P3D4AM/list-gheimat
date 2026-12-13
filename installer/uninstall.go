@@ -300,8 +300,12 @@ func runCleanupHelper(root string, silent, full bool) int {
 		/* حذف عادی: فهرست دقیق باقی‌مانده‌های برنامه — نه Data */
 		target = filepath.Join(root, "Uninstall.exe")
 	}
+	remove := os.RemoveAll
+	if failHelperRemove != nil {
+		remove = failHelperRemove /* تزریق تست: شکست قطعی Retryها */
+	}
 	for try := 1; try <= 8; try++ {
-		if err := os.RemoveAll(target); err != nil {
+		if err := remove(target); err != nil {
 			lastErr = err
 			fmt.Fprintf(&logb, "تلاش %d ناموفق: %v\n", try, err)
 			time.Sleep(800 * time.Millisecond)
@@ -430,3 +434,7 @@ func humanSize(n int64) string {
 func oneLine(s string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(s, "\n", " | "), "\r", "")
 }
+
+/* تزریق تست برای Helper: جایگزینی RemoveAll (شکست قطعی در همهٔ سیستم‌عامل‌ها؛
+چون chmod فقط‌خواندنی روی ویندوز جلوی حذف را نمی‌گیرد). */
+var failHelperRemove func(target string) error

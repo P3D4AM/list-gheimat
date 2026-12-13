@@ -265,16 +265,14 @@ func TestCleanupHelperKeepsDataInNormalMode(t *testing.T) {
 }
 
 func TestCleanupHelperReportsFailureHonestly(t *testing.T) {
-	/* پدرِ فقط‌خواندنی → Retryها شکست می‌خورند؛ موفقیت کاذب ممنوع */
+	/* شکست قطعی همهٔ Retryها با تزریق (chmod روی ویندوز بی‌اثر است) */
 	dir := t.TempDir()
-	root := filepath.Join(dir, "ro", "ListGheimat")
+	root := filepath.Join(dir, "ListGheimat")
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(filepath.Join(dir, "ro"), 0o555); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(filepath.Join(dir, "ro"), 0o755) })
+	failHelperRemove = func(string) error { return os.ErrPermission }
+	t.Cleanup(func() { failHelperRemove = nil })
 
 	if code := runCleanupHelper(root, true, true); code == 0 {
 		t.Fatal("شکست پاک‌سازی نباید موفق گزارش شود")
