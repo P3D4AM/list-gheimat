@@ -1167,3 +1167,58 @@ func TestServerAccountLockout(t *testing.T) {
                 t.Fatalf("حساب دیگر نباید قفل باشد؛ %d", r.StatusCode)
         }
 }
+
+/* ---------- (مأموریت ۶.۷) آخرین مدیر کل در برابر درخواست‌های هم‌زمان ---------- */
+
+func TestServerLastSuperAdminConcurrent(t *testing.T) {
+        a, srv := newServerApp(t)
+        /* دو مدیر کل + دو مدیر عادی با مجوز حذف */
+        mkUser(t, a, "sa1", "sa1-password-12345", roleSuperAdmin, true)
+        mkUser(t, a, "sa2", "sa2-password-12345", roleSuperAdmin, true)
+        var id1, id2 string
+        a.Store.db.QueryRow("SELECT id FROM users WHERE username='sa1'").Scan(&id1)
+        a.Store.db.QueryRow("SELECT id FROM users WHERE username='sa2'").Scan(&id2)
+
+        c1 := newJarClient()
+        loginAs(t, srv, c1, "sa1", "sa1-password-12345")
+        c2 := newJarClient()
+        loginAs(t, srv, c2, "sa2", "sa2-password-12345")
+
+        del := func(c *http.Client, id string) chan int {
+                ch := make(chan int, 1)
+                go func() {
+                        req, _ := http.NewRequest("DELETE", srv.URL+"/api/admin/users/"+id, nil)
+                        resp, err := c.Do(req)
+                        if err != nil {
+                                ch <- -1
+                                return
+                        }
+                        resp.Body.Close()
+                        ch <- resp.StatusCode
+                }()
+                return ch
+        }
+        /* دو حذف هم‌زمان هر دو مدیر کل — حداکثر یکی باید موفق شود؛ حداقل یکی باید بماند */
+        ch1, ch2 := del(c1, id1), del(c2, id2)
+        r1, r2 := <-ch1, <-ch2
+        n, _ := a.Store.countActiveSuperAdmins()
+        if n < 1 {
+                t.Fatalf("هر دو مدیر کل هم‌زمان حذف شدند! (پاسخ‌ها: %d/%d)", r1, r2)
+        }
+        if (r1 == 200) == (r2 == 200) && n != 2 {
+                /* هر دو موفق یا هر دو رد — اگر هر دو رد شده باشند اشکال نیست، اما هر دو موفق با n<2 ممنوع (بالا چک شد) */
+        }
+
+        /* حالا فقط یک مدیر کل مانده → حذف او باید رد شود (شرط داخل DELETE) */
+        var lastID string
+        a.Store.db.QueryRow("SELECT id FROM users WHERE role_id=? AND is_active=1 LIMIT 1", roleSuperAdmin).Scan(&lastID)
+        req, _ := http.NewRequest("DELETE", srv.URL+"/api/admin/users/"+lastID, nil)
+        resp, err := c1.Do(req)
+        if err != nil {
+                t.Fatal(err)
+        }
+        resp.Body.Close()
+        if resp.StatusCode != http.StatusForbidden {
+                t.Fatalf("حذف آخرین مدیر کل باید 403 باشد؛ %d", resp.StatusCode)
+        }
+}
