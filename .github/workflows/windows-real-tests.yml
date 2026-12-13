@@ -13,6 +13,11 @@ on:
     branches: [develop/professional-foundation]
   workflow_dispatch:
 
+# خروجی فارسی سازندهٔ UI روی کنسول ویندوز (cp1252) نمی‌گنجد — UTF-8 اجباری
+env:
+  PYTHONUTF8: '1'
+  PYTHONIOENCODING: utf-8
+
 jobs:
   engine-and-installer-tests:
     runs-on: windows-latest
