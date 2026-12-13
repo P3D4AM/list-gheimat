@@ -109,6 +109,7 @@ jobs:
           Write-Host 'PASS uninstall keeps data'
           if (-not (Test-Path "$root\ListGheimat\Uninstall.exe")) { Write-Host 'PASS cleanup helper removed Uninstall.exe' }
           else { Write-Host 'WARN Uninstall.exe still present (helper retry window)' }
+          exit 0
 
       - name: 'E2E: purge with explicit consent'
         shell: pwsh
@@ -127,6 +128,7 @@ jobs:
           Start-Sleep -Seconds 4
           if (Test-Path "$root\ListGheimat\Data") { throw 'purge: Data still exists' }
           Write-Host 'PASS purge removes data'
+          exit 0
 
       - name: 'E2E: legacy registry command (/uninstall) still works'
         shell: pwsh
@@ -143,6 +145,7 @@ jobs:
           if (Test-Path "$root\ListGheimat\ListGheimat") { throw 'legacy: app dir still exists' }
           if (-not (Test-Path "$root\ListGheimat\Data")) { throw 'legacy: data not kept' }
           Write-Host 'PASS legacy /uninstall works and keeps data'
+          exit 0
 
   windows-service:
     runs-on: windows-latest
@@ -176,6 +179,7 @@ jobs:
           Write-Host 'PASS service installed (SCM)'
           sc.exe query ListGheimat
           if ($LASTEXITCODE -ne 0) { throw 'sc query: service missing' }
+          exit 0
 
       - name: 'SCM: start service and health-check on 47700'
         shell: pwsh
@@ -193,6 +197,7 @@ jobs:
           }
           if (-not $ok) { throw 'service health check failed on 47700' }
           Write-Host 'PASS service running + health (mode=server)'
+          exit 0
 
       - name: 'SCM: stop and remove service'
         shell: pwsh
@@ -208,3 +213,4 @@ jobs:
           sc.exe query ListGheimat 2>&1 | Out-Null
           if ($LASTEXITCODE -eq 0) { throw 'service still exists after remove' }
           Write-Host 'PASS service stopped and removed'
+          exit 0

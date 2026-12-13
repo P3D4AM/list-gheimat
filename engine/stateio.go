@@ -64,11 +64,18 @@ func (s *Store) SaveState(st *State, rep ValidateReport) (SaveResult, error) {
         if err != nil {
                 return res, err
         }
+        /* (کشف CI ویندوز) بدون Rollback، تراکنشِ شکست‌خورده اتصال را نگه
+           می‌دارد و روی ویندوز فایل دیتابیس قفل می‌ماند. */
+        defer func() {
+                if err != nil {
+                        _ = tx.Rollback()
+                }
+        }()
         res, err = saveStateTx(tx, s.root, st, rep)
         if err != nil {
                 return res, err
         }
-        if err := tx.Commit(); err != nil {
+        if err = tx.Commit(); err != nil {
                 return res, err
         }
         return res, nil
