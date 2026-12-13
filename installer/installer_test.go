@@ -11,6 +11,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -594,4 +595,127 @@ func TestStopEngineWithoutEngineIsHarmless(t *testing.T) {
 		[]byte(`{"port":59999,"pid":1,"token":"abc"}`), 0o644)
 	_ = requestEngineStop(filepath.Join(root, "Data")) /* فقط نباید hang کند */
 	time.Sleep(50 * time.Millisecond)
+}
+
+/* ---------- (مأموریت ۱۰) تزریق شکست در نقاط حساس نصب ---------- */
+
+/* شکست ساخت Rollback → ارتقا متوقف؛ نسخهٔ قبلی و داده‌ها دست‌نخورده */
+func TestUpgradeStopsWhenRollbackFails(t *testing.T) {
+        root := fakeInstallRoot(t)
+        simulateV15Install(t, root) /* نصب قدیمی + دادهٔ واقعی */
+        withPayload(t, makeZip(t, map[string]string{
+                "ListGheimat/ListGheimat.exe": "ENGINE-NEW-BIN",
+                "ListGheimat/README.txt":      "README-NEW",
+        }))
+        withVerifyHook(t, okVerify)
+        oldExe := filepath.Join(root, "ListGheimat", "ListGheimat.exe")
+        if err := os.WriteFile(oldExe, []byte("ENGINE-V15-BIN"), 0o755); err != nil {
+                t.Fatal(err)
+        }
+        failRollbackCpy = func() error { return fmt.Errorf("دیسک پر است") }
+        t.Cleanup(func() { failRollbackCpy = nil })
+
+        code := runInstall(true)
+        if code != 8 {
+                t.Fatalf("شکست Rollback باید نصب را متوقف کند (کد ۸)؛ %d", code)
+        }
+        /* برنامهٔ قبلی دست‌نخورده */
+        got, err := os.ReadFile(oldExe)
+        if err != nil || string(got) != "ENGINE-V15-BIN" {
+                t.Fatalf("نسخهٔ قبلی باید دست‌نخورده بماند: %v", err)
+        }
+        /* دادهٔ کاربر هم سالم */
+        if err := verifyDataIntact(t, root); err != nil {
+                t.Fatal(err)
+        }
+}
+
+/* شکست نوشتن install.marker → بازگشت نسخهٔ قبلی و توقف (کد ۹) */
+func TestInstallStopsWhenMarkerFails(t *testing.T) {
+        root := fakeInstallRoot(t)
+        simulateV15Install(t, root)
+        withPayload(t, makeZip(t, map[string]string{
+                "ListGheimat/ListGheimat.exe": "ENGINE-NEW-BIN",
+                "ListGheimat/README.txt":      "README-NEW",
+        }))
+        withVerifyHook(t, okVerify)
+        failMarkerWrite = func() error { return fmt.Errorf("دسترسی نوشتن ناموفق") }
+        t.Cleanup(func() { failMarkerWrite = nil })
+
+        code := runInstall(true)
+        if code != 9 {
+                t.Fatalf("شکست marker باید نصب را متوقف کند (کد ۹)؛ %d", code)
+        }
+        /* نسخهٔ قبلی بازگردانده شده (بازهٔ marker → markerFailed → rollback کپی) */
+        app, _ := appDir()
+        exe := filepath.Join(app, "ListGheimat.exe")
+        got, err := os.ReadFile(exe)
+        if err != nil {
+                t.Fatalf("بعد از بازگشت، EXE باید موجود باشد: %v", err)
+        }
+        if string(got) != "ENGINE-V15-BIN" {
+                t.Fatalf("نسخهٔ قبلی بازگردانده نشد؛ محتوا=%q", string(got)[:min(20, len(string(got)))])
+        }
+        if err := verifyDataIntact(t, root); err != nil {
+                t.Fatal(err)
+        }
+}
+
+/* موتور همچنان زنده → نصب اصلاً شروع تعویض فایل نمی‌کند (کد ۷) */
+func TestInstallAbortsWhenEngineStillRunning(t *testing.T) {
+        root := fakeInstallRoot(t)
+        simulateV15Install(t, root)
+        withPayload(t, makeZip(t, map[string]string{
+                "ListGheimat/ListGheimat.exe": "ENGINE-NEW-BIN",
+        }))
+        withVerifyHook(t, okVerify)
+        forceAliveAfter = func() bool { return true }
+        t.Cleanup(func() { forceAliveAfter = nil })
+
+        code := runInstall(true)
+        if code != 7 {
+                t.Fatalf("موتور زنده باید نصب را متوقف کند (کد ۷)؛ %d", code)
+        }
+        /* هیچ فایلی از برنامهٔ قبلی نباید تغییر/حذف شده باشد */
+        app, _ := appDir()
+        if _, err := os.Stat(filepath.Join(app, "ListGheimat.exe")); err != nil {
+                t.Fatal("فایل اجرایی قبلی نباید حذف شده باشد")
+        }
+        if err := verifyDataIntact(t, root); err != nil {
+                t.Fatal(err)
+        }
+}
+
+/* صحت یکپارچگی داده‌های واقعی — در هر یک از دو مسیر ممکن (legacy یا مرجع).
+   مهاجرتِ مسیر بخشی از نصب موفق است؛ آنچه نباید رخ دهد «گم شدن/تغییر» داده است. */
+func verifyDataIntact(t *testing.T, root string) error {
+        t.Helper()
+        app, _ := appDir()
+        canonical, _ := dataRoot()
+        want := map[string]string{
+                "database/list-gheimat.db":   "SQLITE-USER-DATA-1404",
+                "images/products/laptop.jpg": "JPEG-BYTES-1",
+                "images/company/logo.png":   "PNG-LOGO",
+        }
+        for _, base := range []string{filepath.Join(app, "Data"), canonical} {
+                allOK := true
+                for rel, content := range want {
+                        b, err := os.ReadFile(filepath.Join(base, filepath.FromSlash(rel)))
+                        if err != nil || string(b) != content {
+                                allOK = false
+                                break
+                        }
+                }
+                if allOK {
+                        return nil
+                }
+        }
+        return fmt.Errorf("داده‌های واقعی کاربر در هیچ‌یک از مسیرهای ممکن سالم نیست")
+}
+
+func min(a, b int) int {
+        if a < b {
+                return a
+        }
+        return b
 }
