@@ -416,15 +416,21 @@ var LAYOUT_NAMES = { table: 'جدولی', cards: 'کارتی', editorial: 'مج�
 function renderTplGallery() {
   var g = $('tplGallery');
   var html = '';
+  var seasonPick = T.seasonalPickId ? T.seasonalPickId() : null;
   T.all().forEach(function (t) {
     var active = state.settings.template === t.id;
     var thumb = T.thumbOf(t.id);
     var bgStyle = thumb
       ? 'background-image:url(\'' + thumb + '\')'
       : 'background:' + T.fallbackBgCss(t);
+    /* v1.5.0 (بخش ۵): برچسب «پیشنهاد فصل» فقط روی تم فصل جاری — ترتیب گالری:
+       چهار فصل اول، بعد مناسبتی‌ها، بعد تجاری؛ انتخاب تمی ترتیب را عوض نمی‌کند */
+    var seasonChip = (seasonPick && t.id === seasonPick)
+      ? '<span class="tpl-chip season" title="تم فصل جاری از تقویم شمسی — پیش‌فرض لیست‌های جدید">پیشنهاد فصل</span>'
+      : '';
     html += '<button type="button" class="tpl-card' + (active ? ' active' : '') + '" data-tpl="' + t.id + '" title="' + esc(t.desc) + '">' +
       '<span class="tpl-thumb" style="' + bgStyle + '"></span>' +
-      '<span class="tpl-info"><span class="tpl-name">' + esc(t.name) +
+      '<span class="tpl-info"><span class="tpl-name">' + esc(t.name) + seasonChip +
       (t.dark ? '<span class="tpl-chip dark">تیره</span>' : '') + '</span>' +
       '<span class="tpl-desc">' + esc(t.desc) + '</span>' +
       '<span class="tpl-chips"><span class="tpl-chip">' + (LAYOUT_NAMES[t.layouts.preferred] || '') + '</span>' +
@@ -1092,12 +1098,10 @@ function bindMisc() {
     var f = this.files[0]; this.value = '';
     if (f) restoreJSON(f);
   });
-  $('btnHelp').addEventListener('click', function () { $('helpBack').classList.add('open'); });
-  $('helpClose').addEventListener('click', function () { $('helpBack').classList.remove('open'); });
-  $('helpBack').addEventListener('click', function (e) { if (e.target === this) this.classList.remove('open'); });
+  /* v1.5.0: مرکز راهنما + آموزش اولین اجرا — همهٔ اتصال‌ها در help.js */
   $('confirmCancel').addEventListener('click', function () { $('confirmBack').classList.remove('open'); });
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') { $('helpBack').classList.remove('open'); $('prodBack').classList.remove('open'); $('confirmBack').classList.remove('open'); setStudioPanel(false); }
+    if (e.key === 'Escape') { $('prodBack').classList.remove('open'); $('confirmBack').classList.remove('open'); setStudioPanel(false); }
   });
   qa('.tab-btn').forEach(function (b) { b.addEventListener('click', function () { switchTab(b.dataset.tab); }); });
 }
@@ -1206,7 +1210,68 @@ function applyEngineMode() {
     if (el) el.hidden = false;
   });
   refreshPortableStatus();
+  initEngineStatusUI();
+  initAutostartToggle();
 }
+
+/* ---------- v1.5.0 (بخش ۲ و ۴): وضعیت زندهٔ موتور + اتصال مجدد خودکار ---------- */
+function initEngineStatusUI() {
+  updateEngineChip('connected');
+  Store.watchEngine(function (status, info) {
+    updateEngineChip(status, info);
+    var banner = document.getElementById('engineBanner');
+    if (status === 'disconnected') {
+      if (banner) banner.hidden = false;
+    } else {
+      if (banner) banner.hidden = true;
+      toast('اتصال موتور دوباره برقرار شد.', 'ok', 2600);
+      refreshPortableStatus();
+      flushPendingSave();
+    }
+  });
+}
+
+function updateEngineChip(status, info) {
+  var badge = document.getElementById('modeBadge');
+  if (!badge) return;
+  info = info || Store.engineInfo || {};
+  if (status === 'disconnected') {
+    badge.textContent = '· پرتابل — موتور قطع';
+    badge.classList.add('engine-down');
+    badge.title = 'موتور محلی موقتاً در دسترس نیست؛ پایشگر خودکار دوباره وصل می‌شود.';
+  } else {
+    badge.textContent = '· پرتابل — موتور فعال';
+    badge.classList.remove('engine-down');
+    var up = info.uptimeSec ? Math.floor(info.uptimeSec / 60) : null;
+    badge.title = 'ذخیره‌سازی در پوشهٔ Data (SQLite) — موتور محلی فعال روی پورت '
+      + (info.port || '—') + (up !== null ? ' (مجموع ' + U.faDigits(up) + ' دقیقه)' : '')
+      + '. بستن تب مرورگر موتور را خاموش نمی‌کند؛ برای خروج کامل از آیکون کنار ساعت (ویندوز) یا دستور --exit استفاده کنید.';
+  }
+}
+
+/* ---------- v1.5.0 (بخش ۴): کلید «اجرای خودکار با ورود به ویندوز» ---------- */
+function initAutostartToggle() {
+  var row = document.getElementById('autostartRow');
+  var cb = document.getElementById('autostartToggle');
+  if (!row || !cb || cb.dataset.bound === '1') return;
+  cb.dataset.bound = '1';
+  Store.prefs().then(function (p) {
+    if (!p || !p.autostartSupported) return; /* لینوکس/تست: کلید پنهان می‌ماند */
+    row.hidden = false;
+    cb.checked = !!p.autostart;
+    cb.addEventListener('change', function () {
+      Store.setPrefs({ autostart: cb.checked }).then(function () {
+        toast(cb.checked
+          ? 'برنامه با ورود به ویندوز خودکار اجرا می‌شود و آیکونش کنار ساعت می‌نشیند.'
+          : 'اجرای خودکار با ویندوز خاموش شد.', 'ok', 3600);
+      }).catch(function (e) {
+        cb.checked = !cb.checked;
+        toast('تنظیم اجرای خودکار ناموفق بود: ' + (e && e.message ? e.message : 'خطای نامشخص'), 'err', 4500);
+      });
+    });
+  }).catch(function () { });
+}
+
 function refreshPortableStatus() {
   if (Store.mode !== 'engine') return;
   Store.migrationStatus().then(function (s) {
@@ -1285,5 +1350,7 @@ function refreshPortableStatus() {
   renderAll();
   switchTab('company');
   document.title = 'لیست قیمت‌ساز';
+  /* v1.5.0 (بخش ۶): مرکز راهنما + آموزش اولین اجرا */
+  if (window.LGHelp) window.LGHelp.mount();
   if (Store.mode === 'engine') { applyEngineMode(); Store.startHeartbeat(); }
 })();

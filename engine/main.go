@@ -1,350 +1,609 @@
-// ListGheimat Local Engine — موتور محلی نسخهٔ Portable (فاز ۲ مأموریت)
+// ListGheimat Local Engine — موتور محلی نسخهٔ Portable
 //
 // یک باینری مستقل که:
 //   - رابط کاربری (HTML تک‌فایل، حالت engine) را روی 127.0.0.1 سرو می‌کند
 //   - داده‌ها را در SQLite (Data/database/list-gheimat.db) نگه می‌دارد
 //   - عکس‌ها/پیوست‌ها را به‌صورت فایل واقعی در پوشهٔ Data ذخیره می‌کند
 //   - فقط روی Loopback گوش می‌دهد و هیچ درخواست خروجی انجام نمی‌دهد
-//   - با بسته‌شدن تب برنامه (قطع نبض) به‌صورت تمیز متوقف می‌شود
+//
+// v1.5.0 (مأموریت بخش ۲ و ۴) — بازطراحی چرخهٔ حیات:
+//   ❌ قدیم: نبض UI «قید بقای» موتور بود → مرورگر تب را در پس‌زمینه می‌بست/کند می‌کرد،
+//      فاصلهٔ نبض از ۴۵ ثانیه می‌گذشت و موتور خودش را می‌بست؛ پورت بعدی هم تصادفی
+//      بود و کاربر ناچار بود EXE را دوباره باز کند. (ریشهٔ اصلی «خاموشی بی‌کاری»)
+//   ✅ جدید:
+//      1) نبض فقط «پایش» است — موتور با بی‌کاری/پس‌زمینه‌شدن تب هرگز بسته نمی‌شود.
+//      2) اجرای عادی = ناظر (Supervisor) + موتور؛ کرش موتور → راه‌اندازی مجدد خودکار
+//         با backoff؛ مرگ ناظر → مرگ موتور (بدون فرایند یتیم: Pdeathsig / Job Object).
+//      3) پورت پایدار (پیش‌فرض 47699) تا جایی که آزاد باشد → آدرس برنامه بین دو اجرا
+//         ثابت می‌ماند و تب‌های باز خودکار وصل می‌شوند.
+//      4) خروج کامل فقط با تصمیم صریح کاربر: منوی ترِی ویندوز یا پرچم «--exit».
+//      5) همهٔ رویدادهای چرخهٔ حیات (اتصال/قطع UI، راه‌اندازی مجدد، جای‌به‌جایی پورت)
+//         در logs/engine.log ثبت می‌شوند.
 //
 // فقط با جابه‌جایی کل پوشهٔ برنامه، همهٔ اطلاعات هم همراه آن منتقل می‌شود.
 package main
 
 import (
-	"context"
-	"encoding/json"
-	"flag"
-	"fmt"
-	"log"
-	"net"
-	"net/http"
-	"os"
-	"os/exec"
-	"os/signal"
-	"path/filepath"
-	"runtime"
-
-	"strconv"
-	"sync"
-	"syscall"
-	"time"
+        "context"
+        "crypto/rand"
+        "encoding/hex"
+        "encoding/json"
+        "flag"
+        "fmt"
+        "log"
+        "net"
+        "net/http"
+        "os"
+        "os/exec"
+        "os/signal"
+        "path/filepath"
+        "runtime"
+        "strconv"
+        "sync"
+        "sync/atomic"
+        "syscall"
+        "time"
 )
 
 const (
-	EngineVersion = "1.2.0-rc.2"
-	AppVersion    = "1.2.0-rc.2"
-	APIVersion    = 1
-	LockName      = "engine.lock"
-	// پس از آخرین نبض UI، حداکثر این مدت صبر و سپس خروج تمیز
-	DefaultIdleTimeout = 45 * time.Second
-	// در صورت باز نشدن مرورگر، موتور حداکثر این مدت سرپا می‌ماند
-	NoBrowserLifetime = 15 * time.Minute
+        EngineVersion = "1.5.0"
+        AppVersion    = "1.5.0"
+        APIVersion    = 1
+        LockName      = "engine.lock"
+        // v1.5.0: پیش‌فرض «بدون خروج خودکار» — موتور تا خروج صریح کاربر روشن می‌ماند.
+        // (پرچم --idle-timeout فقط برای تست معنا دارد: N>0 → خروج بعد از N ثانیه بی‌نبضی)
+        DefaultIdleTimeout = 0 * time.Second
+        // در صورت باز نشدن مرورگر (حالت --no-browser تست)، موتور حداکثر این مدت سرپا می‌ماند
+        NoBrowserLifetime = 15 * time.Minute
+        // v1.5.0: پورت پیشنهادی پایدار — اگر آزاد باشد آدرس برنامه ثابت می‌ماند؛
+        // در صورت اشغال (توسط برنامهٔ دیگری) به پورت موقت عقب‌نشینی و در لاگ ثبت می‌شود.
+        PreferredPort = 47699
+        // پس از این مدت بی‌نبضی، وضعیت UI در health «قطع» گزارش و رخداد در لاگ ثبت می‌شود
+        // (هیچ خروجی رخ نمی‌دهد — فقط پایش).
+        UIGrace = 15 * time.Second
+        // کد خروج «درخواست خاموشی از سمت کاربر» (ترِی یا --exit)؛
+        // ناظر با دیدن آن بدون راه‌اندازی مجدد، خودش هم تمام می‌شود.
+        ExitCodeRequested = 86
+        // نام برنامه در کلید Run (اجرای خودکار با ورود به ویندوز)
+        AutostartName = "ListGheimat"
 )
 
 // App نگه‌دارندهٔ اشیای به‌اشتراک‌گذاشته‌شدهٔ هندلرهاست.
 type App struct {
-	Store   *Store
-	Root    string // ریشهٔ Data (مطلق)
-	Port    int
-	LogFile *os.File
-	logg    *log.Logger
+        Store   *Store
+        Root    string // ریشهٔ Data (مطلق)
+        Port    int
+        LogFile *os.File
+        logg    *log.Logger
 
-	beatMu      sync.Mutex
-	lastBeat    time.Time
-	beatStarted bool
-	shutdown    chan struct{}
+        beatMu      sync.Mutex
+        lastBeat    time.Time
+        beatStarted bool
+        uiLost      bool // رخداد قطع/برگشت UI فقط یک‌بار بین دو گذار ثبت شود
+        startedAt   time.Time
+
+        token    string // توکن درخواست خاموشی (فایل قفل) — فقط فرایندهای محلی معتبر
+        restarts int    // شمار راه‌اندازی‌های مجدد ناظر (سلامت در health)
+
+        shutdown        chan struct{}
+        shutdownReqFlag int32 // 1 = درخواست خاموشی صریح (API/ترِی) → کد خروج ExitCodeRequested
 }
 
 /* ثبت نبض — از چند goroutine فراخوانی می‌شود (هندلر HTTP) */
 func (a *App) beat() {
-	a.beatMu.Lock()
-	a.lastBeat = time.Now()
-	a.beatStarted = true
-	a.beatMu.Unlock()
+        a.beatMu.Lock()
+        wasLost := a.uiLost
+        a.lastBeat = time.Now()
+        a.beatStarted = true
+        a.uiLost = false
+        a.beatMu.Unlock()
+        if wasLost {
+                a.Logf("ارتباط UI برگشت")
+        }
 }
 
-/* وضعیت نبض — خواندن امن از حلقهٔ اصلی */
+/* وضعیت نبض — خواندن امن */
 func (a *App) beatStatus() (time.Time, bool) {
-	a.beatMu.Lock()
-	defer a.beatMu.Unlock()
-	return a.lastBeat, a.beatStarted
+        a.beatMu.Lock()
+        defer a.beatMu.Unlock()
+        return a.lastBeat, a.beatStarted
+}
+
+/* وضعیت اتصال UI برای health */
+func (a *App) uiConnected() bool {
+        last, started := a.beatStatus()
+        return started && time.Since(last) < UIGrace
+}
+
+func (a *App) shutdownRequested() bool { return atomic.LoadInt32(&a.shutdownReqFlag) == 1 }
+func (a *App) markShutdownRequested()  { atomic.StoreInt32(&a.shutdownReqFlag, 1) }
+
+/* رخداد قطع UI — فقط گزارش؛ موتور روشن می‌ماند (بخش ۲) */
+func (a *App) noteUILost() {
+        a.beatMu.Lock()
+        a.uiLost = true
+        a.beatMu.Unlock()
+        a.Logf("نبض UI بیش از %s قطع است — موتور روشن می‌ماند (خروج فقط با «خروج کامل»)", UIGrace)
+}
+
+func (a *App) uiLostFlag() bool {
+        a.beatMu.Lock()
+        defer a.beatMu.Unlock()
+        return a.uiLost
 }
 
 func (a *App) Logf(format string, args ...interface{}) {
-	a.logg.Printf(format, args...)
+        a.logg.Printf(format, args...)
 }
 
 func main() {
-	attachParentConsole() /* ویندوز: اگر از cmd اجرا شده، خروجی متن قابل دیدن باشد */
-	var (
-		portFlag   = flag.Int("port", 0, "پورت شنود (۰ = انتخاب خودکار)")
-		dataFlag   = flag.String("data", "", "پوشهٔ Data (پیش‌فرض: کنار فایل اجرایی)")
-		noBrowser  = flag.Bool("no-browser", false, "مرورگر را خودکار باز نکن (تست)")
-		idleFlag   = flag.Int("idle-timeout", 0, "خروج بعد از N ثانیه بی‌نبضی؛ 0 = بدون خروج خودکار (تست)")
-		showVer    = flag.Bool("version", false, "نمایش نسخه و خروج")
-		restoreFlg = flag.String("restore", "", "بازیابی فایل ZIP به پوشهٔ Data و خروج (بدون UI)")
-	)
-	flag.Parse()
+        attachParentConsole() /* ویندوز: اگر از cmd اجرا شده، خروجی متن قابل دیدن باشد */
+        var (
+                portFlag    = flag.Int("port", 0, "پورت شنود (۰ = پورت پایدار پیشنهادی، در صورت اشغال: خودکار)")
+                dataFlag    = flag.String("data", "", "پوشهٔ Data (پیش‌فرض: کنار فایل اجرایی)")
+                noBrowser   = flag.Bool("no-browser", false, "مرورگر را خودکار باز نکن (تست)")
+                idleFlag    = flag.Int("idle-timeout", 0, "خروج بعد از N ثانیه بی‌نبضی؛ 0/منفی = بدون خروج خودکار (پیش‌فرض). پرچم قدیمی؛ فقط برای تست")
+                serveFlg    = flag.Bool("serve", false, "اجرای خودِ موتور (فرایند فرزند ناظر — معمولاً خودکار)")
+                exitFlg     = flag.Bool("exit", false, "خاموشی تمیز موتورِ در حال اجرا (منوی ترِی هم همین کار را می‌کند)")
+                autostarted = flag.Bool("autostarted", false, "شروع با ورود به ویندوز: مرورگر باز نشود تا کاربر خودش میان‌بر را بزند")
+                restartsFlg = flag.Int("restarts", 0, "درونی: شمار راه‌اندازی‌های مجدد (ناظر پاس می‌دهد)")
+                showVer     = flag.Bool("version", false, "نمایش نسخه و خروج")
+                restoreFlg  = flag.String("restore", "", "بازیابی فایل ZIP به پوشهٔ Data و خروج (بدون UI)")
+                importFlg   = flag.String("import-data", "", "کپی پوشهٔ Data از نسخهٔ Portable به Data خالی همین برنامه (نصب‌شده) و خروج")
+                purgeFlg    = flag.Bool("purge-data", false, "همراه --exit: حذف کامل پوشهٔ Data پس از خاموشی (خطرناک — همراه با هشدار در لاگ)")
+                yesFlg      = flag.Bool("yes", false, "تأیید صریح برای عمل‌های مخرب (مثل --purge-data)")
+        )
+        flag.Parse()
 
-	if *showVer {
-		fmt.Printf("ListGheimat Engine %s (app %s, api %d, go %s)\n", EngineVersion, AppVersion, APIVersion, runtime.Version())
-		return
-	}
+        if *showVer {
+                fmt.Printf("ListGheimat Engine %s (app %s, api %d, go %s)\n", EngineVersion, AppVersion, APIVersion, runtime.Version())
+                return
+        }
 
-	// ریشهٔ Data: کنار فایل اجرایی (قابل‌حمل — مستقل از cwd و پروفایل کاربر)
-	root, err := resolveDataRoot(*dataFlag)
-	if err != nil {
-		fatalStartup(err)
-	}
-	if err := ensureDataDirs(root); err != nil {
-		fatalStartup(fmt.Errorf("ساخت پوشه‌های Data ناموفق: %w\n(پوشهٔ برنامه باید قابل‌نوشتن باشد؛ از Program Files استفاده نکنید)", err))
-	}
+        // ریشهٔ Data: کنار فایل اجرایی (قابل‌حمل — مستقل از cwd و پروفایل کاربر)
+        root, err := resolveDataRoot(*dataFlag)
+        if err != nil {
+                fatalStartup(err)
+        }
+        if err := ensureDataDirs(root); err != nil {
+                fatalStartup(fmt.Errorf("ساخت پوشه‌های Data ناموفق: %w\n(پوشهٔ برنامه باید قابل‌نوشتن باشد؛ از Program Files استفاده نکنید)", err))
+        }
 
-	app := &App{Root: root, shutdown: make(chan struct{})}
-	if err := app.setupLog(); err != nil {
-		fatalStartup(err)
-	}
-	app.Logf("== ListGheimat Engine %s | data=%s", EngineVersion, root)
+        app := &App{Root: root, shutdown: make(chan struct{}), startedAt: time.Now(), restarts: *restartsFlg}
+        if err := app.setupLog(); err != nil {
+                fatalStartup(err)
+        }
+        app.Logf("== ListGheimat Engine %s | data=%s | pid=%d", EngineVersion, root, os.Getpid())
 
-	// حالت بازیابی خط فرمان (دادهٔ خراب → بدون UI بازیابی کنید)
-	if *restoreFlg != "" {
-		res, rerr := CLIRestore(root, *restoreFlg, app.logg)
-		/* نتیجه همیشه در فایل هم نوشته می‌شود (حالت GUI ویندوز کنسول ندارد) */
-		resultPath := filepath.Join(root, "RESTORE-RESULT.txt")
-		if rerr != nil {
-			_ = os.WriteFile(resultPath, []byte("ListGheimat Engine "+EngineVersion+"\n\nبازیابی ناموفق:\n"+rerr.Error()+"\n"), 0o644)
-			fmt.Fprintln(os.Stderr, "بازیابی ناموفق:", rerr)
-			fmt.Fprintln(os.Stderr, "(نتیجه در فایل RESTORE-RESULT.txt هم نوشته شد)")
-			os.Exit(1)
-		}
-		_ = os.WriteFile(resultPath, []byte(fmt.Sprintf(
-			"ListGheimat Engine %s\n\nبازیابی موفق.\nمحصولات: %d — دسته‌ها: %d — فایل‌های عکس: %d\nپشتیبان پیش از بازیابی: %s\n",
-			EngineVersion, res.Products, res.Categories, res.Files, res.PreRestore)), 0o644)
-		fmt.Println("بازیابی موفق:", res)
-		return
-	}
+        /* حالت بازیابی خط فرمان (دادهٔ خراب → بدون UI بازیابی کنید) */
+        if *restoreFlg != "" {
+                res, rerr := CLIRestore(root, *restoreFlg, app.logg)
+                resultPath := filepath.Join(root, "RESTORE-RESULT.txt")
+                if rerr != nil {
+                        _ = os.WriteFile(resultPath, []byte("ListGheimat Engine "+EngineVersion+"\n\nبازیابی ناموفق:\n"+rerr.Error()+"\n"), 0o644)
+                        fmt.Fprintln(os.Stderr, "بازیابی ناموفق:", rerr)
+                        fmt.Fprintln(os.Stderr, "(نتیجه در فایل RESTORE-RESULT.txt هم نوشته شد)")
+                        os.Exit(1)
+                }
+                _ = os.WriteFile(resultPath, []byte(fmt.Sprintf(
+                        "ListGheimat Engine %s\n\nبازیابی موفق.\nمحصولات: %d — دسته‌ها: %d — فایل‌های عکس: %d\nپشتیبان پیش از بازیابی: %s\n",
+                        EngineVersion, res.Products, res.Categories, res.Files, res.PreRestore)), 0o644)
+                fmt.Println("بازیابی موفق:", res)
+                return
+        }
 
-	// هماهنگی چند‌نمونه: اگر موتور زنده‌ای روی همین Data در حال کار است، فقط مرورگر را باز کن
-	if url, ok := reuseRunningEngine(root, app.logg); ok {
-		fmt.Println("READY reuse " + url)
-		openBrowser(url, app.logg)
-		return
-	}
+        /* وارد‌کردن دادهٔ نسخهٔ Portable به نسخهٔ نصب‌شده (بخش ۳ مأموریت) */
+        if *importFlg != "" {
+                if err := importDataFolder(root, *importFlg, app.logg); err != nil {
+                        fmt.Fprintln(os.Stderr, "وارد‌کردن داده ناموفق:", err)
+                        os.Exit(1)
+                }
+                return
+        }
 
-	// دیتابیس
-	store, err := openStore(root, app.logg)
-	if err != nil {
-		/* خرابی دیتابیس: هرگز بازنویسی بی‌سروصدا نمی‌کنیم */
-		app.Logf("خطای دیتابیس: %v", err)
-		writeStartupError(root, "پایگاه دادهٔ SQLite قابل بازکردن نیست (خرابی یا عدم دسترسی).\n"+
-			"داده‌های شما حذف نشده‌اند. بازیابی از پشتیبان:\n"+
-			"  ListGheimat.exe --restore <فایل-پشتیبان.zip>\n"+
-			"جزئیات: "+err.Error())
-		fmt.Fprintln(os.Stderr, "پایگاه داده باز نمی‌شود؛ فایل STARTUP-ERROR.txt را ببینید.")
-		os.Exit(2)
-	}
-	app.Store = store
+        /* خروج صریح کاربر: موتورِ در حال اجرا را تمیز خاموش کن (بخش ۴) */
+        if *exitFlg {
+                requestEngineExit(root, app.logg)
+                if *purgeFlg {
+                        if !*yesFlg {
+                                fmt.Fprintln(os.Stderr, "حذف کامل داده‌ها نیازمند تأیید است: --exit --purge-data --yes")
+                                os.Exit(1)
+                        }
+                        app.Logf("حذف کامل پوشهٔ Data (درخواست صریح کاربر): %s", root)
+                        if err := os.RemoveAll(root); err != nil {
+                                fmt.Fprintln(os.Stderr, "حذف Data ناموفق:", err)
+                                os.Exit(1)
+                        }
+                        fmt.Println("پوشهٔ Data کامل حذف شد.")
+                }
+                return
+        }
 
-	// درگاه شبکه — فقط Loopback
-	addr := "127.0.0.1:" + strconv.Itoa(*portFlag)
-	ln, err := net.Listen("tcp", addr)
-	if err != nil {
-		store.Close()
-		fatalStartup(fmt.Errorf("گرفتن پورت ناموفق: %w", err))
-	}
-	app.Port = ln.Addr().(*net.TCPAddr).Port
+        /* انتخاب مسیر: موتور مستقیم (فرزند ناظر) یا خودِ ناظر (اجرای عادی) */
+        if *serveFlg {
+                os.Exit(runEngine(app, root, *portFlag, *noBrowser, *autostarted, *idleFlag))
+        }
+        os.Exit(runSupervisor(app, root, supervisorFlags{
+                Port:        *portFlag,
+                NoBrowser:   *noBrowser,
+                Autostarted: *autostarted,
+                IdleTimeout: *idleFlag,
+        }))
+}
 
-	// قفل/نشانی
-	lock := LockInfo{Port: app.Port, PID: os.Getpid(), Started: time.Now().Format(time.RFC3339)}
-	if err := writeLock(root, lock); err != nil {
-		store.Close()
-		fatalStartup(fmt.Errorf("نوشتن قفل ناموفق: %w", err))
-	}
+/* ---------- اجرای موتور (فرایند فرزند) ---------- */
 
-	srv := &http.Server{Handler: app.buildHandler()}
+func runEngine(app *App, root string, portFlag int, noBrowser, autostarted bool, idleFlag int) int {
+        /* هماهنگی چندنمونه: اگر موتور زنده‌ای روی همین Data در حال کار است، خارج شو.
+           (ناظر همین را قبل از ساخت فرزند چک می‌کند — این لایهٔ دوم است.) */
+        if url, ok := reuseRunningEngine(root, app.logg); ok {
+                fmt.Println("READY reuse " + url)
+                return 0
+        }
 
-	go func() {
-		if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
-			app.Logf("خطای سرور: %v", err)
-			close(app.shutdown)
-		}
-	}()
+        /* قفل موازی‌سازی: فقط یک موتور روی هر Data (دفاع در برابر دو ناظر هم‌زمان).
+           flock با مرگ فرایند آزاد می‌شود — یتیم/کهنه نمی‌ماند. */
+        guard, err := acquireDataGuard(root)
+        if err != nil {
+                writeStartupError(root, "یک نمونهٔ دیگر از موتور روی همین پوشهٔ Data فعال است.\n"+
+                        "اگر فکر می‌کنید خطاست، چند ثانیه بعد دوباره امتحان کنید.")
+                fmt.Fprintln(os.Stderr, "قفل Data گرفته نشد:", err)
+                return 3
+        }
+        defer releaseDataGuard(guard)
 
-	url := fmt.Sprintf("http://127.0.0.1:%d/", app.Port)
-	app.Logf("سرور آماده روی %s", url)
-	fmt.Printf("READY {\"port\":%d}\n", app.Port) // قابل‌خواندن برای تست‌ها
+        // دیتابیس
+        store, err := openStore(root, app.logg)
+        if err != nil {
+                /* خرابی دیتابیس: هرگز بازنویسی بی‌سروصدا نمی‌کنیم */
+                app.Logf("خطای دیتابیس: %v", err)
+                writeStartupError(root, "پایگاه دادهٔ SQLite قابل بازکردن نیست (خرابی یا عدم دسترسی).\n"+
+                        "داده‌های شما حذف نشده‌اند. بازیابی از پشتیبان:\n"+
+                        "  ListGheimat.exe --restore <فایل-پشتیبان.zip>\n"+
+                        "جزئیات: "+err.Error())
+                fmt.Fprintln(os.Stderr, "پایگاه داده باز نمی‌شود؛ فایل STARTUP-ERROR.txt را ببینید.")
+                return 2
+        }
+        app.Store = store
 
-	if !*noBrowser {
-		openBrowser(url, app.logg)
-	} else {
-		/* در حالت بدون مرورگر، بعد از مهلت طولانی خودکار بسته شو */
-		go func() {
-			time.Sleep(NoBrowserLifetime)
-			select {
-			case <-app.shutdown:
-			default:
-				app.Logf("خروج خودکار (بدون مرورگر و بدون نبض)")
-				close(app.shutdown)
-			}
-		}()
-	}
+        /* درگاه شبکه — فقط Loopback.
+           پورت پایدار (بخش ۲): اول پورت پیشنهادی (preferences.json یا 47699)؛
+           اگر مشغول بود (برنامهٔ دیگر)، پورت موقت + ثبت در لاگ. */
+        ln, stable, err := listenStable(portFlag, root, app.logg)
+        if err != nil {
+                store.Close()
+                fatalStartup(fmt.Errorf("گرفتن پورت ناموفق: %w", err))
+                return 3
+        }
+        app.Port = ln.Addr().(*net.TCPAddr).Port
+        app.token = newToken()
 
-	// خروج تمیز: سیگنال یا قطع نبض
-	sigCh := make(chan os.Signal, 1)
-	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
-	idleTimeout := DefaultIdleTimeout
-	if *idleFlag > 0 {
-		idleTimeout = time.Duration(*idleFlag) * time.Second
-	} else if *idleFlag < 0 {
-		idleTimeout = 0 // بدون خروج خودکار
-	}
+        /* قفل/نشانی: نشانی موتور زنده برای همهٔ فرایندهای محلی (خاموشی/بازکردن دوباره) */
+        lock := LockInfo{
+                Port:          app.Port,
+                PID:           os.Getpid(),
+                Started:       time.Now().Format(time.RFC3339),
+                Token:         app.token,
+                SupervisorPID: supervisorPIDFromEnv(),
+        }
+        if err := writeLock(root, lock); err != nil {
+                store.Close()
+                fatalStartup(fmt.Errorf("نوشتن قفل ناموفق: %w", err))
+                return 3
+        }
 
-	tick := time.NewTicker(2 * time.Second)
-	defer tick.Stop()
-	for {
-		select {
-		case <-sigCh:
-			app.Logf("سیگنال خروج دریافت شد")
-			goto done
-		case <-app.shutdown:
-			goto done
-		case <-tick.C:
-			lastBeat, started := app.beatStatus()
-			if idleTimeout > 0 && started && time.Since(lastBeat) > idleTimeout {
-				app.Logf("نبض UI قطع شد — خروج تمیز")
-				goto done
-			}
-		}
-	}
-done:
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	_ = srv.Shutdown(ctx)
-	store.Close()
-	_ = os.Remove(filepath.Join(root, LockName))
-	app.Logf("موتور بسته شد.")
+        srv := &http.Server{Handler: app.buildHandler()}
+
+        go func() {
+                if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
+                        app.Logf("خطای سرور: %v", err)
+                        close(app.shutdown)
+                }
+        }()
+
+        url := fmt.Sprintf("http://127.0.0.1:%d/", app.Port)
+        if stable {
+                app.Logf("سرور آماده روی %s (پورت پایدار)", url)
+        } else {
+                app.Logf("سرور آماده روی %s (پورت موقت — پورت پیشنهادی مشغول بود)", url)
+        }
+        fmt.Printf("READY {\"port\":%d}\n", app.Port) // قابل‌خواندن برای تست‌ها و ناظر
+
+        if !noBrowser && !autostarted {
+                openBrowser(url, app.logg)
+        }
+
+        /* حالت تست (--no-browser بدون نبض): بعد از مهلت طولانی خودکار بسته شو.
+           حالت --autostarted (شروع با ویندوز): مرورگر باز نمی‌شود اما موتور روشن می‌ماند
+           تا کاربر روی میان‌بر کلیک کند. */
+        if noBrowser {
+                go func() {
+                        time.Sleep(NoBrowserLifetime)
+                        select {
+                        case <-app.shutdown:
+                        default:
+                                app.Logf("خروج خودکار (حالت بدون مرورگر و بدون نبض — فقط حالت تست)")
+                                close(app.shutdown)
+                        }
+                }()
+        }
+
+        // خروج تمیز: سیگنال، درخواست خاموشی یا (فقط با پرچم تست) بی‌نبضی
+        sigCh := make(chan os.Signal, 1)
+        signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
+        idleTimeout := DefaultIdleTimeout
+        if idleFlag > 0 {
+                idleTimeout = time.Duration(idleFlag) * time.Second
+        }
+
+        tick := time.NewTicker(2 * time.Second)
+        defer tick.Stop()
+        for {
+                select {
+                case <-sigCh:
+                        app.Logf("سیگنال خروج دریافت شد")
+                        return app.gracefulExit(srv, store, root, 0)
+                case <-app.shutdown:
+                        if app.shutdownRequested() {
+                                app.Logf("خاموشی درخواست‌شده (ترِی/--exit) — خروج تمیز")
+                                return app.gracefulExit(srv, store, root, ExitCodeRequested)
+                        }
+                        app.Logf("خطای سرور — خروج")
+                        return app.gracefulExit(srv, store, root, 1)
+                case <-tick.C:
+                        lastBeat, started := app.beatStatus()
+                        if idleTimeout > 0 && started && time.Since(lastBeat) > idleTimeout {
+                                app.Logf("نبض UI قطع شد --idle-timeout=%s — خروج تمیز (حالت تست)", idleTimeout)
+                                return app.gracefulExit(srv, store, root, 0)
+                        }
+                        if started && time.Since(lastBeat) > UIGrace && !app.uiLostFlag() {
+                                app.noteUILost()
+                        }
+                }
+        }
+}
+
+/* خاموشی تمیز: همهٔ منابع آزاد و قفل برداشته می‌شود (بخش ۲ — «بستن = خاموشی درست») */
+func (a *App) gracefulExit(srv *http.Server, store *Store, root string, code int) int {
+        ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+        defer cancel()
+        _ = srv.Shutdown(ctx)
+        store.Close()
+        _ = os.Remove(filepath.Join(root, LockName))
+        a.Logf("موتور بسته شد (کد %d).", code)
+        return code
+}
+
+/* ---------- شنود با پورت پایدار ---------- */
+
+func listenStable(portFlag int, root string, lg *log.Logger) (net.Listener, bool, error) {
+        if portFlag > 0 {
+                ln, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(portFlag))
+                return ln, false, err
+        }
+        pref := preferredPortFromPrefs(root)
+        ln, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(pref))
+        if err == nil {
+                return ln, true, nil
+        }
+        if lg != nil {
+                lg.Printf("پورت پایدار %d مشغول است (%v) — عقب‌نشینی به پورت موقت", pref, err)
+        }
+        ln, err = net.Listen("tcp", "127.0.0.1:0")
+        return ln, false, err
+}
+
+/* preferences.json: preferredPort قابل ویرایش توسط کاربر است */
+func preferredPortFromPrefs(root string) int {
+        b, err := os.ReadFile(filepath.Join(root, "settings", "preferences.json"))
+        if err != nil {
+                return PreferredPort
+        }
+        var m map[string]interface{}
+        if json.Unmarshal(b, &m) != nil {
+                return PreferredPort
+        }
+        if v, ok := m["preferredPort"].(float64); ok && v >= 1024 && v <= 65535 {
+                return int(v)
+        }
+        return PreferredPort
+}
+
+func newToken() string {
+        b := make([]byte, 16)
+        _, _ = rand.Read(b)
+        return hex.EncodeToString(b)
+}
+
+func supervisorPIDFromEnv() int {
+        if v := os.Getenv("LG_SUPERVISOR_PID"); v != "" {
+                if n, err := strconv.Atoi(v); err == nil && n > 0 {
+                        return n
+                }
+        }
+        return 0
 }
 
 /* ---------- ابزارهای راه‌اندازی ---------- */
 
 func resolveDataRoot(flagVal string) (string, error) {
-	if flagVal != "" {
-		return filepath.Abs(flagVal)
-	}
-	exe, err := os.Executable()
-	if err != nil {
-		return "", err
-	}
-	exe, err = filepath.EvalSymlinks(exe)
-	if err != nil {
-		exe, _ = filepath.Abs(exe)
-	}
-	return filepath.Join(filepath.Dir(exe), "Data"), nil
+        if flagVal != "" {
+                return filepath.Abs(flagVal)
+        }
+        exe, err := os.Executable()
+        if err != nil {
+                return "", err
+        }
+        exe, err = filepath.EvalSymlinks(exe)
+        if err != nil {
+                exe, _ = filepath.Abs(exe)
+        }
+        return filepath.Join(filepath.Dir(exe), "Data"), nil
 }
 
 func ensureDataDirs(root string) error {
-	dirs := []string{
-		".",
-		"database", "settings", "backups", "exports", "logs",
-		filepath.Join("images", "products"), filepath.Join("images", "categories"),
-		filepath.Join("images", "company"), filepath.Join("images", "custom"),
-		filepath.Join("documents", "descriptions"), filepath.Join("documents", "attachments"),
-		filepath.Join("templates", "reports"), filepath.Join("templates", "custom"),
-	}
-	for _, d := range dirs {
-		if err := os.MkdirAll(filepath.Join(root, d), 0o755); err != nil {
-			return err
-		}
-	}
-	// تنظیمات اولیهٔ موتور (settings/preferences.json)
-	pref := filepath.Join(root, "settings", "preferences.json")
-	if _, err := os.Stat(pref); os.IsNotExist(err) {
-		content := fmt.Sprintf("{\n  \"engineVersion\": %q,\n  \"appVersion\": %q,\n  \"createdAt\": %q\n}\n",
-			EngineVersion, AppVersion, time.Now().UTC().Format(time.RFC3339))
-		if err := os.WriteFile(pref, []byte(content), 0o644); err != nil {
-			return err
-		}
-	}
-	return nil
+        dirs := []string{
+                ".",
+                "database", "settings", "backups", "exports", "logs",
+                filepath.Join("images", "products"), filepath.Join("images", "categories"),
+                filepath.Join("images", "company"), filepath.Join("images", "custom"),
+                filepath.Join("documents", "descriptions"), filepath.Join("documents", "attachments"),
+                filepath.Join("templates", "reports"), filepath.Join("templates", "custom"),
+        }
+        for _, d := range dirs {
+                if err := os.MkdirAll(filepath.Join(root, d), 0o755); err != nil {
+                        return err
+                }
+        }
+        /* تنظیمات اولیهٔ موتور (settings/preferences.json) —
+           v1.5.0: preferredPort همیشه موجود تا کاربر بتواند پورت پایدار را تغییر دهد */
+        pref := filepath.Join(root, "settings", "preferences.json")
+        write := true
+        if b, err := os.ReadFile(pref); err == nil {
+                var m map[string]interface{}
+                if json.Unmarshal(b, &m) == nil {
+                        if _, has := m["preferredPort"]; !has {
+                                m["preferredPort"] = PreferredPort
+                                if nb, err := json.MarshalIndent(m, "", "  "); err == nil {
+                                        _ = os.WriteFile(pref, append(nb, '\n'), 0o644)
+                                }
+                        }
+                        write = false
+                }
+        }
+        if write {
+                content := fmt.Sprintf("{\n  \"engineVersion\": %q,\n  \"appVersion\": %q,\n  \"preferredPort\": %d,\n  \"createdAt\": %q\n}\n",
+                        EngineVersion, AppVersion, PreferredPort, time.Now().UTC().Format(time.RFC3339))
+                if err := os.WriteFile(pref, []byte(content), 0o644); err != nil {
+                        return err
+                }
+        }
+        return nil
 }
 
 func (a *App) setupLog() error {
-	f, err := os.OpenFile(filepath.Join(a.Root, "logs", "engine.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
-	if err != nil {
-		return fmt.Errorf("ساخت فایل لاگ ناموفق: %w", err)
-	}
-	a.LogFile = f
-	a.logg = log.New(f, "", log.LstdFlags|log.Lmicroseconds)
-	return nil
+        f, err := os.OpenFile(filepath.Join(a.Root, "logs", "engine.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+        if err != nil {
+                return fmt.Errorf("ساخت فایل لاگ ناموفق: %w", err)
+        }
+        a.LogFile = f
+        a.logg = log.New(f, "", log.LstdFlags|log.Lmicroseconds)
+        return nil
 }
 
-/* قفل موتور + تشخیص نمونهٔ زندهٔ قبلی روی همان Data */
+/* قفل موتور + نشانی نمونهٔ زنده روی همان Data */
 type LockInfo struct {
-	Port    int    `json:"port"`
-	PID     int    `json:"pid"`
-	Started string `json:"started"`
+        Port          int    `json:"port"`
+        PID           int    `json:"pid"`
+        Started       string `json:"started"`
+        Token         string `json:"token,omitempty"`
+        SupervisorPID int    `json:"supervisorPid,omitempty"`
 }
 
 func lockPath(root string) string { return filepath.Join(root, LockName) }
 
 func writeLock(root string, l LockInfo) error {
-	b, _ := json.Marshal(l)
-	return os.WriteFile(lockPath(root), b, 0o644)
+        b, _ := json.Marshal(l)
+        return os.WriteFile(lockPath(root), b, 0o644)
 }
 
 func reuseRunningEngine(root string, lg *log.Logger) (string, bool) {
-	b, err := os.ReadFile(lockPath(root))
-	if err != nil {
-		return "", false
-	}
-	var l LockInfo
-	if json.Unmarshal(b, &l) != nil || l.Port <= 0 {
-		return "", false
-	}
-	url := fmt.Sprintf("http://127.0.0.1:%d/api/health", l.Port)
-	client := &http.Client{Timeout: 2 * time.Second}
-	resp, err := client.Get(url)
-	if err == nil {
-		resp.Body.Close()
-		if resp.StatusCode == http.StatusOK {
-			return fmt.Sprintf("http://127.0.0.1:%d/", l.Port), true
-		}
-	}
-	/* قفل کهنه: نمونهٔ قبلی مرده */
-	_ = os.Remove(lockPath(root))
-	return "", false
+        b, err := os.ReadFile(lockPath(root))
+        if err != nil {
+                return "", false
+        }
+        var l LockInfo
+        if json.Unmarshal(b, &l) != nil || l.Port <= 0 {
+                return "", false
+        }
+        url := fmt.Sprintf("http://127.0.0.1:%d/api/health", l.Port)
+        client := &http.Client{Timeout: 2 * time.Second}
+        resp, err := client.Get(url)
+        if err == nil {
+                resp.Body.Close()
+                if resp.StatusCode == http.StatusOK {
+                        return fmt.Sprintf("http://127.0.0.1:%d/", l.Port), true
+                }
+        }
+        /* قفل کهنه: نمونهٔ قبلی مرده */
+        _ = os.Remove(lockPath(root))
+        return "", false
+}
+
+/* درخواست خاموشی تمیز موتورِ در حال اجرا (--exit و منوی ترِی) */
+func requestEngineExit(root string, lg *log.Logger) {
+        b, err := os.ReadFile(lockPath(root))
+        if err != nil {
+                fmt.Println("موتوری در حال اجرا نیست (فایل قفل یافت نشد).")
+                return
+        }
+        var l LockInfo
+        if json.Unmarshal(b, &l) != nil || l.Port <= 0 || l.Token == "" {
+                fmt.Println("موتوری در حال اجرا نیست (قفل معتبر نیست).")
+                return
+        }
+        req, _ := http.NewRequest("POST", fmt.Sprintf("http://127.0.0.1:%d/api/shutdown", l.Port), nil)
+        req.Header.Set("X-LG-Token", l.Token)
+        resp, err := (&http.Client{Timeout: 6 * time.Second}).Do(req)
+        if err != nil || resp.StatusCode != http.StatusOK {
+                if lg != nil {
+                        lg.Printf("درخواست خاموشی ناموفق: %v", err)
+                }
+                fmt.Fprintln(os.Stderr, "درخواست خاموشی ناموفق بود — موتور شاید همین حالا بسته شده است.")
+                if resp != nil {
+                        resp.Body.Close()
+                }
+                os.Exit(1)
+        }
+        resp.Body.Close()
+        if lg != nil {
+                lg.Printf("خاموشی درخواست شد (--exit)")
+        }
+        fmt.Println("موتور در حال خاموشی تمیز است…")
+        /* چند لحظه صبر تا ظاهر کاربر هم آرام بماند و ناظر جمع شود */
+        deadline := time.Now().Add(10 * time.Second)
+        for time.Now().Before(deadline) {
+                if _, ok := reuseRunningEngineOnlyHealth(root); !ok {
+                        break
+                }
+                time.Sleep(300 * time.Millisecond)
+        }
+}
+
+func reuseRunningEngineOnlyHealth(root string) (string, bool) {
+        return reuseRunningEngine(root, nil)
 }
 
 func openBrowser(url string, lg *log.Logger) {
-	var cmd *exec.Cmd
-	switch runtime.GOOS {
-	case "windows":
-		/* بدون پنجرهٔ کنسول اضافه */
-		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
-	case "darwin":
-		cmd = exec.Command("open", url)
-	default:
-		cmd = exec.Command("xdg-open", url)
-	}
-	if err := cmd.Start(); err != nil {
-		if lg != nil {
-			lg.Printf("بازکردن مرورگر ناموفق (%v) — نشانی را دستی باز کنید: %s", err, url)
-		}
-		fmt.Fprintln(os.Stderr, "نشانی را در مرورگر باز کنید:", url)
-	}
+        var cmd *exec.Cmd
+        switch runtime.GOOS {
+        case "windows":
+                /* بدون پنجرهٔ کنسول اضافه */
+                cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
+        case "darwin":
+                cmd = exec.Command("open", url)
+        default:
+                cmd = exec.Command("xdg-open", url)
+        }
+        if err := cmd.Start(); err != nil {
+                if lg != nil {
+                        lg.Printf("بازکردن مرورگر ناموفق (%v) — نشانی را دستی باز کنید: %s", err, url)
+                }
+                fmt.Fprintln(os.Stderr, "نشانی را در مرورگر باز کنید:", url)
+        }
 }
 
 /* خطای راه‌اندازی: هم در لاگ/کنسول و هم به‌صورت فایل قابل‌خواندن کنار فایل اجرایی */
 func fatalStartup(err error) {
-	fmt.Fprintln(os.Stderr, "خطای راه‌اندازی:", err)
-	if exe, e := os.Executable(); e == nil {
-		_ = os.WriteFile(filepath.Join(filepath.Dir(exe), "STARTUP-ERROR.txt"),
-			[]byte("ListGheimat Engine "+EngineVersion+"\n\n"+err.Error()+"\n"), 0o644)
-	}
-	os.Exit(3)
+        fmt.Fprintln(os.Stderr, "خطای راه‌اندازی:", err)
+        if exe, e := os.Executable(); e == nil {
+                _ = os.WriteFile(filepath.Join(filepath.Dir(exe), "STARTUP-ERROR.txt"),
+                        []byte("ListGheimat Engine "+EngineVersion+"\n\n"+err.Error()+"\n"), 0o644)
+        }
+        os.Exit(3)
 }
 
 func writeStartupError(root, msg string) {
-	path := filepath.Join(root, "STARTUP-ERROR.txt")
-	_ = os.WriteFile(path, []byte("ListGheimat Engine "+EngineVersion+"\n\n"+msg+"\n"), 0o644)
+        path := filepath.Join(root, "STARTUP-ERROR.txt")
+        _ = os.WriteFile(path, []byte("ListGheimat Engine "+EngineVersion+"\n\n"+msg+"\n"), 0o644)
 }

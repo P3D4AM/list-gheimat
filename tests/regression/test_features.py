@@ -15,6 +15,7 @@ from playwright.sync_api import sync_playwright
 
 REPO = Path(__file__).resolve().parents[2]
 URL = os.environ.get('LG_APP_URL', 'http://localhost:8099/app.html')
+URL += '?no-onboarding'  # v1.5.0: آموزش اولین اجرا در تست‌ها باز نشود
 OUT = Path(os.environ.get('LG_TEST_OUT', REPO / '.testout'))
 OUT.mkdir(parents=True, exist_ok=True)
 errors = []
@@ -501,7 +502,7 @@ def run():
            'تنظیمات تم/قالب‌بندی/چیدمان + پیکربندی تم ذخیره و بازیابی می‌شوند', str(r))
 
         # مهاجرت شناسهٔ قدیمی از URL: ?template=occasion-yalda → تم واقعی yalda-night
-        page.goto(URL + '?template=occasion-yalda&format=a4p&layout=table')
+        page.goto(URL + '&template=occasion-yalda&format=a4p&layout=table')
         page.evaluate(STATE_JS) if False else None
         page.wait_for_timeout(1200)
         r = page.evaluate("()=>({t: state.settings.template, f: state.settings.format, l: state.settings.layout})")

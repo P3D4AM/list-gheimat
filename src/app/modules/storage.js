@@ -146,8 +146,8 @@ var LGStore = (function (g) {
   };
 
   /* ---------- نبض موتور ---------- */
-  /* UI هر ۵ ثانیه نبض می‌فرستد؛ موتور بعد از قطع نبض و اتمام مهلت، خودش را
-     می‌بندد (بستن آخرین تب برنامه = خروج تمیز موتور). */
+  /* v1.5.0 (بخش ۲): نبض فقط «سیگنال پایش» است — موتور با قطع نبض بسته نمی‌شود؛
+     خروج کامل فقط از منوی ترِی یا «--exit» رخ می‌دهد. */
   st.startHeartbeat = function () {
     if (st.mode !== 'engine') return;
     var beat = function () {
@@ -159,7 +159,46 @@ var LGStore = (function (g) {
     beat();
     setInterval(beat, 5000);
     g.addEventListener('pagehide', beat);
+    /* v1.5.0: برگشت از پس‌زمینه/خواب سیستم → فوراً نبض بده (مرورگرها
+       تب‌های پس‌زمینه را کند می‌کنند؛ نبض فقط پایش است، بقا موتور به آن بسته نیست) */
+    g.addEventListener('visibilitychange', function () { if (!document.hidden) beat(); });
   };
+
+  /* ---------- پایش موتور + اتصال مجدد خودکار (بخش ۲) ----------
+   * هر ۴ ثانیه /api/health؛ دو شکست پی‌درپی → «قطع»، موفقیت → «وصل».
+   * گذار وضعیت به onChange(status, info) گزارش می‌شود؛ UI نوار «در حال اتصال
+   * مجدد» را نشان می‌دهد و با برگشتن موتور (کرش/ریکاوری) خودکار ادامه می‌دهد —
+   * بدون بازکردن دوبارهٔ EXE. */
+  st.engineStatus = 'connected';
+  st.watchEngine = function (onChange) {
+    if (st.mode !== 'engine') return;
+    var fails = 0;
+    var report = function (status, info) {
+      if (st.engineStatus === status) return;
+      st.engineStatus = status;
+      try { onChange(status, info || null); } catch (e) { }
+    };
+    var poll = function () {
+      api('GET', 'api/health').then(function (info) {
+        fails = 0;
+        st.engineInfo = info || st.engineInfo;
+        report('connected', info);
+      }).catch(function () {
+        fails++;
+        if (fails >= 2) report('disconnected', null);
+      });
+    };
+    poll();
+    setInterval(poll, 4000);
+    /* برگشت از خواب/فوکوس/شبکه: بلافاصله چک کن */
+    g.addEventListener('focus', poll);
+    g.addEventListener('online', poll);
+    g.addEventListener('visibilitychange', function () { if (!document.hidden) poll(); });
+  };
+
+  /* ---------- تنظیمات موتور (بخش ۴: اجرای خودکار با ویندوز) ---------- */
+  st.prefs = function () { return api('GET', 'api/prefs'); };
+  st.setPrefs = function (body) { return api('PUT', 'api/prefs', body); };
 
   return st;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -272,6 +272,27 @@ var TEMPLATES = [];
   });
 });
 
+/* ============ ۴٫۵) ترتیب گالری (بخش ۵ v1.5.0) ============
+ * چهار تم فصلی (بهار، تابستان، پاییز، زمستان) «همیشه» در صدر گالری‌اند؛
+ * بعد مناسبتی‌ها و بعد تجاری. این ترتیب نمایشی است و انتخابِ هر تمی
+ * (مثلاً مناسبتی) چیزی را جابه‌جا نمی‌کند — ترتیب پایدار است.
+ * تم‌های ناشناختهٔ آینده (Buildهای بعدی) انتهای فهرست با حفظ ترتیب Build می‌مانند. */
+var GALLERY_SEASON_ORDER = ['spring', 'summer', 'autumn', 'winter'];
+var GALLERY_OCCASION_ORDER = ['nowruz', 'yalda-night', 'ramadan', 'women-day', 'teacher-day', 'engineer-day', 'valentine'];
+var GALLERY_COMMERCIAL_ORDER = ['black-friday', 'discount-festival'];
+(function applyGalleryOrder() {
+  var rank = {};
+  GALLERY_SEASON_ORDER.forEach(function (id, i) { rank[id] = 100 + i; });
+  GALLERY_OCCASION_ORDER.forEach(function (id, i) { rank[id] = 200 + i; });
+  GALLERY_COMMERCIAL_ORDER.forEach(function (id, i) { rank[id] = 300 + i; });
+  var next = 400;
+  TEMPLATES.sort(function (a, b) {
+    var ra = rank[a.id] != null ? rank[a.id] : (rank[a.id] = next++);
+    var rb = rank[b.id] != null ? rank[b.id] : (rank[b.id] = next++);
+    return ra - rb;
+  });
+})();
+
 /* ============ ۵) حل‌کنندهٔ قالب ============ */
 var _tplCache = {};
 function getTemplate(id) {
@@ -374,6 +395,16 @@ var LGTemplates = {
   thumbOf: function (id) { return (BGAssets.thumb && BGAssets.thumb[id]) || ''; },
   bgDataOf: function (id) { return (BGAssets.data && BGAssets.data[id]) || ''; },
   defaultId: defaultTemplateId,
+  /* v1.5.0 (بخش ۵): شناسهٔ تم «پیشنهاد فصل» برای برچسب گالری */
+  seasonalPickId: function () {
+    var U2 = LG_G.PriceUtils;
+    if (!U2 || !U2.seasonalTemplateId) return null;
+    var id = U2.seasonalTemplateId(getTemplate);
+    return getTemplate(id) ? id : null;
+  },
+  galleryOrderInfo: function () {
+    return { seasons: GALLERY_SEASON_ORDER.slice(), occasions: GALLERY_OCCASION_ORDER.slice(), commercial: GALLERY_COMMERCIAL_ORDER.slice() };
+  },
   readyCount: function () { return TEMPLATES.filter(function (t) { return t.status === 'ready'; }).length; },
   totalCount: function () { return TEMPLATES.length; },
 };

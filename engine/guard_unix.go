@@ -1,0 +1,33 @@
+//go:build !windows
+
+// guard_unix.go — قفل «یک موتور روی هر Data» (بخش ۲)
+//
+// flock پیشنهادی: با مرگ فرایند به‌طور خودکار آزاد می‌شود — نه کهنه می‌ماند
+// نه موانع راه‌اندازی بعدی می‌سازد (برخلاف فایل قفل O_EXCL).
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"syscall"
+)
+
+func acquireDataGuard(root string) (*os.File, error) {
+	p := filepath.Join(root, "database", "engine.guard")
+	f, err := os.OpenFile(p, os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		f.Close()
+		return nil, err
+	}
+	return f, nil
+}
+
+func releaseDataGuard(f *os.File) {
+	if f != nil {
+		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+		f.Close()
+	}
+}

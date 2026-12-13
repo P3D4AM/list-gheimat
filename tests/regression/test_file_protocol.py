@@ -23,7 +23,7 @@ with sync_playwright() as p:
     errs = []
     page.on('pageerror', lambda e: errs.append(str(e)))
     page.on('console', lambda m: errs.append('console: ' + m.text) if m.type == 'error' else None)
-    page.goto(HTML.as_uri(), wait_until='networkidle')
+    page.goto(HTML.as_uri() + '?no-onboarding', wait_until='networkidle')
     page.wait_for_timeout(1500)
 
     print('title:', page.title())

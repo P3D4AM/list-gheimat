@@ -204,7 +204,7 @@ def phase_a():
             page = ctx.new_page()
             errors = []
             page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
-            page.goto(f'http://127.0.0.1:{eng.port}/')
+            page.goto(f'http://127.0.0.1:{eng.port}/?no-onboarding')
             page.wait_for_timeout(1200)
             ok(page.is_visible('#modeBadge'), 'نشانگر «پرتابل» در حالت engine نمایان است')
             ok(page.is_visible('#portableCard'), 'کارت «داده‌های پرتابل» نمایان است')
@@ -280,7 +280,7 @@ def phase_b(expected_products):
             page = ctx.new_page()
             errors = []
             page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
-            page.goto(f'http://127.0.0.1:{eng.port}/')
+            page.goto(f'http://127.0.0.1:{eng.port}/?no-onboarding')
             page.wait_for_timeout(2000)
             ok(not page.is_visible('#confirmBack'), 'دوباره پیشنهاد seed/مهاجرت نیامد (داده موجود است)')
 
@@ -353,7 +353,7 @@ def phase_c():
             ctx.add_init_script(
                 f"localStorage.setItem('pricelist_fa_v1', {json.dumps(json.dumps(legacy, ensure_ascii=False))});")
             page = ctx.new_page()
-            page.goto(f'http://127.0.0.1:{eng.port}/')
+            page.goto(f'http://127.0.0.1:{eng.port}/?no-onboarding')
             page.wait_for_timeout(1500)
             ok(page.is_visible('#confirmBack'), 'پیشنهاد مهاجرت قبل از seed نمایش داده شد')
             ok('انتقال اطلاعات' in (page.locator('#confirmBack .m-title').text_content() or ''),
@@ -422,7 +422,7 @@ def phase_v14():
             browser = p.chromium.launch()
             ctx = browser.new_context(viewport={'width': 1440, 'height': 900})
             page = ctx.new_page()
-            page.goto(f'http://127.0.0.1:{eng.port}/')
+            page.goto(f'http://127.0.0.1:{eng.port}/?no-onboarding')
             page.wait_for_timeout(2000)
             # ۱) لیست جدید (اولین اجرا) → تم فصل جاری + فرمت پیش‌فرض 9:19.5
             d = page.evaluate("""() => ({
@@ -448,7 +448,7 @@ def phase_v14():
             browser = p.chromium.launch()
             ctx = browser.new_context(viewport={'width': 1440, 'height': 900})
             page = ctx.new_page()
-            page.goto(f'http://127.0.0.1:{eng.port}/')
+            page.goto(f'http://127.0.0.1:{eng.port}/?no-onboarding')
             page.wait_for_timeout(2000)
             d = page.evaluate("""() => ({
                 tpl: state.settings.template, fmt: state.settings.format,

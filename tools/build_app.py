@@ -48,12 +48,14 @@ EXTRA_FONTS = [
 # ترتیب درج اسکریپت‌ها مهم است (وابستگی خطی؛ بدون سیستم ماژول)
 # storage.js باید قبل از core.js باشد (core از LGStore استفاده می‌کند — فاز ۲ Portable).
 # 'generated:theme-bg' در Build از پوشهٔ Background ساخته می‌شود (قبل از templates.js).
+# 'generated:help-shots' تصاویر واقعی راهنما را از assets/help-shots تعبیه می‌کند (بخش ۶ v1.5.0).
 JS_PARTS = [
     'modules/utils.js', 'modules/validation.js', 'generated:theme-bg', 'modules/theme-config.js',
     'modules/templates.js', 'modules/storage.js', 'modules/demo-assets.js', 'modules/core.js',
     'modules/demo.js',
     'exporters/xlsx.js', 'exporters/pdf.js', 'exporters/pptx.js', 'exporters/zip.js',
-    'modules/render.js', 'modules/export.js', 'modules/ui.js',
+    'modules/render.js', 'modules/export.js',
+    'generated:help-shots', 'modules/help.js', 'modules/ui.js',
 ]
 
 # حالت Build: standalone (تک‌فایل مستقل — ذخیره LocalStorage) یا
@@ -167,6 +169,34 @@ def build_theme_bg_js() -> str:
     return js
 
 
+def build_help_shots_js() -> str:
+    """تصاویر واقعیِ خود برنامه برای مرکز راهنما (بخش ۶ v1.5.0).
+
+    تصاویر با tools/capture_help_shots.py از خود اپ واقعی (نسخهٔ engine) گرفته و
+    فشرده در assets/help-shots/*.jpg ذخیره می‌شوند؛ Build فقط تعبیه می‌کند.
+    پوشهٔ خالی/غایب = بدون تصویر (متن‌ها کامل‌اند؛ تست همین را چک می‌کند).
+    """
+    import json
+    shots_dir = ROOT / 'assets' / 'help-shots'
+    data = {}
+    if shots_dir.is_dir():
+        for p in sorted(shots_dir.glob('*.jpg')):
+            b64 = base64.b64encode(p.read_bytes()).decode('ascii')
+            data[p.stem] = 'data:image/jpeg;base64,' + b64
+    js = (
+        '/* تولیدشده توسط tools/build_app.py — تصاویر راهنما؛ ویرایش دستی ممنوع */\n'
+        "/* eslint-disable */'use strict';\n"
+        'var LG_G = (typeof window !== "undefined") ? window : globalThis;\n'
+        f'LG_G.LGHelpShots = {json.dumps(data, ensure_ascii=False).replace("</", "<\\/")};\n'
+    )
+    if data:
+        total = sum(len(v) for v in data.values())
+        print(f'OK — راهنما: {len(data)} تصویر واقعی تعبیه‌شده ({total // 1024} KB)')
+    else:
+        print('هشدار — تصاویر راهنما پیدا نشد (assets/help-shots خالی است)')
+    return js
+
+
 def json_dump_js(obj) -> str:
     """JSON با اطمینان از عدم بسته‌شدن تگ اسکریپت."""
     import json
@@ -204,6 +234,9 @@ def build(mode='standalone') -> str:
     for rel in JS_PARTS:
         if rel == 'generated:theme-bg':
             parts.append(build_theme_bg_js())
+            continue
+        if rel == 'generated:help-shots':
+            parts.append(build_help_shots_js())
             continue
         p = SRC / rel
         if not p.exists():

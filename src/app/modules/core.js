@@ -92,12 +92,21 @@ async function loadState() {
     return null;
   }
 }
+var savePendingForReconnect = false;
 function persist() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(function () {
     Store.save(state).then(function () {
       setSaveState('ذخیره شد', true);
+      savePendingForReconnect = false;
     }).catch(function (e) {
+      /* v1.5.0 (بخش ۲): اگر موتور موقتاً قطع است، بی‌صدا در نوار وضعیت بمان؛
+         پایشگر با وصل‌شدن دوبارهٔ موتور همین ذخیرهٔ معلق را ادامه می‌دهد. */
+      if (Store.mode === 'engine' && Store.engineStatus === 'disconnected') {
+        savePendingForReconnect = true;
+        setSaveState('در انتظار موتور…', false);
+        return;
+      }
       setSaveState('خطای ذخیره', false);
       if (e && e.quota) {
         toast('حجم داده‌ها بیش از ظرفیت مرورگر است. عکس‌ها را کمتر/کوچکتر کنید یا از «پشتیبان‌گیری فایل» استفاده کنید.', 'err', 6000);
@@ -107,6 +116,12 @@ function persist() {
       }
     });
   }, 350);
+}
+/* فراخوانی از پایشگر موتور: بعد از وصل‌شدن دوباره، ذخیرهٔ معلق را بفرست */
+function flushPendingSave() {
+  if (!savePendingForReconnect) return;
+  savePendingForReconnect = false;
+  persist();
 }
 var saveRetryTimer = null;
 function scheduleSaveRetry() {

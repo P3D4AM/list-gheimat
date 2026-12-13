@@ -1,0 +1,49 @@
+//go:build windows
+
+// guard_windows.go — قفل «یک موتور روی هر Data» در ویندوز (بخش ۲)
+//
+// LockFileEx انحصاری و بدون انتظار روی کل فایل نگهبان؛ با بسته‌شدن handle
+// (شامل مرگ فرایند) به‌طور خودکار آزاد می‌شود.
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"syscall"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
+)
+
+var procLockFileEx = windows.NewLazySystemDLL("kernel32.dll").NewProc("LockFileEx")
+
+const (
+	lockfileFailImmediately = 0x00000001
+	lockfileExclusiveLock   = 0x00000002
+)
+
+func acquireDataGuard(root string) (*os.File, error) {
+	p := filepath.Join(root, "database", "engine.guard")
+	f, err := os.OpenFile(p, os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		return nil, err
+	}
+	ol := &syscall.Overlapped{}
+	r1, _, e1 := procLockFileEx.Call(uintptr(f.Fd()),
+		uintptr(lockfileExclusiveLock|lockfileFailImmediately), 0,
+		0xFFFFFFFF, 0, uintptr(unsafe.Pointer(ol)))
+	if r1 == 0 {
+		f.Close()
+		if e1 != nil && e1 != windows.ERROR_SUCCESS {
+			return nil, e1
+		}
+		return nil, syscall.EINVAL
+	}
+	return f, nil
+}
+
+func releaseDataGuard(f *os.File) {
+	if f != nil {
+		f.Close() /* بستن handle، قفل را آزاد می‌کند */
+	}
+}

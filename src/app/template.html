@@ -16,7 +16,7 @@ __APP_CSS__
     <div class="brand">
       <span class="logo-mark" id="brandMark"></span>
       <span>لیست قیمت‌ساز</span>
-      <span class="ver">نسخهٔ ۱٫۴۰</span>
+      <span class="ver">نسخهٔ ۱٫۵۰</span>
       <span class="ver" id="modeBadge" hidden title="ذخیره‌سازی در پوشهٔ Data (SQLite) — جابه‌جایی کل پوشه، اطلاعات را هم جابه‌جا می‌کند">· پرتابل</span>
     </div>
     <div class="save-state" id="saveState"><span></span></div>
@@ -28,6 +28,13 @@ __APP_CSS__
       <button class="btn btn-primary btn-sm" id="btnHelp">__I_INFO__ راهنما</button>
     </div>
   </header>
+
+  <!-- v1.5.0 (بخش ۲): نوار قطعی موقت موتور — پایشگر خودکار وصل می‌کند -->
+  <div id="engineBanner" class="engine-banner" hidden>
+    __I_INFO__
+    <b>موتور محلی موقتاً در دسترس نیست</b> — در حال اتصال مجدد…
+    <span>داده‌های شما محفوظ است؛ تغییرات ذخیره‌شده بعد از برقراری اتصال خودکار ارسال می‌شود. نیازی به بازکردن دوبارهٔ EXE نیست.</span>
+  </div>
 
   <!-- تب‌ها -->
   <nav class="tabs">
@@ -115,7 +122,7 @@ __APP_CSS__
 
       <!-- کارت داده‌های پرتابل — فقط در حالت موتور محلی نمایش داده می‌شود (فاز ۲) -->
       <div class="card engine-only" id="portableCard" hidden>
-        <h3>__I_SHIELD__ داده‌های پرتابل</h3>
+        <h3>__I_SHIELD__ داده‌های پرتابل <button type="button" class="ctx-help" data-help="portable-data" title="راهنمای داده‌های پرتابل">؟</button></h3>
         <div class="sub">در این نسخه، اطلاعات در پوشهٔ <b>Data</b> کنار برنامه (پایگاه دادهٔ SQLite + فایل‌های عکس) ذخیره می‌شود؛ با جابه‌جایی کل پوشهٔ برنامه، همهٔ اطلاعات هم همراه آن می‌آید. پشتیبان کامل (ZIP) شامل دیتابیس، عکس‌ها و تنظیمات است و می‌توانید آن را روی هر سیستم دیگری بازیابی کنید.</div>
         <div class="demo-manage">
           <div class="demo-status" id="portableStatus">—</div>
@@ -124,6 +131,14 @@ __APP_CSS__
             <button class="btn btn-outline" id="zipRestoreBtn" title="بازیابی کل اطلاعات از فایل ZIP">__I_RESTORE__ بازیابی کامل</button>
             <input type="file" id="zipRestoreFile" accept=".zip,application/zip" style="display:none">
             <button class="btn btn-danger" id="legacyWipe" title="حذف داده‌های قدیمی مرورگر — فقط بعد از اطمینان از مهاجرت موفق" hidden>__I_TRASH__ حذف نسخهٔ مرورگری</button>
+          </div>
+        </div>
+        <!-- v1.5.0 (بخش ۴): فقط ویندوز — با تأیید موتور ظاهر می‌شود -->
+        <div class="autostart-row" id="autostartRow" hidden>
+          <label class="switch"><input type="checkbox" id="autostartToggle"><span class="sl"></span></label>
+          <div>
+            <div class="as-title">اجرای خودکار با ورود به ویندوز <button type="button" class="ctx-help" data-help="engine" title="راهنمای موتور و ترِی">؟</button></div>
+            <div class="as-sub">برنامه در پس‌زمینه بالا می‌آید و آیکونش کنار ساعت می‌نشیند؛ مرورگر خودکار باز نمی‌شود.</div>
           </div>
         </div>
       </div>
@@ -160,11 +175,11 @@ __APP_CSS__
     <section class="panel" id="tab-preview">
       <div class="preview-bar">
         <div class="pb-row">
-          <span class="bar-title">قالب:</span>
+          <span class="bar-title">قالب: <button type="button" class="ctx-help" data-help="themes" title="راهنمای تم‌ها">؟</button></span>
           <div class="tpl-gallery" id="tplGallery" aria-label="گالری قالب‌ها"></div>
         </div>
         <div class="pb-row">
-          <span class="bar-title">قالب‌بندی:</span>
+          <span class="bar-title">قالب‌بندی: <button type="button" class="ctx-help" data-help="formats" title="راهنمای قالب‌بندی‌ها">؟</button></span>
           <div class="seg" id="formatSeg">
             <button data-format="a4p" title="210×297 میلی‌متر — رندر 2480×3508">__I_TABLE__ A4 عمودی</button>
             <button data-format="a4l" title="297×210 میلی‌متر — رندر 3508×2480">__I_TABLE__ A4 افقی</button>
@@ -178,6 +193,7 @@ __APP_CSS__
             <button data-layout="editorial" title="چیدمان مجله‌ای — نامتقارن و ممتاز">__I_LAYERS__ مجله‌ای</button>
           </div>
           <div class="pagenav" id="pageNav" title="ناوبری صفحات — حداکثر ۲۰ شماره هم‌زمان؛ همهٔ صفحات خروجی ساخته می‌شوند">
+            <button type="button" class="ctx-help" data-help="pagination" title="راهنمای ناوبری صفحات">؟</button>
             <button id="pgFirst" title="اولین صفحه" hidden>__I_RESTORE__</button>
             <button id="pgRangePrev" title="بازهٔ ۲۰تایی قبلی" hidden>‹</button>
             <button id="pgPrev" title="صفحهٔ قبل">__I_UP__</button>
@@ -196,6 +212,7 @@ __APP_CSS__
           </div>
           <span class="drag-hint" id="dragHint"></span>
           <div class="export-actions">
+            <button type="button" class="ctx-help" data-help="outputs-pdf" title="راهنمای خروجی‌ها">؟</button>
             <button class="btn btn-primary" id="btnPDF" title="پروندهٔ PDF با ابعاد دقیق قالب‌بندی">__I_DOWNLOAD__ PDF</button>
             <button class="btn btn-outline" id="btnPNG" title="تصویر PNG از صفحهٔ فعلی با رزولوشن کامل">__I_IMAGE__ PNG</button>
             <button class="btn btn-outline" id="btnZIP" title="همهٔ صفحات به‌صورت PNG درون یک فایل ZIP">__I_DOWNLOAD__ ZIP تصاویر</button>
@@ -217,7 +234,7 @@ __APP_CSS__
 <aside id="studioPanel" aria-label="تنظیمات محتوا و استودیوی تم">
   <div class="sp-in">
     <div class="sp-head">
-      <div class="sp-title">__I_INFO__ تنظیمات محتوا و استودیوی تم</div>
+      <div class="sp-title">__I_INFO__ تنظیمات محتوا و استودیوی تم <button type="button" class="ctx-help" data-help="side-panel" title="راهنمای پنل کناری">؟</button></div>
       <button class="btn-icon x" id="panelClose" title="بستن پنل">__I_X__</button>
     </div>
     <div class="sp-body">
@@ -270,7 +287,7 @@ __APP_CSS__
 <!-- مودال محصول -->
 <div class="backdrop" id="prodBack">
   <div class="modal">
-    <div class="modal-head"><h3 class="m-title">محصول جدید</h3><button class="btn-icon x" id="p-closeX">__I_X__</button></div>
+    <div class="modal-head"><h3 class="m-title">محصول جدید <button type="button" class="ctx-help" data-help="products" title="راهنمای محصولات">؟</button></h3><button class="btn-icon x" id="p-closeX">__I_X__</button></div>
     <div class="modal-body">
       <div class="form-grid">
         <div class="field full"><label>نام محصول *</label><input type="text" id="p-name" placeholder="مثلاً: لیزر دیود ۸۱۰ نانومتری"></div>
@@ -358,25 +375,29 @@ __APP_CSS__
   </div>
 </div>
 
-<!-- مودال راهنما -->
+<!-- مودال راهنما — v1.5.0: مرکز راهنمای کامل (help.js محتوا را می‌سازد) -->
 <div class="backdrop" id="helpBack">
-  <div class="modal" style="width:600px">
-    <div class="modal-head"><h3 class="m-title">راهنمای استفاده</h3><button class="btn-icon x" id="helpClose">__I_X__</button></div>
+  <div class="modal modal-help">
+    <div class="modal-head"><h3 class="m-title">مرکز راهنما</h3><button class="btn-icon x" id="helpClose">__I_X__</button></div>
+    <div class="modal-body"><div class="hp-loading">در حال آماده‌سازی راهنما…</div></div>
+    <div class="modal-foot help-foot">
+      <span class="hp-foot-note">همهٔ محتوای راهنما داخل خود برنامه است و آفلاین در دسترس است.</span>
+      <button class="btn btn-ghost btn-cancel" id="helpClose2">بستن</button>
+    </div>
+  </div>
+</div>
+
+<!-- آموزش اولین اجرا (Onboarding) — قابل رد شدن و قابل دوباره‌دیدن از مرکز راهنما -->
+<div class="backdrop" id="onboardBack">
+  <div class="modal ob" style="width:560px">
+    <div class="modal-head"><h3 class="m-title" id="obTitle"></h3><button class="btn-icon x" id="obSkip">__I_X__</button></div>
     <div class="modal-body">
-      <div class="help-steps">
-        <div class="help-step"><span class="n">۱</span><p>در تب <b>«شرکت و تنظیمات»</b> نام شرکت، لوگو، شماره‌های تماس و واحد پول را وارد کنید. همه‌چیز به‌صورت خودکار ذخیره می‌شود.</p></div>
-        <div class="help-step"><span class="n">۲</span><p>در تب <b>«دسته‌بندی‌ها»</b> دسته‌های محصولات را بسازید و در تب <b>«محصولات»</b> محصول‌ها را همراه عکس، قیمت، تخفیف، برند/سازنده، گارانتی، واحد فروش و موجودی اضافه کنید.</p></div>
-        <div class="help-step"><span class="n">۳</span><p>در تب <b>«پیش‌نمایش و خروجی»</b> یکی از <b>۱۳ تم تصویری</b> را از گالری انتخاب کنید؛ قالب‌بندی صفحه (<b>A4 عمودی</b>، <b>A4 افقی</b>، <b>موبایل 9:19.5</b> پیش‌فرض موبایل یا <b>موبایل 9:16</b>) و چیدمان محتوا (<b>جدولی</b>، <b>کارتی</b> یا <b>مجله‌ای</b>) را تعیین کنید. با دکمهٔ <b>«تنظیمات محتوا و استودیوی تم»</b> پنل کناری باز می‌شود: هم‌زمان با دیدن پیش‌نمایش زنده، شفافیت و جای پس‌زمینه، رنگ‌ها و خطوط جدول، ستون‌ها، فونت‌ها و جای بلوک محتوا را برای هر تم و هر قالب‌بندی جداگانه تنظیم کنید و با ابزار «جابه‌جایی» تصویر یا بلوک محتوا را مستقیم روی پیش‌نمایش بکشید. لیست جدید به‌صورت خودکار از تم فصل جاری (بهار/تابستان/پاییز/زمستان — تقویم شمسی) شروع می‌شود و انتخاب تم مناسبتی هر لیست فقط برای خودِ همان لیست ذخیره می‌شود.</p></div>
-        <div class="help-step"><span class="n">۴</span><p>خروجی‌ها: <b>PDF</b> (ابعاد دقیق قالب‌بندی)، <b>PNG</b> (تصویر صفحهٔ فعلی)، <b>ZIP تصاویر</b> (همهٔ صفحات)، <b>Excel</b> (دادهٔ ساختاری)، <b>PowerPoint</b> (اسلایدهای قابل ویرایش) و <b>چاپ</b> (PDF برداری مرورگر با متن قابل جست‌وجو). پیش‌نمایش دقیقاً همان چیزی است که در خروجی می‌رود.</p></div>
-      </div>
-      <div class="help-note">
-        این برنامه یک فایل مستقل است و بدون اینترنت کار می‌کند. اطلاعات در همین مرورگر ذخیره می‌شود؛ برای انتقال به سیستم دیگر از <b>پشتیبان‌گیری</b> (دریافت و بازیابی فایل JSON) استفاده کنید.
-        دکمهٔ <b>«تیره»</b> در نوار بالا، حالت شب برنامه را روشن/خاموش می‌کند (روی خروجی‌ها اثری ندارد). در پایین تب «شرکت و تنظیمات» هم بخش <b>«داده‌های نمونه و شروع از صفر»</b> هست؛ از آنجا می‌توانید داده‌های نمونه را پاک کنید یا هر وقت خواستید دوباره برگردانید.
-        مرورگرهای پیشنهادی: Chrome ،Edge یا Firefox جدید.
-      </div>
-      <div class="help-note engine-only" id="helpEngine" hidden>
-        <b>نسخهٔ پرتابل:</b> اطلاعات شما در پوشهٔ Data کنار برنامه (پایگاه دادهٔ SQLite و فایل‌های عکس) ذخیره می‌شود، نه در مرورگر. برای انتقال به فلش یا سیستم دیگر، کل پوشهٔ برنامه را کپی کنید یا از <b>«پشتیبان کامل (ZIP)»</b> در تب «شرکت و تنظیمات» فایل پشتیبان بگیرید. اگر قبلاً از نسخهٔ مرورگری استفاده می‌کردید، داده‌های آن به‌صورت خودکار پیشنهاد مهاجرت داده می‌شود و تا تأیید شما دست‌نخورده می‌ماند.
-      </div>
+      <p class="ob-body" id="obBody"></p>
+      <div class="ob-dots" id="obDots"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" id="obPrev" hidden>قبلی</button>
+      <button class="btn btn-primary" id="obNext">بعدی</button>
     </div>
   </div>
 </div>

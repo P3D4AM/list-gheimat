@@ -657,3 +657,72 @@ body.printonly .print-hint{position:fixed;bottom:14px;left:50%;transform:transla
 .engine-only[hidden]{display:none !important}
 #modeBadge{color:#059669}
 #portableStatus{font-size:12.5px;color:#4b5563;line-height:2}
+
+/* ---------- v1.5.0 (بخش ۲ و ۴): وضعیت موتور، نوار قطعی و اجرای خودکار ---------- */
+#modeBadge.engine-down{color:#dc2626}
+.engine-banner{position:fixed;top:0;left:0;right:0;z-index:200;background:#7f1d1d;color:#fff;
+  padding:11px 16px;font-size:12.8px;line-height:1.9;text-align:center;
+  box-shadow:0 4px 14px rgba(0,0,0,.3)}
+.engine-banner b{margin-inline-end:6px}
+.engine-banner span{opacity:.92}
+.autostart-row{display:flex;align-items:flex-start;gap:12px;margin-top:14px;padding:12px 14px;
+  border:1px solid var(--border);border-radius:11px;font-size:13px}
+.autostart-row .switch{flex:none;margin-top:2px}
+.autostart-row .as-title{font-weight:700;font-size:13px}
+.autostart-row .as-sub{color:#6b7280;font-size:12px;line-height:1.9;margin-top:3px}
+
+/* v1.5.0 (بخش ۵): برچسب «پیشنهاد فصل» در گالری تم‌ها */
+.tpl-name .tpl-chip.season{background:#065f46;color:#d1fae5;border-color:#059669}
+.tpl-name .tpl-chip.season::before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;
+  background:#34d399;margin-inline-end:4px;vertical-align:1px}
+
+/* ---------- v1.5.0 (بخش ۶): مرکز راهنما، آموزش اولین اجرا، دکمه‌های ؟ ---------- */
+.modal-help{width:900px;max-width:96vw;height:min(84vh,720px);display:flex;flex-direction:column}
+.modal-help .modal-head{align-items:center;gap:10px}
+.modal-help .modal-body{flex:1;overflow:hidden;padding:0}
+.modal-help .modal-foot{justify-content:space-between;align-items:center}
+.hp-search{flex:1;display:flex;gap:8px;align-items:center;margin-inline-end:6px;min-width:0}
+.hp-search input{flex:1;min-width:120px}
+.hp-replay{flex:none;font-size:11px;padding:6px 10px;border-radius:9px;border:1px dashed var(--accent);
+  background:var(--accent-tint);color:var(--accent-dark);cursor:pointer;font-weight:600}
+.hp-search input,.hp-replay{font-family:inherit}
+.hp-wrap{display:grid;grid-template-columns:272px 1fr;height:100%}
+.hp-side{overflow-y:auto;padding:12px;border-inline-end:1px solid var(--border);background:var(--bg-soft,#fafafa)}
+.hp-group{font-size:10.5px;font-weight:800;color:#94a3b8;margin:13px 6px 5px;letter-spacing:.2px}
+.hp-item{display:flex;align-items:center;gap:8px;width:100%;text-align:right;background:none;border:0;
+  padding:7px 9px;border-radius:9px;font-size:12.3px;color:#374151;cursor:pointer;font-family:inherit}
+.hp-item:hover{background:#eef2f7}
+.hp-item.active{background:var(--accent-tint);color:var(--accent-dark);font-weight:700}
+.hp-item-thumb{width:36px;height:24px;object-fit:cover;border-radius:5px;flex:none;border:1px solid #e2e8f0}
+.hp-main{overflow-y:auto;padding:18px 22px}
+.hp-title{font-size:16.5px;margin:0 0 12px}
+.hp-shot{width:100%;border-radius:12px;border:1px solid #e2e8f0;margin:0 0 14px;display:block}
+.hp-body{font-size:13px;color:#374151;line-height:2.05}
+.hp-body ul,.hp-body ol{padding-inline-start:22px;margin:8px 0}
+.hp-body li{margin-bottom:5px}
+.hp-body p{margin:8px 0}
+.hp-related{margin-top:16px;font-size:12px;color:#64748b;border-top:1px dashed #e2e8f0;padding-top:10px}
+.hp-link{background:none;border:0;color:var(--accent);cursor:pointer;font-size:12px;padding:0;
+  margin-inline-end:10px;text-decoration:underline;font-family:inherit}
+.hp-empty{padding:22px;color:#94a3b8;font-size:13px;text-align:center}
+.hp-loading{padding:30px;color:#94a3b8;text-align:center}
+.hp-foot-note{font-size:11.5px;color:#94a3b8}
+
+/* دکمهٔ «؟» زمینه‌ای */
+.ctx-help{display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:50%;
+  border:1px solid var(--accent);color:var(--accent-dark);background:var(--accent-tint);font-size:11px;font-weight:800;
+  cursor:pointer;padding:0;line-height:1;vertical-align:2px;margin-inline-start:5px;font-family:inherit}
+.ctx-help:hover{background:var(--accent);color:#fff}
+
+/* آموزش اولین اجرا */
+.ob-body{font-size:13.5px;line-height:2.1;color:#374151;margin:0}
+.ob-dots{display:flex;gap:8px;justify-content:center;margin-top:18px}
+.ob-dot{width:9px;height:9px;border-radius:50%;background:#e2e8f0;transition:all .2s}
+.ob-dot.on{background:var(--accent);transform:scale(1.3)}
+.ob-dot.done{background:#6ee7b7}
+
+@media (max-width:900px){
+  .modal-help{height:92vh}
+  .hp-wrap{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+  .hp-side{max-height:30vh;border-inline-end:0;border-bottom:1px solid var(--border)}
+}

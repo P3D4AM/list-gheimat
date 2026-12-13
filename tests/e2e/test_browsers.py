@@ -14,6 +14,7 @@ from playwright.sync_api import sync_playwright
 
 REPO = Path(__file__).resolve().parents[2]
 APP = os.environ.get('LG_APP_URL', 'http://localhost:8099/app.html')
+APP += '?no-onboarding'  # v1.5.0: آموزش اولین اجرا در تست‌ها باز نشود
 
 passed, failed = [], []
 
