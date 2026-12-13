@@ -9,175 +9,364 @@
 package main
 
 import (
-        "fmt"
-        "net/http"
-        "os"
-        "path/filepath"
-        "strconv"
-        "strings"
-        "sync/atomic"
-        "time"
+	"context"
+	"fmt"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"time"
 )
 
 func (a *App) buildHandler() http.Handler {
-        mux := http.NewServeMux()
+	if a.ServerMode {
+		return a.buildServerHandler()
+	}
+	mux := http.NewServeMux()
 
-        mux.HandleFunc("/", a.handleUI)
-        mux.HandleFunc("/api/health", a.handleHealth)
-        mux.HandleFunc("/api/state", a.handleState)
-        mux.HandleFunc("/api/heartbeat", a.handleHeartbeat)
-        mux.HandleFunc("/api/shutdown", a.handleShutdown)
-        mux.HandleFunc("/api/prefs", a.handlePrefs)
-        mux.HandleFunc("/api/migration/status", a.handleMigrationStatus)
-        mux.HandleFunc("/api/migrate", a.handleMigrate)
-        mux.HandleFunc("/api/export/json", a.handleExportJSON)
-        mux.HandleFunc("/api/backup", a.handleBackup)
-        mux.HandleFunc("/api/backups/", a.handleBackupsList) // GET /api/backups و GET /api/backups/<name>
-        mux.HandleFunc("/api/restore", a.handleRestore)
-        mux.HandleFunc("/api/files/orphans", a.handleOrphans)
-        mux.HandleFunc("/api/files/prune", a.handlePrune)
-        mux.HandleFunc("/files/", a.handleServeFile)
+	mux.HandleFunc("/", a.handleUI)
+	mux.HandleFunc("/api/health", a.handleHealth)
+	mux.HandleFunc("/api/state", a.handleState)
+	mux.HandleFunc("/api/heartbeat", a.handleHeartbeat)
+	mux.HandleFunc("/api/shutdown", a.handleShutdown)
+	mux.HandleFunc("/api/prefs", a.handlePrefs)
+	mux.HandleFunc("/api/migration/status", a.handleMigrationStatus)
+	mux.HandleFunc("/api/migrate", a.handleMigrate)
+	mux.HandleFunc("/api/export/json", a.handleExportJSON)
+	mux.HandleFunc("/api/backup", a.handleBackup)
+	mux.HandleFunc("/api/backups/", a.handleBackupsList) // GET /api/backups و GET /api/backups/<name>
+	mux.HandleFunc("/api/restore", a.handleRestore)
+	mux.HandleFunc("/api/files/orphans", a.handleOrphans)
+	mux.HandleFunc("/api/files/prune", a.handlePrune)
+	mux.HandleFunc("/files/", a.handleServeFile)
 
-        return a.secure(mux)
+	return a.secure(mux)
+}
+
+/* ---------- حالت Server: مسیرهای عمومی + میان‌افزار احراز هویت/مجوز ---------- */
+
+func (a *App) buildServerHandler() http.Handler {
+	/* عمومی (بدون ورود) — فقط این‌ها: */
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", a.handleUI)               /* خود UI (روی سرور هم کار می‌کند) */
+	mux.HandleFunc("/login", a.handleLoginPage)   /* صفحهٔ ورود */
+	mux.HandleFunc("/setup", a.handleSetupPage)   /* راه‌اندازی اولیه (توکن‌دار) */
+	mux.HandleFunc("/api/health", a.handleHealth) /* بدون دادهٔ حساس */
+	mux.HandleFunc("/api/auth/login", a.handleAuthLogin)
+	mux.HandleFunc("/api/auth/logout", a.handleAuthLogout)
+	mux.HandleFunc("/api/auth/me", a.handleAuthMe)
+	mux.HandleFunc("/api/auth/password", a.handleAuthPassword)
+	mux.HandleFunc("/api/auth/sessions", a.handleAuthSessions)
+	mux.HandleFunc("/api/auth/logout-all", a.handleAuthLogoutAll)
+	mux.HandleFunc("/api/setup", a.handleSetupCreate)
+
+	/* محافظت‌شده — همهٔ داده‌ها و مدیریت (بخش ۸.۱) */
+	authed := http.NewServeMux()
+	authed.HandleFunc("/api/state", a.handleState)
+	authed.HandleFunc("/api/prefs", a.handlePrefs)
+	authed.HandleFunc("/api/migration/status", a.handleMigrationStatus)
+	authed.HandleFunc("/api/migrate", a.permGate("products.import", a.handleMigrate))
+	authed.HandleFunc("/api/export/json", a.permGate("products.export", a.handleExportJSON))
+	authed.HandleFunc("/api/backup", a.permGate("backup.create", a.handleBackup))
+	authed.HandleFunc("/api/backups/", a.permGate("backup.view", a.handleBackupsList))
+	authed.HandleFunc("/api/restore", a.permGate("backup.restore", a.handleRestore))
+	authed.HandleFunc("/api/files/orphans", a.permGate("products.view", a.handleOrphans))
+	authed.HandleFunc("/api/files/prune", a.permGate("products.images", a.handlePrune))
+	authed.HandleFunc("/api/shutdown", a.handleShutdown)
+	authed.HandleFunc("/api/heartbeat", a.handleHeartbeat)
+	authed.HandleFunc("/files/", a.handleServeFile)
+	/* پنل مدیریت (بخش ۶) */
+	authed.HandleFunc("/api/admin/users", a.handleAdminUsers)
+	authed.HandleFunc("/api/admin/users/", a.handleAdminUserItem)
+	authed.HandleFunc("/api/admin/roles", a.handleAdminRoles)
+	authed.HandleFunc("/api/admin/roles/", a.handleAdminRoleItem)
+	authed.HandleFunc("/api/admin/sessions", a.handleAdminSessions)
+	authed.HandleFunc("/api/admin/sessions/", a.handleAdminSessionItem)
+	authed.HandleFunc("/api/admin/audit", a.handleAdminAudit)
+	authed.HandleFunc("/api/admin/server", a.handleAdminServer)
+	authed.HandleFunc("/api/admin/permissions", a.handleAdminPermissions)
+
+	mux.Handle("/api/", a.authz(authed))
+	mux.Handle("/files/", a.authz(authed))
+
+	return a.secure(mux)
+}
+
+/* permGate: پوشش هندلرهای بدون کاربر با الزام مجوز (بخش ۸.۴) */
+func (a *App) permGate(perm string, h http.HandlerFunc) http.HandlerFunc {
+	return a.requirePerm(perm, func(w http.ResponseWriter, r *http.Request, u *SessionUser) {
+		h(w, r)
+	})
+}
+
+/* میان‌افزار احراز هویت: 401 بدون نشست معتبر؛ تزریق کاربر در کانتکست */
+type ctxKey string
+
+const userCtxKey ctxKey = "lg-user"
+
+func (a *App) authz(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		u, err := a.sessionUser(r)
+		if err != nil {
+			writeErr(w, http.StatusUnauthorized, "ورود لازم است")
+			return
+		}
+		/* تغییر رمز اجباری → فقط تغییر رمز/خروج آزاد است (بخش ۶.۲) */
+		if u.MustChangePass && r.URL.Path != "/api/auth/password" {
+			writeErr(w, http.StatusForbidden, "ابتدا رمز عبور خود را تغییر دهید.")
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userCtxKey, u)))
+	})
+}
+
+func userFrom(r *http.Request) *SessionUser {
+	u, _ := r.Context().Value(userCtxKey).(*SessionUser)
+	return u
+}
+
+/* requirePerm: الزام مجوز در Backend (بخش ۸.۴) — 403 بدون اجرای عمل */
+func (a *App) requirePerm(perm string, next func(w http.ResponseWriter, r *http.Request, u *SessionUser)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		u := userFrom(r)
+		if u == nil {
+			writeErr(w, http.StatusUnauthorized, "ورود لازم است")
+			return
+		}
+		if !u.Can(perm) {
+			ip, _ := clientMeta(r)
+			a.Store.audit(u.ID, u.Username, "perm.denied", "api", r.URL.Path, ip, "denied", "مجوز: "+perm)
+			writeErr(w, http.StatusForbidden, "شما مجوز انجام این عمل را ندارید.")
+			return
+		}
+		next(w, r, u)
+	}
 }
 
 /* ---------- میان‌افزار امنیتی ---------- */
 
 func (a *App) allowedHost(host string) bool {
-        host = strings.ToLower(host)
-        h, port, err := splitHostPort(host)
-        if err != nil {
-                return false
-        }
-        ok := h == "127.0.0.1" || h == "localhost" || h == "[::1]"
-        if a.Port > 0 && port == strconv.Itoa(a.Port) && ok {
-                return true
-        }
-        // پورت در URL نباشد (پورت پیش‌فرض ۸۰) — فقط در حالت تست با پورت صریح رخ می‌دهد
-        return ok && port == ""
+	host = strings.ToLower(host)
+	h, port, err := splitHostPort(host)
+	if err != nil {
+		return false
+	}
+	if a.ServerMode {
+		/* حالت سرور: میزبان‌های مجاز = Loopback + IPهای همین ماشین (فقط اگر شبکه روشن است)
+		   + نام عمومی/میزبان‌های پیکربندی‌شده. جلوگیری از DNS-rebinding (بخش ۸.۲) */
+		if h == "localhost" || h == "127.0.0.1" || h == "::1" {
+			return true
+		}
+		if a.Server.PublicHost != "" && h == strings.ToLower(a.Server.PublicHost) {
+			return true
+		}
+		for _, allow := range a.Server.AllowedHosts {
+			if h == strings.ToLower(allow) {
+				return true
+			}
+		}
+		if a.Server.Enabled {
+			return a.isLocalIP(h)
+		}
+		return false /* شبکه خاموش → فقط Loopback */
+	}
+	ok := h == "127.0.0.1" || h == "localhost" || h == "[::1]"
+	if a.Port > 0 && port == strconv.Itoa(a.Port) && ok {
+		return true
+	}
+	// پورت در URL نباشد (پورت پیش‌فرض ۸۰) — فقط در حالت تست با پورت صریح رخ می‌دهد
+	return ok && port == ""
+}
+
+/* آیا h یکی از IPهای همین ماشین است؟ (شنود روی 0.0.0.0 → هر Interface) */
+func (a *App) isLocalIP(h string) bool {
+	if h == "" {
+		return false
+	}
+	ifaces, err := net.Interfaces()
+	if err != nil {
+		return false
+	}
+	for _, iface := range ifaces {
+		addrs, err := iface.Addrs()
+		if err != nil {
+			continue
+		}
+		for _, addr := range addrs {
+			var ipStr string
+			switch v := addr.(type) {
+			case *net.IPNet:
+				ipStr = v.IP.String()
+			case *net.IPAddr:
+				ipStr = v.IP.String()
+			}
+			if ipStr == h {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func splitHostPort(hostport string) (string, string, error) {
-        i := strings.LastIndex(hostport, ":")
-        if i < 0 {
-                return strings.Trim(hostport, "[]"), "", nil
-        }
-        return strings.Trim(hostport[:i], "[]"), hostport[i+1:], nil
+	i := strings.LastIndex(hostport, ":")
+	if i < 0 {
+		return strings.Trim(hostport, "[]"), "", nil
+	}
+	return strings.Trim(hostport[:i], "[]"), hostport[i+1:], nil
 }
 
 func (a *App) secure(next http.Handler) http.Handler {
-        return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-                defer func() {
-                        if rec := recover(); rec != nil {
-                                a.Logf("panic در %s %s: %v", r.Method, r.URL.Path, rec)
-                                http.Error(w, `{"error":"internal"}`, http.StatusInternalServerError)
-                        }
-                }()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if rec := recover(); rec != nil {
+				a.Logf("panic در %s %s: %v", r.Method, r.URL.Path, rec)
+				http.Error(w, `{"error":"internal"}`, http.StatusInternalServerError)
+			}
+		}()
 
-                /* ۱) Host مجاز؟ (ضد DNS-rebinding) */
-                if !a.allowedHost(r.Host) {
-                        http.Error(w, "forbidden host", http.StatusForbidden)
-                        return
-                }
+		/* ۱) Host مجاز؟ (ضد DNS-rebinding) */
+		if !a.allowedHost(r.Host) {
+			http.Error(w, "forbidden host", http.StatusForbidden)
+			return
+		}
 
-                /* ۲) Origin برای تغییردهنده‌ها اجباری و هم‌مبدأ */
-                if r.Method != http.MethodGet && r.Method != http.MethodHead {
-                        origin := r.Header.Get("Origin")
-                        if origin != "" && !a.sameOrigin(origin) {
-                                http.Error(w, "forbidden origin", http.StatusForbidden)
-                                return
-                        }
-                        // درخواست بدون Origin از فرایندهای محلی معتبر است (مثلاً curl)؛
-                        // مرورگرها همیشه Origin می‌فرستند؛ مرورگرِ مخرب دیگر مبدأ → رد.
-                        // اما درخواست‌های غیرهم‌مبدأِ بدون Origin قابل‌انجام نیستند چون
-                        // CORS همان-Origin است و Sec-Fetch-Site/Site دیگر چک می‌شود:
-                        if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" {
-                                http.Error(w, "cross-site blocked", http.StatusForbidden)
-                                return
-                        }
-                }
+		/* ۲) Origin برای تغییردهنده‌ها اجباری و هم‌مبدأ */
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			origin := r.Header.Get("Origin")
+			if origin != "" && !a.sameOrigin(origin) {
+				http.Error(w, "forbidden origin", http.StatusForbidden)
+				return
+			}
+			// درخواست بدون Origin از فرایندهای محلی معتبر است (مثلاً curl)؛
+			// مرورگرها همیشه Origin می‌فرستند؛ مرورگرِ مخرب دیگر مبدأ → رد.
+			// اما درخواست‌های غیرهم‌مبدأِ بدون Origin قابل‌انجام نیستند چون
+			// CORS همان-Origin است و Sec-Fetch-Site/Site دیگر چک می‌شود:
+			if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" {
+				http.Error(w, "cross-site blocked", http.StatusForbidden)
+				return
+			}
+		}
 
-                /* ۳) هدرهای امنیتی روی همهٔ پاسخ‌ها */
-                h := w.Header()
-                h.Set("X-Content-Type-Options", "nosniff")
-                h.Set("X-Frame-Options", "DENY")
-                h.Set("Referrer-Policy", "no-referrer")
-                h.Set("Cache-Control", "no-store")
+		/* ۳) هدرهای امنیتی روی همهٔ پاسخ‌ها */
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Cache-Control", "no-store")
 
-                a.Logf("%s %s", r.Method, r.URL.Path)
-                next.ServeHTTP(w, r)
-        })
+		a.Logf("%s %s", r.Method, r.URL.Path)
+		next.ServeHTTP(w, r)
+	})
 }
 
 func (a *App) sameOrigin(origin string) bool {
-        origin = strings.ToLower(origin)
-        for _, host := range []string{"127.0.0.1", "localhost", "[::1]", "::1"} {
-                if origin == fmt.Sprintf("http://%s", host) || origin == fmt.Sprintf("http://%s:%d", strings.Trim(host, "[]"), a.Port) {
-                        return true
-                }
-        }
-        return false
+	origin = strings.ToLower(origin)
+	if a.ServerMode {
+		/* مبدأ مجاز = میزبان‌های مجاز حالت سرور با پورت درست (بخش ۸.۲) */
+		u, err := url.Parse(origin)
+		if err != nil || u.Host == "" {
+			return false
+		}
+		if !a.allowedHost(u.Host) {
+			return false
+		}
+		p := u.Port()
+		if p == "" {
+			if u.Scheme == "https" {
+				p = "443"
+			} else {
+				p = "80"
+			}
+		}
+		return p == strconv.Itoa(a.Port)
+	}
+	for _, host := range []string{"127.0.0.1", "localhost", "[::1]", "::1"} {
+		if origin == fmt.Sprintf("http://%s", host) || origin == fmt.Sprintf("http://%s:%d", strings.Trim(host, "[]"), a.Port) {
+			return true
+		}
+	}
+	return false
 }
 
 /* ---------- هندلرها ---------- */
 
 func (a *App) handleUI(w http.ResponseWriter, r *http.Request) {
-        if r.URL.Path != "/" {
-                http.NotFound(w, r)
-                return
-        }
-        w.Header().Set("Content-Type", "text/html; charset=utf-8")
-        w.Header().Set("Cache-Control", "no-cache")
-        _, _ = w.Write(uiHTML())
+	if r.URL.Path != "/" {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	_, _ = w.Write(uiHTML())
 }
 
 func (a *App) handleHealth(w http.ResponseWriter, r *http.Request) {
-        if r.Method != http.MethodGet {
-                http.Error(w, "method", http.StatusMethodNotAllowed)
-                return
-        }
-        c, _ := a.Store.Counts()
-        writeJSON(w, http.StatusOK, map[string]interface{}{
-                "ok":            true,
-                "engineVersion": EngineVersion,
-                "appVersion":    AppVersion,
-                "apiVersion":    APIVersion,
-                "schemaVersion": a.Store.SchemaVersion(),
-                "dataDir":       a.Root,
-                "port":          a.Port,
-                "startedAt":     a.startedAt.Format(time.RFC3339),
-                "counts":        c,
-                "mode":          "engine",
-                /* v1.5.0 (بخش ۲ و ۴): وضعیت زندهٔ چرخهٔ حیات برای UI */
-                "uiConnected":   a.uiConnected(),
-                "uptimeSec":     int(time.Since(a.startedAt).Seconds()),
-                "restarts":      a.restarts,
-        })
+	if r.Method != http.MethodGet {
+		http.Error(w, "method", http.StatusMethodNotAllowed)
+		return
+	}
+	base := map[string]interface{}{
+		"ok":            true,
+		"engineVersion": EngineVersion,
+		"appVersion":    AppVersion,
+		"apiVersion":    APIVersion,
+		"schemaVersion": a.Store.SchemaVersion(),
+		"port":          a.Port,
+		"startedAt":     a.startedAt.Format(time.RFC3339),
+		"uptimeSec":     int(time.Since(a.startedAt).Seconds()),
+		"restarts":      a.restarts,
+	}
+	if a.ServerMode {
+		/* سرور: وضعیت عمومی بدون دادهٔ حساس؛ شمارش‌ها فقط برای کاربر واردشده */
+		base["mode"] = "server"
+		base["loginRequired"] = true
+		base["networkEnabled"] = a.Server.Enabled && a.Server.Listen != "127.0.0.1"
+		base["tls"] = a.Server.TLSEnabled()
+		sa, _ := a.Store.countActiveSuperAdmins()
+		base["setupPending"] = sa == 0
+		if u, err := a.sessionUser(r); err == nil {
+			c, _ := a.Store.Counts()
+			base["counts"] = c
+			base["user"] = u.Username
+		}
+	} else {
+		c, _ := a.Store.Counts()
+		base["counts"] = c
+		base["mode"] = "engine"
+		base["dataDir"] = a.Root
+		base["uiConnected"] = a.uiConnected()
+	}
+	writeJSON(w, http.StatusOK, base)
 }
 
 var heartbeatCount int64
 
 func (a *App) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
-        if r.Method != http.MethodPost {
-                http.Error(w, "method", http.StatusMethodNotAllowed)
-                return
-        }
-        a.beat()
-        atomic.AddInt64(&heartbeatCount, 1)
-        w.WriteHeader(http.StatusNoContent)
+	if r.Method != http.MethodPost {
+		http.Error(w, "method", http.StatusMethodNotAllowed)
+		return
+	}
+	a.beat()
+	atomic.AddInt64(&heartbeatCount, 1)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 /* ---------- پاسخ JSON ---------- */
 
 func writeJSON(w http.ResponseWriter, code int, v interface{}) {
-        w.Header().Set("Content-Type", "application/json; charset=utf-8")
-        w.WriteHeader(code)
-        b, _ := jsonMarshal(v)
-        _, _ = w.Write(b)
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(code)
+	b, _ := jsonMarshal(v)
+	_, _ = w.Write(b)
 }
 
 func writeErr(w http.ResponseWriter, code int, msg string) {
-        writeJSON(w, code, map[string]interface{}{"error": msg})
+	writeJSON(w, code, map[string]interface{}{"error": msg})
 }
 
 /* ---------- سرو فایل‌ها با محدودیت نوع ---------- */
@@ -187,39 +376,39 @@ func writeErr(w http.ResponseWriter, code int, msg string) {
 /files/images/products/x.jpg  →  <Data>/images/products/x.jpg
 */
 func (a *App) handleServeFile(w http.ResponseWriter, r *http.Request) {
-        if r.Method != http.MethodGet && r.Method != http.MethodHead {
-                http.Error(w, "method", http.StatusMethodNotAllowed)
-                return
-        }
-        rel := strings.TrimPrefix(r.URL.Path, "/files/")
-        rel = strings.Trim(rel, "/")
-        if rel == "" {
-                http.NotFound(w, r)
-                return
-        }
-        full, ok := safeJoin(a.Root, rel)
-        if !ok {
-                http.Error(w, "forbidden", http.StatusForbidden)
-                return
-        }
-        st, err := os.Stat(full)
-        if err != nil || st.IsDir() {
-                http.NotFound(w, r)
-                return
-        }
-        /* فقط مکان‌های مجاز سرو می‌شوند (اسکیمای فایل‌های Data) */
-        if !filesServeAllowed(rel) {
-                http.Error(w, "forbidden", http.StatusForbidden)
-                return
-        }
-        // SVG می‌تواند اسکریپت داشته باشد؛ CSP سندباکس + nosniff اجرای آن را بی‌اثر می‌کند.
-        w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
-        w.Header().Set("Content-Disposition", "inline")
-        w.Header().Set("Content-Length", strconv.FormatInt(st.Size(), 10))
-        if ctype := mimeByExt(filepath.Ext(full)); ctype != "" {
-                w.Header().Set("Content-Type", ctype)
-        }
-        http.ServeFile(w, r, full)
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		http.Error(w, "method", http.StatusMethodNotAllowed)
+		return
+	}
+	rel := strings.TrimPrefix(r.URL.Path, "/files/")
+	rel = strings.Trim(rel, "/")
+	if rel == "" {
+		http.NotFound(w, r)
+		return
+	}
+	full, ok := safeJoin(a.Root, rel)
+	if !ok {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	st, err := os.Stat(full)
+	if err != nil || st.IsDir() {
+		http.NotFound(w, r)
+		return
+	}
+	/* فقط مکان‌های مجاز سرو می‌شوند (اسکیمای فایل‌های Data) */
+	if !filesServeAllowed(rel) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	// SVG می‌تواند اسکریپت داشته باشد؛ CSP سندباکس + nosniff اجرای آن را بی‌اثر می‌کند.
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	w.Header().Set("Content-Disposition", "inline")
+	w.Header().Set("Content-Length", strconv.FormatInt(st.Size(), 10))
+	if ctype := mimeByExt(filepath.Ext(full)); ctype != "" {
+		w.Header().Set("Content-Type", ctype)
+	}
+	http.ServeFile(w, r, full)
 }
 
 /*
@@ -228,38 +417,38 @@ filesServeAllowed: مسیر نسبی باید با یکی از پیشوندها�
 (engine خودش فقط این‌ها را می‌سازد — پس هر چیز دیگر یعنی دستکاری).
 */
 var serveExts = map[string]bool{
-        ".jpg": true, ".jpeg": true, ".png": true, ".webp": true, ".gif": true, ".svg": true,
-        ".txt": true, ".md": true, ".pdf": true, ".json": true,
+	".jpg": true, ".jpeg": true, ".png": true, ".webp": true, ".gif": true, ".svg": true,
+	".txt": true, ".md": true, ".pdf": true, ".json": true,
 }
 
 func filesServeAllowed(rel string) bool {
-        for _, p := range []string{"images/products/", "images/categories/", "images/company/", "images/custom/", "documents/descriptions/", "documents/attachments/"} {
-                if strings.HasPrefix(rel, p) && relPathSafe(rel) && serveExts[strings.ToLower(filepath.Ext(rel))] {
-                        return true
-                }
-        }
-        return false
+	for _, p := range []string{"images/products/", "images/categories/", "images/company/", "images/custom/", "documents/descriptions/", "documents/attachments/"} {
+		if strings.HasPrefix(rel, p) && relPathSafe(rel) && serveExts[strings.ToLower(filepath.Ext(rel))] {
+			return true
+		}
+	}
+	return false
 }
 
 /* relPathSafe: کاراکترهای مسیر فایل‌های موتور — بدون «..»، بدون «\\»، بدون «:» و غیره */
 func relPathSafe(rel string) bool {
-        if rel == "" || len(rel) > 300 {
-                return false
-        }
-        for _, seg := range strings.Split(rel, "/") {
-                if seg == "" || seg == "." || seg == ".." {
-                        return false
-                }
-                for _, c := range seg {
-                        if !(c == '-' || c == '_' || c == '.' || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z')) {
-                                return false
-                        }
-                }
-                if strings.HasPrefix(seg, ".") {
-                        return false
-                }
-        }
-        return true
+	if rel == "" || len(rel) > 300 {
+		return false
+	}
+	for _, seg := range strings.Split(rel, "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return false
+		}
+		for _, c := range seg {
+			if !(c == '-' || c == '_' || c == '.' || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z')) {
+				return false
+			}
+		}
+		if strings.HasPrefix(seg, ".") {
+			return false
+		}
+	}
+	return true
 }
 
 /*
@@ -270,50 +459,50 @@ safeJoin: اتصال مسیر با اثبات‌پذیری اینکه نتیجه
     بنابراین «..» نمی‌تواند از محدودهٔ مجاز بیرون بزند.
 */
 func safeJoin(base string, parts ...string) (string, bool) {
-        for _, p := range parts {
-                p = filepath.FromSlash(p)
-                if filepath.IsAbs(p) || strings.HasPrefix(p, "/") || strings.HasPrefix(p, `\\`) {
-                        return "", false
-                }
-        }
-        joined := base
-        for _, p := range parts {
-                joined = filepath.Join(joined, filepath.FromSlash(p))
-        }
-        allowedRoot := base
-        if len(parts) > 0 {
-                allowedRoot = filepath.Join(append([]string{base}, parts[:len(parts)-1]...)...)
-        }
-        absAllowed, err1 := filepath.Abs(allowedRoot)
-        abs, err2 := filepath.Abs(joined)
-        if err1 != nil || err2 != nil {
-                return "", false
-        }
-        if abs != absAllowed && !strings.HasPrefix(abs, absAllowed+string(filepath.Separator)) {
-                return "", false
-        }
-        return abs, true
+	for _, p := range parts {
+		p = filepath.FromSlash(p)
+		if filepath.IsAbs(p) || strings.HasPrefix(p, "/") || strings.HasPrefix(p, `\\`) {
+			return "", false
+		}
+	}
+	joined := base
+	for _, p := range parts {
+		joined = filepath.Join(joined, filepath.FromSlash(p))
+	}
+	allowedRoot := base
+	if len(parts) > 0 {
+		allowedRoot = filepath.Join(append([]string{base}, parts[:len(parts)-1]...)...)
+	}
+	absAllowed, err1 := filepath.Abs(allowedRoot)
+	abs, err2 := filepath.Abs(joined)
+	if err1 != nil || err2 != nil {
+		return "", false
+	}
+	if abs != absAllowed && !strings.HasPrefix(abs, absAllowed+string(filepath.Separator)) {
+		return "", false
+	}
+	return abs, true
 }
 
 func mimeByExt(ext string) string {
-        switch strings.ToLower(ext) {
-        case ".jpg", ".jpeg":
-                return "image/jpeg"
-        case ".png":
-                return "image/png"
-        case ".webp":
-                return "image/webp"
-        case ".gif":
-                return "image/gif"
-        case ".svg":
-                return "image/svg+xml"
-        case ".pdf":
-                return "application/pdf"
-        case ".txt", ".md":
-                return "text/plain; charset=utf-8"
-        case ".json":
-                return "application/json"
-        default:
-                return "application/octet-stream"
-        }
+	switch strings.ToLower(ext) {
+	case ".jpg", ".jpeg":
+		return "image/jpeg"
+	case ".png":
+		return "image/png"
+	case ".webp":
+		return "image/webp"
+	case ".gif":
+		return "image/gif"
+	case ".svg":
+		return "image/svg+xml"
+	case ".pdf":
+		return "application/pdf"
+	case ".txt", ".md":
+		return "text/plain; charset=utf-8"
+	case ".json":
+		return "application/json"
+	default:
+		return "application/octet-stream"
+	}
 }

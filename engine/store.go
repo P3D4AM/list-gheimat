@@ -46,10 +46,20 @@ func openStore(root string, lg *log.Logger) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
+	if err := s.seedMultiuser(); err != nil {
+		db.Close()
+		return nil, err
+	}
 	return s, nil
 }
 
 func (s *Store) Close() error { return s.db.Close() }
+
+/* آیا قبلاً state اولیه ذخیره شده؟ (تفاوت «راه‌اندازی اول» با «ویرایش») */
+func (s *Store) hasInitializedState() bool {
+	v, _, _ := s.GetMeta("state_initialized")
+	return v == "1"
+}
 
 /* ---------- مهاجرت اسکیمای نسخه‌دار ---------- */
 
@@ -126,6 +136,77 @@ var migrations = []migration{
 	{version: 2, name: "preview-engine-code", sql: []string{
 		`ALTER TABLE products ADD COLUMN code TEXT NOT NULL DEFAULT ''`,
 	}},
+	/* v3 — سامانهٔ چندکاربره (Server / Client مأموریت):
+	   کاربران، نقش‌ها، مجوزها، نشست‌ها، گزارش فعالیت و تنظیمات سرور.
+	   idempotent و قابل تکرار؛ فیلدهای کسب‌وکار موجود دست‌نخورده می‌مانند. */
+	{version: 3, name: "multiuser-core", sql: []string{
+		`CREATE TABLE roles (
+                        id          TEXT PRIMARY KEY,
+                        name        TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                        is_system   INTEGER NOT NULL DEFAULT 0,
+                        description TEXT NOT NULL DEFAULT '',
+                        created_at  TEXT NOT NULL
+                )`,
+		`CREATE TABLE users (
+                        id                   TEXT PRIMARY KEY,
+                        username             TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                        display_name         TEXT NOT NULL DEFAULT '',
+                        password_hash        TEXT NOT NULL,
+                        role_id              TEXT NOT NULL REFERENCES roles(id),
+                        is_active            INTEGER NOT NULL DEFAULT 1,
+                        must_change_password INTEGER NOT NULL DEFAULT 0,
+                        created_at           TEXT NOT NULL,
+                        updated_at           TEXT NOT NULL,
+                        created_by           TEXT NOT NULL DEFAULT 'legacy-system',
+                        last_login_at        TEXT
+                )`,
+		`CREATE INDEX idx_users_role ON users(role_id)`,
+		`CREATE TABLE permissions (
+                        key         TEXT PRIMARY KEY,
+                        description TEXT NOT NULL DEFAULT ''
+                )`,
+		`CREATE TABLE role_permissions (
+                        role_id    TEXT NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
+                        permission TEXT NOT NULL REFERENCES permissions(key) ON DELETE CASCADE,
+                        PRIMARY KEY (role_id, permission)
+                )`,
+		`CREATE TABLE user_permission_overrides (
+                        user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                        permission TEXT NOT NULL REFERENCES permissions(key) ON DELETE CASCADE,
+                        allowed    INTEGER NOT NULL,
+                        PRIMARY KEY (user_id, permission)
+                )`,
+		`CREATE TABLE sessions (
+                        id           TEXT PRIMARY KEY,
+                        user_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                        token_hash   TEXT NOT NULL UNIQUE,
+                        created_at   TEXT NOT NULL,
+                        last_seen_at TEXT NOT NULL,
+                        expires_at   TEXT NOT NULL,
+                        revoked_at   TEXT,
+                        ip           TEXT NOT NULL DEFAULT '',
+                        user_agent   TEXT NOT NULL DEFAULT ''
+                )`,
+		`CREATE INDEX idx_sessions_user ON sessions(user_id)`,
+		`CREATE TABLE audit_logs (
+                        id       INTEGER PRIMARY KEY AUTOINCREMENT,
+                        user_id  TEXT NOT NULL DEFAULT '',
+                        username TEXT NOT NULL DEFAULT '',
+                        action   TEXT NOT NULL,
+                        entity   TEXT NOT NULL DEFAULT '',
+                        entity_id TEXT NOT NULL DEFAULT '',
+                        at       TEXT NOT NULL,
+                        ip       TEXT NOT NULL DEFAULT '',
+                        result   TEXT NOT NULL DEFAULT 'ok',
+                        details  TEXT NOT NULL DEFAULT ''
+                )`,
+		`CREATE INDEX idx_audit_at ON audit_logs(at)`,
+		`CREATE INDEX idx_audit_user ON audit_logs(user_id)`,
+		`CREATE TABLE system_settings (
+                        key   TEXT PRIMARY KEY,
+                        value TEXT NOT NULL
+                )`,
+	}},
 }
 
 func (s *Store) migrate(lg *log.Logger) error {
@@ -175,6 +256,32 @@ func (s *Store) SchemaVersion() int {
 		return 1
 	}
 	return v
+}
+
+/* seedMultiuser: کاتالوگ مجوزها و نقش‌های سیستمی (idempotent — هر بار بازشدن همگام می‌شود) */
+func (s *Store) seedMultiuser() error {
+	for _, p := range permissionCatalog {
+		if _, err := s.db.Exec("INSERT INTO permissions(key,description) VALUES(?,?) "+
+			"ON CONFLICT(key) DO UPDATE SET description=excluded.description", p.Key, p.Desc); err != nil {
+			return fmt.Errorf("ثبت مجوز %s: %w", p.Key, err)
+		}
+	}
+	for _, r := range systemRoles {
+		if _, err := s.db.Exec("INSERT INTO roles(id,name,is_system,description,created_at) VALUES(?,?,?,?,?) "+
+			"ON CONFLICT(name) DO NOTHING",
+			r.ID, r.Name, r.System, r.Desc, time.Now().UTC().Format(time.RFC3339)); err != nil {
+			return fmt.Errorf("ثبت نقش سیستمی %s: %w", r.Name, err)
+		}
+	}
+	/* مجوزهای نقش‌های سیستمی همیشه با کاتالوگ هم‌گام می‌شوند (superadmin = همه) */
+	for _, p := range permissionCatalog {
+		if _, err := s.db.Exec("INSERT INTO role_permissions(role_id,permission) VALUES(?,?) "+
+			"ON CONFLICT(role_id,permission) DO NOTHING",
+			roleSuperAdmin, p.Key); err != nil {
+			return fmt.Errorf("مجوز superadmin %s: %w", p.Key, err)
+		}
+	}
+	return nil
 }
 
 /* ---------- meta (key-value) ---------- */

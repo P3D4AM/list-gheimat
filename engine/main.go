@@ -77,6 +77,10 @@ type App struct {
 	LogFile *os.File
 	logg    *log.Logger
 
+	ServerMode   bool          /* حالت Server / Client (بخش ۳) */
+	Server       *ServerConfig /* پیکربندی سرور — فقط در ServerMode */
+	loginLimiter *loginLimiter /* محدودسازی تلاش ورود (بخش ۴.۵) */
+
 	beatMu      sync.Mutex
 	lastBeat    time.Time
 	beatStarted bool
@@ -85,6 +89,9 @@ type App struct {
 
 	token    string // توکن درخواست خاموشی (فایل قفل) — فقط فرایندهای محلی معتبر
 	restarts int    // شمار راه‌اندازی‌های مجدد ناظر (سلامت در health)
+
+	stateRevMu sync.Mutex
+	stateRev   int64 // نسخهٔ فعلی State (کنترل هم‌زمانی — بخش ۷.۲)
 
 	shutdown        chan struct{}
 	shutdownReqFlag int32 // 1 = درخواست خاموشی صریح (API/ترِی) → کد خروج ExitCodeRequested
@@ -140,20 +147,23 @@ func (a *App) Logf(format string, args ...interface{}) {
 func main() {
 	attachParentConsole() /* ویندوز: اگر از cmd اجرا شده، خروجی متن قابل دیدن باشد */
 	var (
-		portFlag    = flag.Int("port", 0, "پورت شنود (۰ = پورت پایدار پیشنهادی، در صورت اشغال: خودکار)")
-		dataFlag    = flag.String("data", "", "پوشهٔ Data (پیش‌فرض: کنار فایل اجرایی)")
-		noBrowser   = flag.Bool("no-browser", false, "مرورگر را خودکار باز نکن (تست)")
-		idleFlag    = flag.Int("idle-timeout", 0, "خروج بعد از N ثانیه بی‌نبضی؛ 0/منفی = بدون خروج خودکار (پیش‌فرض). پرچم قدیمی؛ فقط برای تست")
-		serveFlg    = flag.Bool("serve", false, "اجرای خودِ موتور (فرایند فرزند ناظر — معمولاً خودکار)")
-		exitFlg     = flag.Bool("exit", false, "خاموشی تمیز موتورِ در حال اجرا (منوی ترِی هم همین کار را می‌کند)")
-		autostarted = flag.Bool("autostarted", false, "شروع با ورود به ویندوز: مرورگر باز نشود تا کاربر خودش میان‌بر را بزند")
-		restartsFlg = flag.Int("restarts", 0, "درونی: شمار راه‌اندازی‌های مجدد (ناظر پاس می‌دهد)")
-		showVer     = flag.Bool("version", false, "نمایش نسخه و خروج")
-		restoreFlg  = flag.String("restore", "", "بازیابی فایل ZIP به پوشهٔ Data و خروج (بدون UI)")
-		importFlg   = flag.String("import-data", "", "کپی پوشهٔ Data از نسخهٔ Portable به Data خالی همین برنامه (نصب‌شده) و خروج")
-		purgeFlg    = flag.Bool("purge-data", false, "همراه --exit: حذف کامل پوشهٔ Data پس از خاموشی (خطرناک — همراه با هشدار در لاگ)")
-		yesFlg      = flag.Bool("yes", false, "تأیید صریح برای عمل‌های مخرب (مثل --purge-data)")
-		verifyFlg   = flag.Bool("verify-data", false, "صحت‌سنجی دیتابیس Data با PRAGMA integrity_check و خروج (بدون UI)")
+		portFlag     = flag.Int("port", 0, "پورت شنود (۰ = پورت پایدار پیشنهادی، در صورت اشغال: خودکار)")
+		dataFlag     = flag.String("data", "", "پوشهٔ Data (پیش‌فرض: کنار فایل اجرایی)")
+		noBrowser    = flag.Bool("no-browser", false, "مرورگر را خودکار باز نکن (تست)")
+		idleFlag     = flag.Int("idle-timeout", 0, "خروج بعد از N ثانیه بی‌نبضی؛ 0/منفی = بدون خروج خودکار (پیش‌فرض). پرچم قدیمی؛ فقط برای تست")
+		serveFlg     = flag.Bool("serve", false, "اجرای خودِ موتور (فرایند فرزند ناظر — معمولاً خودکار)")
+		exitFlg      = flag.Bool("exit", false, "خاموشی تمیز موتورِ در حال اجرا (منوی ترِی هم همین کار را می‌کند)")
+		autostarted  = flag.Bool("autostarted", false, "شروع با ورود به ویندوز: مرورگر باز نشود تا کاربر خودش میان‌بر را بزند")
+		restartsFlg  = flag.Int("restarts", 0, "درونی: شمار راه‌اندازی‌های مجدد (ناظر پاس می‌دهد)")
+		showVer      = flag.Bool("version", false, "نمایش نسخه و خروج")
+		restoreFlg   = flag.String("restore", "", "بازیابی فایل ZIP به پوشهٔ Data و خروج (بدون UI)")
+		importFlg    = flag.String("import-data", "", "کپی پوشهٔ Data از نسخهٔ Portable به Data خالی همین برنامه (نصب‌شده) و خروج")
+		purgeFlg     = flag.Bool("purge-data", false, "همراه --exit: حذف کامل پوشهٔ Data پس از خاموشی (خطرناک — همراه با هشدار در لاگ)")
+		yesFlg       = flag.Bool("yes", false, "تأیید صریح برای عمل‌های مخرب (مثل --purge-data)")
+		verifyFlg    = flag.Bool("verify-data", false, "صحت‌سنجی دیتابیس Data با PRAGMA integrity_check و خروج (بدون UI)")
+		serverFlg    = flag.Bool("server", false, "اجرای سرور چندکاربره: Headless، بدون ترِی/مرورگر، با ورود اجباری")
+		setupFlg     = flag.Bool("setup-server", false, "تولید توکن یک‌بارمصرف ساخت اولین مدیر کل (فقط تا وقتی مدیر کلی وجود ندارد)")
+		servePortFlg = flag.Int("server-port", 0, "بازنویسی پورت سرور (درونی/تست)")
 	)
 	flag.Parse()
 
@@ -176,6 +186,16 @@ func main() {
 		fatalStartup(err)
 	}
 	app.Logf("== ListGheimat Engine %s | data=%s | pid=%d", EngineVersion, root, os.Getpid())
+
+	/* حالت تولید توکن راه‌اندازی سرور (بخش ۴.۲) */
+	if *setupFlg {
+		os.Exit(cliSetupServer(root, app.logg))
+	}
+
+	/* حالت اجرای سرور چندکاربره (بخش ۳ مأموریت) */
+	if *serverFlg {
+		os.Exit(runServer(app, root, *servePortFlg))
+	}
 
 	/* حالت صحت‌سنجی (نصاب قبل از تعویض فایل‌ها/پس از مهاجرت مسیر صدا می‌زند) */
 	if *verifyFlg {

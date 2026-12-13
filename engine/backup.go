@@ -602,6 +602,13 @@ func (a *App) handleBackupsList(w http.ResponseWriter, r *http.Request) {
 	}
 	name := strings.TrimPrefix(r.URL.Path, "/api/backups/")
 	if name == "" {
+		/* در حالت سرور، فهرست پشتیبان‌ها فقط با مجوز دید Backup (بخش ۵.۲) */
+		if a.ServerMode {
+			if u := userFrom(r); u == nil || !u.Can("backup.view") {
+				writeErr(w, http.StatusForbidden, "شما مجوز مشاهدهٔ پشتیبان‌ها را ندارید.")
+				return
+			}
+		}
 		entries, err := os.ReadDir(filepath.Join(a.Root, "backups"))
 		if err != nil {
 			writeErr(w, 500, err.Error())
@@ -631,6 +638,17 @@ func (a *App) handleBackupsList(w http.ResponseWriter, r *http.Request) {
 	if !backupNameSafe(name) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
+	}
+	/* دانلود در حالت سرور مجوز مستقل دارد (بخش ۵.۲) */
+	if a.ServerMode {
+		if u := userFrom(r); u == nil || !u.Can("backup.download") {
+			ip, _ := clientMeta(r)
+			if u != nil {
+				a.Store.audit(u.ID, u.Username, "perm.denied", "backup", name, ip, "denied", "مجوز: backup.download")
+			}
+			writeErr(w, http.StatusForbidden, "شما مجوز دانلود پشتیبان را ندارید.")
+			return
+		}
 	}
 	full := filepath.Join(a.Root, "backups", name)
 	w.Header().Set("Content-Type", "application/zip")

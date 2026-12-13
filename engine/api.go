@@ -11,21 +11,53 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
 
 const maxBodyBytes = 64 * 1024 * 1024 // سقف بدنهٔ state (عکس‌های Data URL بزرگ)
 
+const metaStateRevision = "state_revision"
+
+func (a *App) stateRevision() int64 {
+	v, _, _ := a.Store.GetMeta(metaStateRevision)
+	n := int64(0)
+	for _, c := range v {
+		if c < '0' || c > '9' {
+			return 0
+		}
+		n = n*10 + int64(c-'0')
+	}
+	return n
+}
+
+func (a *App) bumpStateRevision() int64 {
+	a.stateRevMu.Lock()
+	defer a.stateRevMu.Unlock()
+	next := a.stateRevision() + 1
+	_ = a.Store.SetMeta(metaStateRevision, fmt.Sprintf("%d", next))
+	a.stateRev = next
+	return next
+}
+
 /* ---------- /api/state ---------- */
 
 func (a *App) handleState(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
+		/* در حالت سرور: مشاهدٔ داده حداقل یک مجوز دید لازم دارد (بخش ۵.۲) */
+		if a.ServerMode {
+			u := userFrom(r)
+			if u == nil || !(u.Can("products.view") || u.Can("pricelists.view") || u.Can("company.view")) {
+				writeErr(w, http.StatusForbidden, "شما مجوز مشاهدهٔ داده‌ها را ندارید.")
+				return
+			}
+		}
 		/* Data واقعاً تازه (هیچ state ذخیره‌نشده) → مثل localStorage خالی:
 		   state=null تا UI جریان اولین اجرا (پیشنهاد مهاجرت → seed) را طی کند. */
 		if init, _, _ := a.Store.GetMeta("state_initialized"); init != "1" {
-			writeJSON(w, 200, map[string]interface{}{"state": nil})
+			writeJSON(w, 200, map[string]interface{}{"state": nil, "revision": a.stateRevision()})
 			return
 		}
 		st, err := a.Store.LoadState()
@@ -34,7 +66,7 @@ func (a *App) handleState(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 500, "خواندن داده ناموفق")
 			return
 		}
-		writeJSON(w, 200, map[string]interface{}{"state": st})
+		writeJSON(w, 200, map[string]interface{}{"state": st, "revision": a.stateRevision()})
 
 	case http.MethodPut:
 		body, err := io.ReadAll(io.LimitReader(r.Body, maxBodyBytes))
@@ -43,13 +75,47 @@ func (a *App) handleState(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var payload struct {
-			State map[string]interface{} `json:"state"`
+			State    map[string]interface{} `json:"state"`
+			Revision *int64                 `json:"revision"`
 		}
 		if err := json.Unmarshal(body, &payload); err != nil {
 			writeErr(w, 400, "JSON نامعتبر")
 			return
 		}
-		a.saveStateCommon(w, payload.State)
+		/* در حالت سرور: کنترل هم‌زمانی (بخش ۷.۲) — Revision بی‌همتا = 409 Conflict
+		   (ETag/If-Match سبک: Revision از بدنه یا هدر X-LG-Revision) */
+		if a.ServerMode {
+			u := userFrom(r)
+			if u == nil {
+				writeErr(w, http.StatusUnauthorized, "ورود لازم است")
+				return
+			}
+			cur := a.stateRevision()
+			sent := int64(-1)
+			if payload.Revision != nil {
+				sent = *payload.Revision
+			} else if h := r.Header.Get("X-LG-Revision"); h != "" {
+				sent, _ = strconv.ParseInt(h, 10, 64)
+			}
+			if sent < 0 && a.Store.hasInitializedState() {
+				writeErr(w, 400, "در حالت چندکاربره ذخیره بدون شمارهٔ نسخه مجاز نیست.")
+				return
+			}
+			if sent != cur && a.Store.hasInitializedState() {
+				a.Logf("Conflict: revision=%d sent=%d by %s", cur, sent, u.Username)
+				writeJSON(w, http.StatusConflict, map[string]interface{}{
+					"error": "داده‌ها توسط کاربر دیگری تغییر کرده است. آخرین نسخه را بارگذاری کنید و تغییرات خود را دوباره اعمال کنید.",
+					"code":  "revision_conflict", "revision": cur,
+				})
+				return
+			}
+			/* مجوز بر پایهٔ بخش‌های واقعاً تغییر‌یافته (بخش ۵.۲ — اعمال سمت سرور) */
+			if missing := a.diffPermMissing(u, payload.State); missing != "" {
+				writeErr(w, http.StatusForbidden, "برای این ذخیره مجوز «"+missing+"» لازم است.")
+				return
+			}
+		}
+		a.saveStateCommon(w, payload.State, r)
 
 	default:
 		http.Error(w, "method", http.StatusMethodNotAllowed)
@@ -57,7 +123,7 @@ func (a *App) handleState(w http.ResponseWriter, r *http.Request) {
 }
 
 /* saveStateCommon: اعتبارسنجی → ذخیرهٔ تراکنشی → پاسخ شمارشی */
-func (a *App) saveStateCommon(w http.ResponseWriter, raw map[string]interface{}) {
+func (a *App) saveStateCommon(w http.ResponseWriter, raw map[string]interface{}, r *http.Request) {
 	st, rep, ok := ValidateState(raw)
 	if !ok {
 		writeErr(w, 400, "ساختار داده با این برنامه سازگار نیست")
@@ -69,10 +135,58 @@ func (a *App) saveStateCommon(w http.ResponseWriter, raw map[string]interface{})
 		writeErr(w, 500, "ذخیره در پایگاه داده ناموفق: "+err.Error())
 		return
 	}
+	rev := a.bumpStateRevision()
+	if a.ServerMode {
+		if u := userFrom(r); u != nil {
+			ip, _ := clientMeta(r)
+			a.Store.audit(u.ID, u.Username, "state.save", "state", "", ip, "ok",
+				fmt.Sprintf("محصولات=%d دسته‌ها=%d", res.Products, res.Categories))
+		}
+	}
 	writeJSON(w, 200, map[string]interface{}{
 		"ok": true, "savedAt": time.Now().UTC().Format(time.RFC3339),
-		"counts": res,
+		"counts": res, "revision": rev,
 	})
+}
+
+/*
+diffPermMissing: مقایسهٔ State ورودی با نسخهٔ جاری → نخستین مجوزِ لازم برای بخش تغییر‌یافته
+
+	که این کاربر ندارد. فلسفه (بخش ۵.۲): کاربری که فقط محصول تغییر داده،
+	نباید بتواند اطلاعات شرکت را بازنویسی کند و برعکس.
+*/
+func (a *App) diffPermMissing(u *SessionUser, raw map[string]interface{}) string {
+	if !a.Store.hasInitializedState() {
+		return "" /* اولین ذخیره = راه‌اندازی فضای کاری مشترک */
+	}
+	incoming, _, ok := ValidateState(raw)
+	if !ok {
+		return "products.update"
+	}
+	current, err := a.Store.LoadState()
+	if err != nil {
+		return "products.update" /* عدم توان مقایسه = محافظه‌کارانه رد */
+	}
+	check := func(changed bool, perm string) string {
+		if changed && !u.Can(perm) {
+			return perm
+		}
+		return ""
+	}
+	for _, s := range []struct {
+		changed bool
+		perm    string
+	}{
+		{sectionsDifferProducts(current, &incoming), "products.update"},
+		{sectionsDifferCategories(current, &incoming), "categories.update"},
+		{sectionsDifferCompany(current, &incoming), "company.update"},
+		{sectionsDifferSettings(current, &incoming), "pricelists.format"},
+	} {
+		if m := check(s.changed, s.perm); m != "" {
+			return m
+		}
+	}
+	return ""
 }
 
 /* ---------- /api/migration/status ---------- */
@@ -277,6 +391,11 @@ func (a *App) handlePrefs(w http.ResponseWriter, r *http.Request) {
 			"uiConnected":        a.uiConnected(),
 		})
 	case http.MethodPut:
+		if a.ServerMode {
+			/* اجرای خودکار با ویندوز فقط برای نسخهٔ محلی معنا دارد (بخش ۱۳.۴) */
+			writeErr(w, http.StatusForbidden, "اجرای خودکار ویندوز در حالت سرور کاربرد ندارد.")
+			return
+		}
 		body, err := io.ReadAll(io.LimitReader(r.Body, 4096))
 		if err != nil {
 			writeErr(w, 400, "خواندن بدنه ناموفق")

@@ -1,0 +1,810 @@
+// server_test.go — تست‌های حالت Server: احراز هویت، RBAC، نشست، هم‌زمانی، امنیت (بخش ۱۴)
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+/* ---------- Harness حالت سرور ---------- */
+
+func newServerApp(t *testing.T) (*App, *httptest.Server) {
+	t.Helper()
+	store, root := newTestStore(t)
+	if err := store.seedDefaultRolePerms(); err != nil {
+		t.Fatal(err)
+	}
+	cfg := defaultServerConfig()
+	cfg.Port = 0
+	app := &App{
+		Store: store, Root: root, shutdown: make(chan struct{}),
+		ServerMode: true, Server: cfg, loginLimiter: newLoginLimiter(),
+	}
+	app.logg = testLogger
+	srv := httptest.NewServer(app.buildHandler())
+	t.Cleanup(srv.Close)
+	var port int
+	if _, err := fmt.Sscanf(srv.Listener.Addr().String(), "127.0.0.1:%d", &port); err != nil {
+		t.Fatal(err)
+	}
+	app.Port = port
+	cfg.Port = port
+	return app, srv
+}
+
+func nowRFC3339() string { return time.Now().UTC().Format(time.RFC3339) }
+
+/* ساخت کاربر مستقیم در DB با Argon2id */
+func mkUser(t *testing.T, a *App, username, password, role string, active bool) string {
+	t.Helper()
+	hash, err := hashPasswordArgon2id(password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := newID()
+	now := nowRFC3339()
+	if _, err := a.Store.db.Exec(`INSERT INTO users(id,username,display_name,password_hash,role_id,
+                is_active,must_change_password,created_at,updated_at,created_by) VALUES(?,?,?,?,?,?,0,?,?,'test')`,
+		id, username, username, hash, role, b2i(active), now, now); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+/* کلاینت با Cookie-jar واقعی (نشست جدا از بقیهٔ درخواست‌ها) */
+func newJarClient() *http.Client {
+	jar, _ := cookiejar.New(nil)
+	return &http.Client{Jar: jar, CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
+}
+
+func loginAs(t *testing.T, srv *httptest.Server, client *http.Client, user, pass string) *http.Response {
+	t.Helper()
+	resp, err := client.Post(srv.URL+"/api/auth/login", "application/json",
+		strings.NewReader(`{"username":"`+user+`","password":"`+pass+`"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	return resp
+}
+
+/* ---------- ۱۴.۲: Login ---------- */
+
+func TestServerRequiresLoginForData(t *testing.T) {
+	_, srv := newServerApp(t)
+	/* بدون ورود: داده → 401؛ health → 200 (بدون اطلاعات حساس) */
+	resp, err := http.Get(srv.URL + "/api/state")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("state بدون ورود: %d", resp.StatusCode)
+	}
+	resp, _ = http.Get(srv.URL + "/api/health")
+	var h map[string]interface{}
+	json.NewDecoder(resp.Body).Decode(&h)
+	resp.Body.Close()
+	if h["mode"] != "server" || h["loginRequired"] != true {
+		t.Fatalf("health سرور: %v", h)
+	}
+	if _, has := h["dataDir"]; has {
+		t.Fatal("health سرور نباید مسیر Data را افشا کند")
+	}
+}
+
+func TestServerLoginFlow(t *testing.T) {
+	a, srv := newServerApp(t)
+	mkUser(t, a, "ali", "correct-password-123", roleUser, true)
+
+	/* رمز غلط = همان پیام نام کاربری غلط (User Enumeration ممنوع) */
+	c := newJarClient()
+	r1 := loginAs(t, srv, c, "ali", "wrong-password-000")
+	if r1.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("رمز غلط: %d", r1.StatusCode)
+	}
+	r2 := loginAs(t, srv, c, "ghost-user", "wrong-password-000")
+	if r2.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("کاربر ناموجود: %d", r2.StatusCode)
+	}
+	var e1, e2 map[string]interface{}
+	json.NewDecoder(r1.Body).Decode(&e1)
+	json.NewDecoder(r2.Body).Decode(&e2)
+	if e1["error"] != e2["error"] {
+		t.Fatal("پیام خطا بین کاربر موجود/ناموجود تفاوت دارد (User Enumeration)")
+	}
+
+	/* حساب غیرفعال: همان پیام */
+	a.Store.db.Exec("UPDATE users SET is_active=0 WHERE username='ali'")
+	if r := loginAs(t, srv, c, "ali", "correct-password-123"); r.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("حساب غیرفعال: %d", r.StatusCode)
+	}
+	a.Store.db.Exec("UPDATE users SET is_active=1 WHERE username='ali'")
+
+	/* ورود درست → Cookie + me */
+	if r := loginAs(t, srv, c, "ali", "correct-password-123"); r.StatusCode != http.StatusOK {
+		t.Fatalf("ورود درست: %d", r.StatusCode)
+	}
+	me, err := c.Get(srv.URL + "/api/auth/me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mj map[string]interface{}
+	json.NewDecoder(me.Body).Decode(&mj)
+	me.Body.Close()
+	if mj["user"] == nil {
+		t.Fatalf("me: %v", mj)
+	}
+	u := mj["user"].(map[string]interface{})
+	if u["username"] != "ali" || u["roleName"] != "کاربر" {
+		t.Fatalf("me user: %v", u)
+	}
+
+	/* خروج → نشست باطل */
+	if r, _ := c.Post(srv.URL+"/api/auth/logout", "application/json", nil); r.StatusCode != http.StatusOK {
+		t.Fatalf("logout: %d", r.StatusCode)
+	}
+	me2, _ := c.Get(srv.URL + "/api/auth/me")
+	me2.Body.Close()
+	if me2.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("پس از خروج باید 401 باشد؛ %d", me2.StatusCode)
+	}
+}
+
+/* ---------- ۱۴.۲: Rate Limit ---------- */
+
+func TestServerLoginRateLimit(t *testing.T) {
+	a, srv := newServerApp(t)
+	mkUser(t, a, "victim", "correct-password-123", roleUser, true)
+	c := newJarClient()
+	for i := 0; i < 5; i++ {
+		loginAs(t, srv, c, "victim", "wrong-password-000")
+	}
+	r := loginAs(t, srv, c, "victim", "correct-password-123")
+	if r.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("بعد از ۵ شکست باید قفل موقت باشد؛ %d", r.StatusCode)
+	}
+}
+
+/* ---------- ۱۴.۲/۴.۴: تغییر رمز و ابطال نشست‌ها ---------- */
+
+func TestServerPasswordChangeRevokesOtherSessions(t *testing.T) {
+	a, srv := newServerApp(t)
+	mkUser(t, a, "sara", "initial-password-123", roleUser, true)
+	browser1, browser2 := newJarClient(), newJarClient()
+	loginAs(t, srv, browser1, "sara", "initial-password-123")
+	loginAs(t, srv, browser2, "sara", "initial-password-123")
+
+	r, err := browser1.Post(srv.URL+"/api/auth/password", "application/json",
+		strings.NewReader(`{"current":"initial-password-123","next":"new-password-456789"}`))
+	if err != nil || r.StatusCode != http.StatusOK {
+		t.Fatalf("تغییر رمز: %v %d", err, r.StatusCode)
+	}
+	r.Body.Close()
+
+	/* نشست دوم باطل؛ نشست اول (که تغییر داد) زنده */
+	me2, _ := browser2.Get(srv.URL + "/api/auth/me")
+	me2.Body.Close()
+	if me2.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("نشست مرورگر دوم باید باطل شود؛ %d", me2.StatusCode)
+	}
+	me1, _ := browser1.Get(srv.URL + "/api/auth/me")
+	me1.Body.Close()
+	if me1.StatusCode != http.StatusOK {
+		t.Fatalf("نشست مرورگر اول باید زنده بماند؛ %d", me1.StatusCode)
+	}
+	/* رمز قدیمی دیگر کار نمی‌کند */
+	c3 := newJarClient()
+	if r := loginAs(t, srv, c3, "sara", "initial-password-123"); r.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("رمز قدیمی: %d", r.StatusCode)
+	}
+	/* رمز کوتاه رد می‌شود */
+	r2, _ := browser1.Post(srv.URL+"/api/auth/password", "application/json",
+		strings.NewReader(`{"current":"new-password-456789","next":"short"}`))
+	r2.Body.Close()
+	if r2.StatusCode != http.StatusBadRequest {
+		t.Fatalf("رمز کوتاه: %d", r2.StatusCode)
+	}
+}
+
+/* ---------- ۱۴.۳/۴.۲: Setup یک‌بارمصرف ---------- */
+
+func TestServerSetupTokenFlow(t *testing.T) {
+	a, srv := newServerApp(t)
+	/* توکن راه‌اندازی از CLI ثبت شده */
+	rawToken := "setup-token-abc123"
+	_ = a.Store.SetSystemSetting("setup_token_hash", tokenHashOf(rawToken))
+
+	c := newJarClient()
+	/* توکن غلط → 403 */
+	r, _ := c.Post(srv.URL+"/api/setup", "application/json",
+		strings.NewReader(`{"token":"WRONG","username":"root","displayName":"مدیر","password":"long-password-123"}`))
+	if r.StatusCode != http.StatusForbidden {
+		t.Fatalf("توکن غلط: %d", r.StatusCode)
+	}
+	/* رمز کوتاه → 400 */
+	r, _ = c.Post(srv.URL+"/api/setup", "application/json",
+		strings.NewReader(`{"token":"`+rawToken+`","username":"root","password":"short"}`))
+	if r.StatusCode != http.StatusBadRequest {
+		t.Fatalf("رمز کوتاه: %d", r.StatusCode)
+	}
+	/* درست → 200 و مدیر کل */
+	r, _ = c.Post(srv.URL+"/api/setup", "application/json",
+		strings.NewReader(`{"token":"`+rawToken+`","username":"root","displayName":"مدیر","password":"long-password-123"}`))
+	if r.StatusCode != http.StatusOK {
+		t.Fatalf("setup: %d", r.StatusCode)
+	}
+	r.Body.Close()
+	if n, _ := a.Store.countActiveSuperAdmins(); n != 1 {
+		t.Fatalf("مدیر کل ساخته نشد: %d", n)
+	}
+	/* توکن باطل شد؛ ساخت دوم ممنوع */
+	if v, _, _ := a.Store.GetSystemSetting("setup_token_hash"); v != "" {
+		t.Fatal("توکن باید باطل شود")
+	}
+	r, _ = c.Post(srv.URL+"/api/setup", "application/json",
+		strings.NewReader(`{"token":"`+rawToken+`","username":"root2","password":"long-password-123"}`))
+	if r.StatusCode != http.StatusForbidden {
+		t.Fatalf("ایجاد دوم مدیر کل: %d", r.StatusCode)
+	}
+	/* مدیر کل می‌تواند وارد شود */
+	if r := loginAs(t, srv, newJarClient(), "root", "long-password-123"); r.StatusCode != http.StatusOK {
+		t.Fatalf("ورود مدیر کل: %d", r.StatusCode)
+	}
+}
+
+/* ---------- ۱۴.۳: Permission (بدون ورود 401 / بدون مجوز 403 / با مجوز موفق) ---------- */
+
+func TestServerPermissionEnforcement(t *testing.T) {
+	a, srv := newServerApp(t)
+	admin := mkUser(t, a, "admin1", "admin-password-123", roleAdmin, true)
+	_ = admin
+	viewer := mkUser(t, a, "viewer1", "viewer-password-123", roleUser, true)
+	_ = viewer
+
+	cAdmin := newJarClient()
+	loginAs(t, srv, cAdmin, "admin1", "admin-password-123")
+	cView := newJarClient()
+	loginAs(t, srv, cView, "viewer1", "viewer-password-123")
+
+	/* مشاهده کاربران: مدیر (users.view در پیش‌فرض مدیر) دارد؛ کاربر عادی ندارد */
+	r, _ := cAdmin.Get(srv.URL + "/api/admin/users")
+	if r.StatusCode != http.StatusOK {
+		t.Fatalf("مدیر باید فهرست کاربران را ببیند؛ %d", r.StatusCode)
+	}
+	r.Body.Close()
+	r, _ = cView.Get(srv.URL + "/api/admin/users")
+	r.Body.Close()
+	if r.StatusCode != http.StatusForbidden {
+		t.Fatalf("کاربر بدون users.view باید 403 بگیرد؛ %d", r.StatusCode)
+	}
+
+	/* تغییر تنظیمات سرور: فقط مدیر کل (network.manage) */
+	reqPatch, _ := http.NewRequest("PATCH", srv.URL+"/api/admin/server", strings.NewReader(`{"enabled":true}`))
+	reqPatch.Header.Set("Content-Type", "application/json")
+	r, _ = cAdmin.Do(reqPatch)
+	r.Body.Close()
+	if r.StatusCode != http.StatusForbidden {
+		t.Fatalf("مدیر عادی نباید بتواند شبکه را روشن کند؛ %d", r.StatusCode)
+	}
+
+	/* رویداد امنیتی ثبت شد (Audit) */
+	var count int
+	a.Store.db.QueryRow("SELECT COUNT(*) FROM audit_logs WHERE action='perm.denied'").Scan(&count)
+	if count < 2 {
+		t.Fatalf("دو رد کردن مجوز باید ثبت شود؛ %d", count)
+	}
+}
+
+/* جعل نقش از کلاینت → بی‌اثر: مجوز فقط از نشست سمت سرور محاسبه می‌شود */
+func TestServerRoleForgeryRejected(t *testing.T) {
+	a, srv := newServerApp(t)
+	mkUser(t, a, "hacker", "hacker-password-123", roleUser, true)
+	c := newJarClient()
+	loginAs(t, srv, c, "hacker", "hacker-password-123")
+	/* تلاش برای دسترسی به مدیریت با هدر جعلی */
+	req, _ := http.NewRequest("GET", srv.URL+"/api/admin/users", nil)
+	req.Header.Set("X-Role", roleSuperAdmin)
+	req.Header.Set("X-User-Id", "whatever")
+	resp, err := c.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("جعل نقش از کلاینت باید بی‌اثر باشد؛ %d", resp.StatusCode)
+	}
+}
+
+/* ---------- ۱۴.۵: هم‌زمانی — Lost Update ممنوع ---------- */
+
+func sampleStateJSON(products int) map[string]interface{} {
+	prods := []map[string]interface{}{}
+	for i := 0; i < products; i++ {
+		prods = append(prods, map[string]interface{}{
+			"id": string(rune('a'+i)) + "-pid", "name": "محصول", "price": float64(i) * 1000,
+			"unit": "عدد", "brand": "", "warranty": "", "description": "",
+		})
+	}
+	return map[string]interface{}{
+		"v": 2, "company": map[string]interface{}{"name": "شرکت نمونه"},
+		"settings":   map[string]interface{}{"currency": "تومان", "layout": "a4p"},
+		"categories": []map[string]interface{}{{"id": "c1", "name": "دسته"}},
+		"products":   prods,
+	}
+}
+
+func putState(t *testing.T, c *http.Client, srv *httptest.Server, state map[string]interface{}, revision *int64) (*http.Response, map[string]interface{}) {
+	t.Helper()
+	body := map[string]interface{}{"state": state}
+	if revision != nil {
+		body["revision"] = *revision
+	}
+	b, _ := json.Marshal(body)
+	req, _ := http.NewRequest("PUT", srv.URL+"/api/state", strings.NewReader(string(b)))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var out map[string]interface{}
+	json.NewDecoder(resp.Body).Decode(&out)
+	return resp, out
+}
+
+func TestServerStateRevisionConflict(t *testing.T) {
+	a, srv := newServerApp(t)
+	uid := mkUser(t, a, "editor", "editor-password-123", roleAdmin, true)
+	_ = uid
+	c := newJarClient()
+	loginAs(t, srv, c, "editor", "editor-password-123")
+
+	/* اولین ذخیره (راه‌اندازی فضای کاری) بدون revision مجاز است */
+	r, out := putState(t, c, srv, sampleStateJSON(3), nil)
+	if r.StatusCode != http.StatusOK {
+		t.Fatalf("اولین ذخیره: %d %v", r.StatusCode, out)
+	}
+	rev1 := int64(out["revision"].(float64))
+
+	/* ذخیره درست با revision تازه */
+	r, out = putState(t, c, srv, sampleStateJSON(4), &rev1)
+	if r.StatusCode != http.StatusOK {
+		t.Fatalf("ذخیره دوم: %d %v", r.StatusCode, out)
+	}
+	rev2 := int64(out["revision"].(float64))
+
+	/* کاربر دوم با نسخهٔ قدیمی → 409 (جلوگیری از Lost Update) */
+	r, out = putState(t, c, srv, sampleStateJSON(5), &rev1)
+	if r.StatusCode != http.StatusConflict {
+		t.Fatalf("نسخهٔ کهنه باید 409 بدهد؛ %d %v", r.StatusCode, out)
+	}
+	if out["code"] != "revision_conflict" {
+		t.Fatalf("کد conflict غایب: %v", out)
+	}
+	if got := int64(out["revision"].(float64)); got != rev2 {
+		t.Fatalf("revision در 409 باید آخرین نسخه باشد؛ %d≠%d", got, rev2)
+	}
+	/* ذخیره بدون revision در حالت چندکاربره → رد */
+	r, _ = putState(t, c, srv, sampleStateJSON(5), nil)
+	if r.StatusCode != http.StatusBadRequest {
+		t.Fatalf("بدون revision باید 400 باشد؛ %d", r.StatusCode)
+	}
+}
+
+/* ---------- ۵.۲: مجوز بر اساس بخش تغییر‌یافته ---------- */
+
+func TestServerDiffBasedPermissions(t *testing.T) {
+	a, srv := newServerApp(t)
+	/* مدیر: همهٔ مجوزهای داده را دارد */
+	mkUser(t, a, "full", "full-password-123456", roleAdmin, true)
+	/* کاربر سفارشی: فقط قالب‌بندی */
+	permOnlyFormat(t, a, "styler", "styler-password-123456")
+
+	cFull := newJarClient()
+	loginAs(t, srv, cFull, "full", "full-password-123456")
+	r, out := putState(t, cFull, srv, sampleStateJSON(3), nil)
+	if r.StatusCode != http.StatusOK {
+		t.Fatalf("راه‌اندازی: %d %v", r.StatusCode, out)
+	}
+	rev := int64(out["revision"].(float64))
+
+	cStyler := newJarClient()
+	loginAs(t, srv, cStyler, "styler", "styler-password-123456")
+
+	/* تغییر فقط قالب (settings) → مجاز */
+	styled := sampleStateJSON(3)
+	styled["settings"].(map[string]interface{})["template"] = "new-theme"
+	r, out2 := putState(t, cStyler, srv, styled, &rev)
+	if r.StatusCode != http.StatusOK {
+		t.Fatalf("تغییر قالب باید مجاز باشد؛ %d", r.StatusCode)
+	}
+	rev = int64(out2["revision"].(float64))
+
+	/* تغییر محصولات → 403 (products.update ندارد) */
+	r, out = putState(t, cStyler, srv, sampleStateJSON(4), &rev)
+	if r.StatusCode != http.StatusForbidden {
+		t.Fatalf("تغییر محصول بدون مجوز باید 403 باشد؛ %d", r.StatusCode)
+	}
+	if !strings.Contains(out["error"].(string), "products.update") {
+		t.Fatalf("پیام باید مجوز لازم را نام ببرد؛ %v", out)
+	}
+
+	/* تغییر شرکت → 403 (company.update ندارد) */
+	withCompany := sampleStateJSON(3)
+	withCompany["company"].(map[string]interface{})["phone"] = "021-123"
+	r, _ = putState(t, cStyler, srv, withCompany, &rev)
+	if r.StatusCode != http.StatusForbidden {
+		t.Fatalf("تغییر شرکت بدون مجوز: %d", r.StatusCode)
+	}
+}
+
+func permOnlyFormat(t *testing.T, a *App, username, password string) {
+	t.Helper()
+	/* نقش سفارشی فقط با pricelists.format */
+	roleID := newID()
+	if _, err := a.Store.db.Exec("INSERT INTO roles(id,name,is_system,description,created_at) VALUES(?,?,0,'',?)",
+		roleID, "استایلیست", nowRFC3339()); err != nil {
+		t.Fatal(err)
+	}
+	a.Store.db.Exec("INSERT INTO role_permissions(role_id,permission) VALUES(?, 'pricelists.format')", roleID)
+	mkUser(t, a, username, password, roleID, true)
+}
+
+/* ---------- ۱۴.۴: مدیریت مدیر کل ---------- */
+
+func TestServerSuperAdminProtections(t *testing.T) {
+	a, srv := newServerApp(t)
+	mkUser(t, a, "boss", "boss-password-12345", roleSuperAdmin, true)
+	mkUser(t, a, "helper", "helper-password-12345", roleAdmin, true)
+
+	cBoss := newJarClient()
+	loginAs(t, srv, cBoss, "boss", "boss-password-12345")
+	cHelper := newJarClient()
+	loginAs(t, srv, cHelper, "helper", "helper-password-12345")
+
+	/* مدیر عادی: ایجاد کاربر با نقش مدیر کل → 403 */
+	b, _ := json.Marshal(map[string]interface{}{
+		"username": "mini-boss", "password": "mini-password-12345", "role": roleSuperAdmin,
+	})
+	r, _ := cHelper.Post(srv.URL+"/api/admin/users", "application/json", strings.NewReader(string(b)))
+	if r.StatusCode != http.StatusForbidden {
+		t.Fatalf("اعطای SuperAdmin توسط مدیر عادی: %d", r.StatusCode)
+	}
+
+	/* آخرین مدیر کل: تنزل/حذف/غیرفعال → 403 */
+	var bossID string
+	a.Store.db.QueryRow("SELECT id FROM users WHERE username='boss'").Scan(&bossID)
+	patch := func(payload string) int {
+		req, _ := http.NewRequest("PATCH", srv.URL+"/api/admin/users/"+bossID, strings.NewReader(payload))
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := cBoss.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	if code := patch(`{"role":"` + roleAdmin + `"}`); code != http.StatusForbidden {
+		t.Fatalf("تنزل آخرین مدیر کل: %d", code)
+	}
+	if code := patch(`{"active":false}`); code != http.StatusForbidden {
+		t.Fatalf("غیرفعال‌کردن آخرین مدیر کل: %d", code)
+	}
+	req, _ := http.NewRequest("DELETE", srv.URL+"/api/admin/users/"+bossID, nil)
+	resp, _ := cBoss.Do(req)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("حذف آخرین مدیر کل: %d", resp.StatusCode)
+	}
+
+	/* مدیر کل: ساخت مدیر دوم و حذف او مجاز است */
+	b2, _ := json.Marshal(map[string]interface{}{
+		"username": "boss2", "password": "boss2-password-12345", "role": roleSuperAdmin,
+	})
+	r, _ = cBoss.Post(srv.URL+"/api/admin/users", "application/json", strings.NewReader(string(b2)))
+	if r.StatusCode != http.StatusOK {
+		t.Fatalf("ساخت مدیر دوم: %d", r.StatusCode)
+	}
+	r.Body.Close()
+	var boss2ID string
+	a.Store.db.QueryRow("SELECT id FROM users WHERE username='boss2'").Scan(&boss2ID)
+	/* حالا حذف boss (اولین) مجاز است چون دومی هست — ولی خودحذف نه */
+	req, _ = http.NewRequest("DELETE", srv.URL+"/api/admin/users/"+boss2ID, nil)
+	resp, _ = cBoss.Do(req)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("حذف مدیر کل دوم: %d", resp.StatusCode)
+	}
+}
+
+/* ---------- ۶.x: مدیریت کاربران/نشست‌ها/گزارش ---------- */
+
+func TestServerAdminUserLifecycle(t *testing.T) {
+	a, srv := newServerApp(t)
+	mkUser(t, a, "boss", "boss-password-12345", roleSuperAdmin, true)
+	c := newJarClient()
+	loginAs(t, srv, c, "boss", "boss-password-12345")
+
+	/* ساخت کاربر */
+	b, _ := json.Marshal(map[string]interface{}{
+		"username": "newuser", "displayName": "کاربر تازه", "password": "user-password-12345",
+		"role": roleUser, "active": true,
+	})
+	r, _ := c.Post(srv.URL+"/api/admin/users", "application/json", strings.NewReader(string(b)))
+	if r.StatusCode != http.StatusOK {
+		t.Fatalf("ساخت کاربر: %d", r.StatusCode)
+	}
+	var created map[string]interface{}
+	json.NewDecoder(r.Body).Decode(&created)
+	r.Body.Close()
+	uid := created["id"].(string)
+
+	/* کاربر تازه باید اولین ورود رمز را عوض کند */
+	cu := newJarClient()
+	if resp := loginAs(t, srv, cu, "newuser", "user-password-12345"); resp.StatusCode != http.StatusOK {
+		t.Fatalf("ورود کاربر تازه: %d", resp.StatusCode)
+	}
+	/* بدون تغییر رمز → API داده بسته است */
+	st, _ := cu.Get(srv.URL + "/api/state")
+	st.Body.Close()
+	if st.StatusCode != http.StatusForbidden {
+		t.Fatalf("بدون تغییر رمز اجباری داده باید بسته باشد؛ %d", st.StatusCode)
+	}
+
+	/* بازنشانی رمز توسط مدیر → رمز موقت برمی‌گردد و کاربر باید عوض کند */
+	r, _ = c.Post(srv.URL+"/api/admin/users/"+uid+"/reset-password", "application/json", nil)
+	if r.StatusCode != http.StatusOK {
+		t.Fatalf("بازنشانی رمز: %d", r.StatusCode)
+	}
+	var rp map[string]interface{}
+	json.NewDecoder(r.Body).Decode(&rp)
+	r.Body.Close()
+	temp, _ := rp["tempPassword"].(string)
+	if len(temp) < 12 {
+		t.Fatalf("رمز موقت نامعتبر: %q", temp)
+	}
+	/* رمز موقت در لاگ ثبت نشده (بخش ۶.۲) */
+	var leaked int
+	a.Store.db.QueryRow("SELECT COUNT(*) FROM audit_logs WHERE details LIKE ?", "%"+temp+"%").Scan(&leaked)
+	if leaked != 0 {
+		t.Fatal("رمز موقت نباید در لاگ بیاید")
+	}
+	/* ورود با رمز موقت → مجبور به تغییر */
+	if resp := loginAs(t, srv, newJarClient(), "newuser", temp); resp.StatusCode != http.StatusOK {
+		t.Fatalf("ورود با رمز موقت: %d", resp.StatusCode)
+	}
+
+	/* ابطال نشست‌های کاربر */
+	r, _ = c.Post(srv.URL+"/api/admin/users/"+uid+"/revoke-sessions", "application/json", nil)
+	if r.StatusCode != http.StatusOK {
+		t.Fatalf("ابطال نشست‌ها: %d", r.StatusCode)
+	}
+	r.Body.Close()
+
+	/* فهرست نشست‌ها */
+	r, _ = c.Get(srv.URL + "/api/admin/sessions")
+	if r.StatusCode != http.StatusOK {
+		t.Fatalf("نشست‌ها: %d", r.StatusCode)
+	}
+	var sj map[string]interface{}
+	json.NewDecoder(r.Body).Decode(&sj)
+	r.Body.Close()
+	sessions := sj["sessions"].([]interface{})
+	if len(sessions) == 0 {
+		t.Fatal("نشست مدیر باید دیده شود")
+	}
+
+	/* گزارش فعالیت: فیلتر بر اساس کاربر */
+	r, _ = c.Get(srv.URL + "/api/admin/audit?user=boss&action=user.")
+	if r.StatusCode != http.StatusOK {
+		t.Fatalf("گزارش: %d", r.StatusCode)
+	}
+	var aj map[string]interface{}
+	json.NewDecoder(r.Body).Decode(&aj)
+	r.Body.Close()
+	logs := aj["logs"].([]interface{})
+	if len(logs) < 2 {
+		t.Fatalf("رخدادهای مدیریتی (ساخت/بازنشانی کاربر) در گزارش نیست؛ %d", len(logs))
+	}
+	for _, l := range logs {
+		m := l.(map[string]interface{})
+		ent, _ := m["entityId"].(string)
+		det, _ := m["details"].(string)
+		if ent != uid && !strings.Contains(det, "newuser") {
+			t.Fatalf("رخداد مدیریتی بدون اشاره به موجودیت هدف: uid=%s row=%v", uid, l)
+		}
+	}
+}
+
+/* ---------- نقش‌های سفارشی (بخش ۵.۳) ---------- */
+
+func TestServerCustomRoles(t *testing.T) {
+	a, srv := newServerApp(t)
+	mkUser(t, a, "boss", "boss-password-12345", roleSuperAdmin, true)
+	c := newJarClient()
+	loginAs(t, srv, c, "boss", "boss-password-12345")
+
+	/* ساخت نقش سفارشی */
+	b, _ := json.Marshal(map[string]interface{}{
+		"name": "اپراتور محصولات", "permissions": []string{"products.view", "products.create", "products.update"},
+	})
+	r, _ := c.Post(srv.URL+"/api/admin/roles", "application/json", strings.NewReader(string(b)))
+	if r.StatusCode != http.StatusOK {
+		t.Fatalf("ساخت نقش: %d", r.StatusCode)
+	}
+	var rj map[string]interface{}
+	json.NewDecoder(r.Body).Decode(&rj)
+	r.Body.Close()
+	roleID := rj["id"].(string)
+
+	/* تخصیص به کاربر */
+	uid := mkUser(t, a, "op1", "op-password-123456", roleID, true)
+	cOp := newJarClient()
+	loginAs(t, srv, cOp, "op1", "op-password-123456")
+
+	/* کاربر op1: ماتریس نقش‌ها را می‌بیند؟ نقش‌های سفارشی نیاز به roles.view دارد — ندارد → 403 */
+	r, _ = cOp.Get(srv.URL + "/api/admin/roles")
+	r.Body.Close()
+	if r.StatusCode != http.StatusForbidden {
+		t.Fatalf("بدون roles.view باید 403؛ %d", r.StatusCode)
+	}
+
+	/* مدیر: ویرایش مجوزهای نقش → نشست‌های اعضا باطل می‌شود */
+	b2, _ := json.Marshal(map[string]interface{}{"permissions": []string{"products.view"}})
+	req, _ := http.NewRequest("PATCH", srv.URL+"/api/admin/roles/"+roleID, strings.NewReader(string(b2)))
+	req.Header.Set("Content-Type", "application/json")
+	r, _ = c.Do(req)
+	if r.StatusCode != http.StatusOK {
+		t.Fatalf("ویرایش نقش: %d", r.StatusCode)
+	}
+	r.Body.Close()
+	/* نشست op1 باطل شده */
+	me, _ := cOp.Get(srv.URL + "/api/auth/me")
+	me.Body.Close()
+	if me.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("نشست اعضای نقش پس از تغییر مجوز باید باطل شود؛ %d", me.StatusCode)
+	}
+
+	/* حذف نقش استفاده‌شده → 403 */
+	req, _ = http.NewRequest("DELETE", srv.URL+"/api/admin/roles/"+roleID, nil)
+	r, _ = c.Do(req)
+	r.Body.Close()
+	if r.StatusCode != http.StatusForbidden {
+		t.Fatalf("حذف نقش استفاده‌شده: %d", r.StatusCode)
+	}
+	/* حذف پس از آزادشدن کاربر → OK */
+	a.Store.db.Exec("UPDATE users SET role_id=? WHERE id=?", roleUser, uid)
+	req, _ = http.NewRequest("DELETE", srv.URL+"/api/admin/roles/"+roleID, nil)
+	r, _ = c.Do(req)
+	r.Body.Close()
+	if r.StatusCode != http.StatusOK {
+		t.Fatalf("حذف نقش آزاد: %d", r.StatusCode)
+	}
+	/* نقش سیستمی قابل حذف نیست */
+	req, _ = http.NewRequest("DELETE", srv.URL+"/api/admin/roles/"+roleAdmin, nil)
+	r, _ = c.Do(req)
+	r.Body.Close()
+	if r.StatusCode != http.StatusForbidden {
+		t.Fatalf("حذف نقش سیستمی: %d", r.StatusCode)
+	}
+}
+
+/* ---------- ۱۴.۶: امنیت شبکه ---------- */
+
+func TestServerHostValidation(t *testing.T) {
+	_, srv := newServerApp(t)
+	req, _ := http.NewRequest("GET", srv.URL+"/api/health", nil)
+	req.Host = "evil.example.com"
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("Host ناشناس باید 403 باشد؛ %d", resp.StatusCode)
+	}
+}
+
+func TestServerCSRFOriginCheck(t *testing.T) {
+	a, srv := newServerApp(t)
+	mkUser(t, a, "user1", "user-password-123456", roleAdmin, true)
+	c := newJarClient()
+	loginAs(t, srv, c, "user1", "user-password-123456")
+	/* ذخیره state با Origin متفاوت → 403 */
+	req, _ := http.NewRequest("PUT", srv.URL+"/api/state", strings.NewReader(`{"state":{}}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", "http://evil.example.com")
+	resp, err := c.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("Origin متفاوت باید 403 باشد؛ %d", resp.StatusCode)
+	}
+}
+
+/* ---------- حالت سرور: پشتیبان‌ها مجوز مستقل دارند ---------- */
+
+func TestServerBackupPermissions(t *testing.T) {
+	a, srv := newServerApp(t)
+	mkUser(t, a, "boss", "boss-password-12345", roleSuperAdmin, true)
+	mkUser(t, a, "plain", "plain-password-123456", roleUser, true)
+	cBoss := newJarClient()
+	loginAs(t, srv, cBoss, "boss", "boss-password-12345")
+	cPlain := newJarClient()
+	loginAs(t, srv, cPlain, "plain", "plain-password-123456")
+
+	/* ساخت پشتیبان: مدیر کل می‌تواند */
+	r, _ := cBoss.Post(srv.URL+"/api/backup", "application/json", nil)
+	if r.StatusCode != http.StatusOK {
+		t.Fatalf("پشتیبان مدیر کل: %d", r.StatusCode)
+	}
+	r.Body.Close()
+	/* کاربر عادی (بدون backup.create): 403 */
+	r, _ = cPlain.Post(srv.URL+"/api/backup", "application/json", nil)
+	r.Body.Close()
+	if r.StatusCode != http.StatusForbidden {
+		t.Fatalf("پشتیبان کاربر عادی: %d", r.StatusCode)
+	}
+	/* فهرست پشتیبان‌ها برای کاربر عادی (بدون backup.view): 403 */
+	r, _ = cPlain.Get(srv.URL + "/api/backups/")
+	r.Body.Close()
+	if r.StatusCode != http.StatusForbidden {
+		t.Fatalf("فهرست پشتیبان کاربر عادی: %d", r.StatusCode)
+	}
+	/* Restore فقط مدیر کل (backup.restore) */
+	r, _ = cPlain.Post(srv.URL+"/api/restore", "application/json", nil)
+	r.Body.Close()
+	if r.StatusCode != http.StatusForbidden {
+		t.Fatalf("بازیابی کاربر عادی: %d", r.StatusCode)
+	}
+}
+
+/* ---------- نشست‌های خود کاربر ---------- */
+
+func TestServerOwnSessionsList(t *testing.T) {
+	a, srv := newServerApp(t)
+	mkUser(t, a, "me1", "me1-password-123456", roleUser, true)
+	c1 := newJarClient()
+	c2 := newJarClient()
+	loginAs(t, srv, c1, "me1", "me1-password-123456")
+	loginAs(t, srv, c2, "me1", "me1-password-123456")
+
+	r, _ := c1.Get(srv.URL + "/api/auth/sessions")
+	if r.StatusCode != http.StatusOK {
+		t.Fatalf("نشست‌های خودم: %d", r.StatusCode)
+	}
+	var sj map[string]interface{}
+	json.NewDecoder(r.Body).Decode(&sj)
+	r.Body.Close()
+	if len(sj["sessions"].([]interface{})) != 2 {
+		t.Fatalf("دو نشست فعال باید دیده شود؛ %v", sj)
+	}
+	/* خروج از همه → هر دو باطل */
+	r2, _ := c1.Post(srv.URL+"/api/auth/logout-all", "application/json", nil)
+	if r2.StatusCode != http.StatusOK {
+		t.Fatalf("logout-all: %d", r2.StatusCode)
+	}
+	me, _ := c2.Get(srv.URL + "/api/auth/me")
+	me.Body.Close()
+	if me.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("نشست دوم باید باطل شود؛ %d", me.StatusCode)
+	}
+}
+
+func b2i(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}

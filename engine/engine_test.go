@@ -94,8 +94,8 @@ func sampleState(nProducts int) *State {
 
 func TestDBCreateAndMigrations(t *testing.T) {
         s, root := newTestStore(t)
-        if s.SchemaVersion() != 2 {
-                t.Fatalf("نسخهٔ اسکیما باید ۲ باشد؛ هست %d", s.SchemaVersion())
+        if s.SchemaVersion() != 3 {
+                t.Fatalf("نسخهٔ اسکیما باید ۳ باشد؛ هست %d", s.SchemaVersion())
         }
         /* v2: ستون کد کالا باید موجود باشد */
         var hasCode bool
@@ -128,7 +128,7 @@ func TestDBCreateAndMigrations(t *testing.T) {
                 t.Fatalf("بازکردن مجدد: %v", err)
         }
         defer s2.Close()
-        if s2.SchemaVersion() != 2 {
+        if s2.SchemaVersion() != 3 {
                 t.Fatalf("بازکردن مجدد نسخه را خراب کرد: %d", s2.SchemaVersion())
         }
 }
