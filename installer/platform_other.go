@@ -5,9 +5,13 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
 )
 
 func localAppData() (string, error) {
@@ -22,13 +26,36 @@ func writeUninstallEntry(dir, version string) error {
 }
 func deleteUninstallEntry() error { return fmt.Errorf("رجیستری فقط در ویندوز") }
 
-func createShortcuts(dir string) error  { return fmt.Errorf("میان‌بر فقط در ویندوز") }
+func createShortcuts(dir string) error { return fmt.Errorf("میان‌بر فقط در ویندوز") }
 func removeShortcuts(dir string)       {}
 func spawnHidden(name string, args ...string) error {
 	cmd := exec.Command(name, args...)
 	return cmd.Start()
 }
-func spawnHiddenDetached(exe string) error { return spawnHidden(exe) }
+func spawnHiddenDetached(exe string, args ...string) error { return spawnHidden(exe, args...) }
+
+/* در لینوکس PID خارجی معنا ندارد — فقط تست منطق فایل اجرا می‌شود */
+func killPID(pid int) error     { return fmt.Errorf("kill فقط در ویندوز (pid=%d)", pid) }
+func deleteAutostartRun() error { return fmt.Errorf("رجیستری فقط در ویندوز") }
+
+func launchApp() error { return fmt.Errorf("اجرا فقط در ویندوز") }
+
+func execVerifyData(exe, dataDir string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, exe, "--verify-data", "--data", dataDir).CombinedOutput()
+	if err != nil && ctx.Err() == context.DeadlineExceeded {
+		return fmt.Errorf("مهلت صحت‌سنجی تمام شد (۶۰ ثانیه)")
+	}
+	if err != nil {
+		detail := strings.TrimSpace(string(out))
+		if len(detail) > 300 {
+			detail = detail[:300] + "…"
+		}
+		return fmt.Errorf("کد خروج %v — %s", err, detail)
+	}
+	return nil
+}
 
 func notify(silent bool, title, text string, info bool) {
 	if silent {
@@ -37,3 +64,5 @@ func notify(silent bool, title, text string, info bool) {
 	fmt.Println("###", title)
 	fmt.Println(text)
 }
+
+var _ = filepath.Join

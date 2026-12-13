@@ -58,3 +58,17 @@ func engineAlive(dataPath string) bool {
 	resp.Body.Close()
 	return resp.StatusCode == http.StatusOK
 }
+
+/*
+پایان اجباری همان PID فایل قفل — آخرین راه پس از مهلت خاموشی تمیز؛
+
+	تصویر نام (taskkill /IM) هرگز استفاده نمی‌شود تا نسخه‌های پرتابلِ
+	در حال اجرای کاربر آسیب نبینند.
+*/
+func killEngineFromLock(dataPath string) error {
+	l, err := readLock(dataPath)
+	if err != nil {
+		return err
+	}
+	return killPID(l.PID)
+}

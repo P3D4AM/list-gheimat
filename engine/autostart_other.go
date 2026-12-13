@@ -5,7 +5,7 @@ package main
 
 func autostartSupported() bool { return false }
 
-func setAutostart(enable bool) error {
+func setAutostart(enable bool, dataRootArg string) error {
 	return errAutostartUnsupported
 }
 

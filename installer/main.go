@@ -10,17 +10,17 @@
 //     دست‌نخوردن Data.
 //
 // حالت‌ها:
-//   نصب/ارتقا (پیش‌فرض، دوبار کلیک)  → توقف تمیز موتور ← استخراج ← میان‌برها ← رجیستری
-//   /uninstall                       → حذف برنامه؛ «Data به‌طور پیش‌فرض حفظ می‌شود»
-//   /uninstall --purge-data --yes    → حذف کامل داده‌ها (گزینهٔ جدا + تأیید صریح)
-//   /version                         → نمایش نسخه
+//
+//	نصب/ارتقا (پیش‌فرض، دوبار کلیک)  → توقف تمیز موتور ← استخراج ← میان‌برها ← رجیستری
+//	/uninstall                       → حذف برنامه؛ «Data به‌طور پیش‌فرض حفظ می‌شود»
+//	/uninstall --purge-data --yes    → حذف کامل داده‌ها (گزینهٔ جدا + تأیید صریح)
+//	/version                         → نمایش نسخه
 package main
 
 import (
 	"flag"
 	"fmt"
 	"os"
-	"path/filepath"
 	"runtime"
 )
 
@@ -67,19 +67,5 @@ func main() {
 }
 
 /* ---------- محل نصب و پوشهٔ Data ---------- */
-
-func installDir() (string, error) {
-	base, err := localAppData()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(base, InstallSubDir), nil
-}
-
-func dataDir() (string, error) {
-	d, err := installDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(d, "Data"), nil
-}
+/* مسیرها فقط از paths.go (مرجع مرکزی) گرفته می‌شوند:
+   installRoot / appDir / dataRoot / legacyDataDir / exePath / installMarkerPath */

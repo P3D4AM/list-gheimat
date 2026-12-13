@@ -4,12 +4,14 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -55,10 +57,10 @@ func writeUninstallEntry(dir, version string) error {
 	exe := filepath.Join(dir, "ListGheimat", "ListGheimat.exe")
 	un := filepath.Join(dir, "Uninstall.exe")
 	values := []struct {
-		name  string
-		value string
+		name    string
+		value   string
 		value32 uint32
-		kind  uint32
+		kind    uint32
 	}{
 		{"DisplayName", AppTitle, 0, registry.SZ},
 		{"DisplayVersion", version, 0, registry.SZ},
@@ -96,8 +98,20 @@ func psEscape(s string) string {
 	return strings.ReplaceAll(s, "'", "''")
 }
 
+/*
+createShortcuts — میان‌بر با آرگومان --data صریح مسیر مرجع (بخش ۲.۲):
+
+	هیچ راه اجرایی نباید مسیر Data را «حدس» بزند.
+*/
 func createShortcuts(dir string) error {
-	exe := filepath.Join(dir, "ListGheimat", "ListGheimat.exe")
+	exe, err := exePath()
+	if err != nil {
+		return err
+	}
+	data, err := dataRoot()
+	if err != nil {
+		return err
+	}
 	desk, err1 := desktopDir()
 	start, err2 := startMenuDir()
 	if err1 != nil || err2 != nil {
@@ -110,11 +124,11 @@ func createShortcuts(dir string) error {
 	parts := make([]string, 0, len(links))
 	for _, lnk := range links {
 		parts = append(parts, fmt.Sprintf(
-			`$s=$w.CreateShortcut('%s');$s.TargetPath='%s';$s.WorkingDirectory='%s';$s.IconLocation='%s,0';$s.Save()`,
-			psEscape(lnk), psEscape(exe), psEscape(dir), psEscape(exe)))
+			`$s=$w.CreateShortcut('%s');$s.TargetPath='%s';$s.WorkingDirectory='%s';$s.Arguments='--data "%s"';$s.IconLocation='%s,0';$s.Save()`,
+			psEscape(lnk), psEscape(exe), psEscape(dir), psEscape(data), psEscape(exe)))
 	}
 	script := `$w=New-Object -ComObject WScript.Shell;` + strings.Join(parts, ";")
-	_, err := runPowerShell(script)
+	_, err = runPowerShell(script)
 	return err
 }
 
@@ -154,10 +168,64 @@ func spawnHidden(name string, args ...string) error {
 	return cmd.Start()
 }
 
-func spawnHiddenDetached(exe string) error {
-	cmd := exec.Command(exe)
+func spawnHiddenDetached(exe string, args ...string) error {
+	cmd := exec.Command(exe, args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	return cmd.Start()
+}
+
+/* پایان اجباری PID مشخص (فقط از فایل قفل همان نصب — نه تصویر نام) */
+func killPID(pid int) error {
+	return exec.Command("taskkill", "/PID", fmt.Sprintf("%d", pid), "/T", "/F").Run()
+}
+
+/* حذف کلید Run (اجرای خودکار) — پاک‌سازی کامل رجیستری در Uninstall */
+func deleteAutostartRun() error {
+	k, err := registry.OpenKey(registry.CURRENT_USER, `Software\Microsoft\Windows\CurrentVersion\Run`, registry.SET_VALUE)
+	if err != nil {
+		if err == registry.ErrNotExist {
+			return nil
+		}
+		return err
+	}
+	defer k.Close()
+	if err := k.DeleteValue("ListGheimat"); err != nil && err != registry.ErrNotExist {
+		return err
+	}
+	return nil
+}
+
+/* اجرای برنامه پس از نصب — با مسیر Data صریح (بخش ۲.۲) */
+func launchApp() error {
+	exe, err := exePath()
+	if err != nil {
+		return err
+	}
+	data, err := dataRoot()
+	if err != nil {
+		return err
+	}
+	return spawnHiddenDetached(exe, "--data", data)
+}
+
+/* اجرای EXE جدید با --verify-data (صحت‌سنجی مهاجرت/ارتقا) */
+func execVerifyData(exe, dataDir string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, exe, "--verify-data", "--data", dataDir)
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	out, err := cmd.CombinedOutput()
+	if err != nil && ctx.Err() == context.DeadlineExceeded {
+		return fmt.Errorf("مهلت صحت‌سنجی تمام شد (۶۰ ثانیه)")
+	}
+	if err != nil {
+		detail := strings.TrimSpace(string(out))
+		if len(detail) > 300 {
+			detail = detail[:300] + "…"
+		}
+		return fmt.Errorf("کد خروج %v — %s", err, detail)
+	}
+	return nil
 }
 
 /* ---------- پیام گرافیکی ---------- */
