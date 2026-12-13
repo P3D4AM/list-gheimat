@@ -78,7 +78,7 @@ Name: "startmenuicon"; Description: "میان‌بر منوی استارت"; Gro
 [Files]
 ; پیلود از Build پر می‌شود (tools/build_inno.sh / CI): payload\VISTORA.exe
 Source: "payload\VISTORA.exe"; DestDir: "{app}\VISTORA"; Flags: ignoreversion; BeforeInstall: UpdateInstallLog
-Source: "payload\README.txt"; DestDir: "{app}\VISTORA"; Flags: ignoreversion skipifsourcedoesnotexist
+Source: "payload\README.txt"; DestDir: "{app}\VISTORA"; Flags: ignoreversion
 Source: "install.marker"; DestDir: "{app}\VISTORA"; Flags: ignoreversion
 
 [Icons]
