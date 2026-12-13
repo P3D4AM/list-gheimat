@@ -225,8 +225,15 @@ func runServerCore(app *App, root string, portFlag int, extraStop <-chan struct{
                 cfg.Port = portFlag
         }
 
-        /* (مأموریت ۳.۵) قفل انحصاری Data — پیش از هر بازکردن دیتابیس */
-        guard, err := acquireDataGuard(root)
+        /* (مأموریت ۳.۵) قفل انحصاری Data — پیش از هر بازکردن دیتابیس.
+           (مأموریت GUI) فرزندِ بازاجرای سرور تا آزادشدن قفل والد صبر می‌کند
+           (بازیافت PID ممکن بود انتظارِ روی PID والد را گمراه کند). */
+        var guard *os.File
+        if restartChildMode {
+                guard, err = acquireDataGuardWait(root, 30*time.Second)
+        } else {
+                guard, err = acquireDataGuard(root)
+        }
         if err != nil {
                 writeStartupError(root, "یک سرور/موتور دیگر روی همین پوشهٔ Data فعال است.\n"+
                         "اجرای هم‌زمان دو نمونه روی یک Data مجاز نیست؛ اگر فکر می‌کنید خطاست،\n"+

@@ -87,6 +87,9 @@ fi
 step '۱۲.۷) تست پذیرش حالت Server (موتور واقعی + ۱۰ کاربر هم‌زمان + ۲۵ مجازی)'
 python3 tests/server/test_server_multiuser.py || FAIL=1
 
+step '۱۲.۸) تست پذیرش رابط گرافیکی مدیریت سرور (Wizard + پنل + ری‌استارت از UI)'
+python3 tests/server/test_server_adminui.py || FAIL=1
+
 echo
 if [ "$FAIL" = "0" ]; then
   echo '✅ همهٔ تست‌های محصول اصلی و موتور پرتابل سبز است.'

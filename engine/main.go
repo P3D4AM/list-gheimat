@@ -73,6 +73,9 @@ const (
 // در آن حالت مرورگر خودکار باز نمی‌شود تا ورود کاربر به دسکتاپ تمام شود.
 var autostartBootFlag = false
 
+// (مأموریت GUI) فرزند بازاجرای سرور: صبر بر آزادشدن قفل Data والد به‌جای شکست فوری
+var restartChildMode = false
+
 // App نگه‌دارندهٔ اشیای به‌اشتراک‌گذاشته‌شدهٔ هندلرهاست.
 type App struct {
         Store   *Store
@@ -222,6 +225,7 @@ func main() {
                 servePortFlg = flag.Int("server-port", 0, "بازنویسی پورت سرور (درونی/تست)")
                 serviceOpFlg = flag.String("service-op", "", "درونی/Elevated: عملیات سرویس ویندوز (install|remove|start|stop|restart|repair)")
                 fwOpFlg      = flag.String("firewall-op", "", "درونی/Elevated: عملیات قاعدهٔ فایروال ویندوز (add|remove)")
+                waitParentFlg = flag.Int("wait-parent", 0, "درونی: پیش از اجرا، پایان فرایند والد (بازاجرای سرور) را صبر کن")
         )
         flag.Parse()
         autostartBootFlag = *autostarted
@@ -262,6 +266,13 @@ func main() {
                 }
                 fmt.Println("عملیات فایروال انجام شد:", *fwOpFlg)
                 return
+        }
+
+        /* (مأموریت GUI ۲.۳) بازاجرای سرور: فرزند نشانهٔ «صبر بر قفل» می‌گیرد؛
+           در runServerCore به‌جای شکستِ فوری روی قفل Data، تا آزادشدنش صبر می‌کند.
+           (انتظار بر PID به‌سبب بازیافت PID ناپایدار است — قفل flock مرجع واقعی است) */
+        if *waitParentFlg > 0 {
+                restartChildMode = true
         }
 
         /* (مأموریت GUI ۲.۳) عملیات Elevated سرویس ویندوز از UI */

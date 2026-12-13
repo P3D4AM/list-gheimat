@@ -90,6 +90,8 @@ func (a *App) serverSelfArgs() []string {
 	if a.Server != nil && a.Server.Port > 0 {
 		args = append(args, "--server-port", fmt.Sprintf("%d", a.Server.Port))
 	}
+	/* فرزند تا آزادشدن قفل Data توسط والد صبر می‌کند (مسابقهٔ قفل) */
+	args = append(args, "--wait-parent", fmt.Sprintf("%d", os.Getpid()))
 	if a.noBrowserFlag {
 		args = append(args, "--no-browser")
 	}

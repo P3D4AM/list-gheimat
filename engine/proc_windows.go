@@ -10,6 +10,7 @@ package main
 import (
         "os"
         "syscall"
+        "time"
         "unsafe"
 
         "golang.org/x/sys/windows"
@@ -53,4 +54,18 @@ func releaseDeathJob(h deathJobHandle) {
         if h != 0 {
                 windows.CloseHandle(windows.Handle(h)) /* بستن = جمع‌کردن موتور باقی‌مانده */
         }
+}
+
+/* waitProcessGone — تا پایان فرایند والد صبر کن (بازاجرای سرور) */
+func waitProcessGone(pid int, timeout time.Duration) bool {
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
+		if err != nil || h == 0 {
+			return true
+		}
+		windows.CloseHandle(h)
+		time.Sleep(150 * time.Millisecond)
+	}
+	return false
 }

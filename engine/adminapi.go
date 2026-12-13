@@ -512,10 +512,12 @@ func (a *App) adminListRoles(w http.ResponseWriter, r *http.Request, u *SessionU
         }
         defer rows.Close()
         type roleOut struct {
-                ID, Name, Desc string
-                System         bool
-                UserCount      int
-                Permissions    []string `json:",omitempty"`
+                ID          string   `json:"id"`
+                Name        string   `json:"name"`
+                Desc        string   `json:"description"`
+                System      bool     `json:"system"`
+                UserCount   int      `json:"userCount"`
+                Permissions []string `json:"permissions,omitempty"`
         }
         roles := []roleOut{}
         for rows.Next() {
@@ -616,6 +618,7 @@ func (a *App) adminUpdateRole(id string) func(w http.ResponseWriter, r *http.Req
                 }
                 body, _ := readBody(r, 32768)
                 var p struct {
+                        Name        *string   `json:"name"`
                         Description *string   `json:"description"`
                         Permissions *[]string `json:"permissions"`
                 }
@@ -624,6 +627,23 @@ func (a *App) adminUpdateRole(id string) func(w http.ResponseWriter, r *http.Req
                         return
                 }
                 ip, _ := clientMeta(r)
+                /* (مأموریت GUI ۴.۲) ویرایش نام نقش غیرسیستمی — در همان تراکنش مجوزها */
+                if p.Name != nil {
+                        name := trimSpaces(*p.Name)
+                        if isSystem {
+                                writeErr(w, 403, "نام نقش‌های سیستمی قابل تغییر نیست.")
+                                return
+                        }
+                        if name == "" || len(name) > 40 {
+                                writeErr(w, 400, "نام نقش لازم است (حداکثر ۴۰ نویسه).")
+                                return
+                        }
+                        if _, err := a.Store.db.Exec("UPDATE roles SET name=? WHERE id=?", name, id); err != nil {
+                                a.Store.audit(u.ID, u.Username, "role.update", "role", id, ip, "failed", "name: "+err.Error())
+                                writeErr(w, 400, "تغییر نام نقش ناموفق (نام تکراری؟)")
+                                return
+                        }
+                }
                 /* (مأموریت ۶.۵) تغییر مجوزهای نقش تراکنشی است: حذف قدیم‌ها و
                    درج جدیدها در «یک تراکنش»؛ شکست هر درج → Rollback کامل و
                    گزارش خطا؛ بی‌اعتبارکردن نشست‌ها پس از commit موفق. */

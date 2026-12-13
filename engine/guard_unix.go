@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"syscall"
+	"time"
 )
 
 func acquireDataGuard(root string) (*os.File, error) {
@@ -29,5 +30,23 @@ func releaseDataGuard(f *os.File) {
 	if f != nil {
 		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
 		f.Close()
+	}
+}
+
+/* acquireDataGuardWait — (مأموریت GUI) تلاش دوره‌ای برای قفل تا آزادشدن آن
+(فرزند بازاجرای سرور). شکست = انقضای مهلت با آخرین خطا. */
+func acquireDataGuardWait(root string, timeout time.Duration) (*os.File, error) {
+	deadline := time.Now().Add(timeout)
+	var lastErr error
+	for {
+		f, err := acquireDataGuard(root)
+		if err == nil {
+			return f, nil
+		}
+		lastErr = err
+		if time.Now().After(deadline) {
+			return nil, lastErr
+		}
+		time.Sleep(200 * time.Millisecond)
 	}
 }

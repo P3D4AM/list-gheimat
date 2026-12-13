@@ -784,6 +784,91 @@ body.printonly .print-hint{position:fixed;bottom:14px;left:50%;transform:transla
 /* چندکاربره: ویژگی hidden باید همیشه برنده شود (کلاس‌های display:flex/grid آن را می‌بلعند) */
 [hidden]{display:none !important}
 
+/* ============ مأموریت GUI: مدیریت سرور و شبکه + Wizard ============ */
+
+/* زیرمنوی بخش مدیریت (مدیریت ← سرور و شبکه / کاربران / نقش‌ها / نشست‌ها / گزارش) */
+.admin-subnav{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px;border-bottom:1px solid var(--line,#e5e7eb);padding-bottom:10px;max-width:1080px}
+.admin-subnav button{font:inherit;font-size:12.5px;padding:7px 14px;border:1px solid var(--line,#d1d5db);border-radius:99px;background:var(--bg-card,#fff);color:#6b7280;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.admin-subnav button:hover{border-color:var(--accent,#0ea5e9);color:var(--accent,#0ea5e9)}
+.admin-subnav button.active{background:var(--accent,#0ea5e9);border-color:var(--accent,#0ea5e9);color:#fff}
+.admin-section{display:none}
+.admin-section.active{display:block}
+
+/* پیام‌های وضعیت */
+.notice{display:flex;gap:8px;align-items:flex-start;border-radius:10px;padding:10px 12px;font-size:12.5px;line-height:2;margin:10px 0}
+.notice.warn{background:#fffbeb;color:#92400e;border:1px solid #fde68a}
+.notice.ok{background:#f0fdf4;color:#166534;border:1px solid #bbf7d0}
+.notice.err{background:#fef2f2;color:#991b1b;border:1px solid #fecaca}
+body.dark .notice.warn{background:#3a2c10;color:#fde68a;border-color:#5b4a1a}
+body.dark .notice.ok{background:#0f2e1a;color:#bbf7d0;border-color:#1e4a2e}
+body.dark .notice.err{background:#3b1519;color:#fca5a5;border-color:#5b2026}
+
+/* جزئیات فنی خطا (بدون سردرگمی کاربر عادی) */
+.err-detail{margin-top:6px}
+.err-detail summary{cursor:pointer;color:#9ca3af;font-size:11.5px}
+.err-detail pre{direction:ltr;text-align:left;background:var(--tint,#f3f4f6);border-radius:8px;padding:8px 10px;font-size:11px;overflow:auto;max-width:100%;white-space:pre-wrap}
+
+/* نشانهٔ چرخش دکمه هنگام عملیات */
+.spin{display:inline-block;width:13px;height:13px;border-radius:50%;border:2px solid rgba(255,255,255,.45);border-top-color:#fff;animation:spin .7s linear infinite;vertical-align:-2px;margin-inline-end:5px}
+.btn-outline .spin{border-color:rgba(0,0,0,.2);border-top-color:currentColor}
+
+/* نشانی کلاینت + دکمهٔ کپی */
+.client-url{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px dashed var(--line,#d1d5db);border-radius:10px;margin:6px 0;flex-wrap:wrap}
+.client-url code{font-size:13px;background:var(--accent-tint,#f0f9ff);padding:4px 10px;border-radius:8px}
+
+/* CIDR: ردیف‌ها + افزودن */
+.cidr-row{display:flex;align-items:center;gap:10px;padding:6px 10px;border:1px solid var(--line,#e5e7eb);border-radius:10px;margin:4px 0;font-size:12.5px;flex-wrap:wrap}
+.cidr-row code{background:var(--tint,#f3f4f6);border-radius:6px;padding:2px 8px}
+.cidr-desc{color:#6b7280}
+.cidr-add{display:flex;gap:8px;margin-top:8px}
+.cidr-add input{font:inherit;font-size:12.5px;padding:7px 10px;border:1px solid var(--line,#d1d5db);border-radius:8px;background:var(--bg-card,#fff);color:inherit;min-width:220px;direction:ltr}
+.sn-sub{margin:22px 0 10px;font-size:13.5px;border-top:1px dashed var(--line,#e5e7eb);padding-top:14px}
+.sn-form{display:flex;flex-direction:column;gap:12px}
+.sn-actions{display:flex;gap:8px;flex-wrap:wrap}
+.sn-test-result{border:1px solid var(--line,#e5e7eb);border-radius:12px;padding:12px 14px;margin-top:14px}
+.sn-test-result h4{margin:0 0 8px;font-size:13px}
+
+/* Wizard راه‌اندازی اولیه */
+.wz-back{z-index:120}
+.wz-modal{width:min(680px,94vw);max-height:92vh;display:flex;flex-direction:column}
+.wz-head{display:flex;gap:14px;align-items:center;padding:18px 22px 8px}
+.wz-logo{width:46px;height:46px;border-radius:14px;background:var(--accent-tint,#f0f9ff);color:var(--accent,#0ea5e9);display:flex;align-items:center;justify-content:center}
+.wz-steps{display:flex;gap:4px;flex-wrap:wrap;padding:10px 22px 4px;border-bottom:1px solid var(--line,#e5e7eb)}
+.wz-step{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:#9ca3af;padding:4px 8px;border-radius:8px}
+.wz-step .wz-dot{width:20px;height:20px;border-radius:50%;border:1.5px solid currentColor;display:inline-flex;align-items:center;justify-content:center;font-size:10.5px}
+.wz-step.cur{color:var(--accent,#0ea5e9);font-weight:700}
+.wz-step.done{color:#16a34a}
+.wz-body{flex:1;overflow:auto;padding:16px 22px}
+.wz-loading{display:flex;align-items:center;gap:10px;color:#6b7280;font-size:13px;padding:18px 4px}
+.wz-loading .spin{border-color:rgba(14,165,233,.3);border-top-color:var(--accent,#0ea5e9)}
+.wz-intro h4{margin:2px 0 12px;font-size:14.5px}
+.wz-intro .srv-grid{margin:8px 0}
+.wz-done{text-align:center;padding:22px 6px}
+.wz-done svg{color:#16a34a;margin-bottom:8px}
+.wz-done h4{margin:6px 0;font-size:15px}
+.wz-done p{color:#6b7280;font-size:13px;line-height:2.2;margin:6px 0}
+.wz-body h4{margin:2px 0 10px;font-size:14px}
+.wz-body .field{margin-bottom:10px}
+.wz-body input,.wz-body select{font:inherit;font-size:13px;padding:9px 11px;border:1px solid var(--line,#d1d5db);border-radius:8px;background:var(--bg-card,#fff);color:inherit;width:100%}
+.wz-body .switch{margin-inline-end:10px}
+
+/* جدول‌های مدیریتی در موبایل */
+@media (max-width:720px){
+  .admin-wrap,.admin-subnav{padding:0 4px}
+  .admin-subnav button{font-size:11.5px;padding:6px 10px}
+  .admin-tbl{font-size:11.5px}
+  .wz-steps{gap:2px}
+  .wz-step{padding:3px 5px}
+  .client-url{font-size:11.5px}
+}
+
+/* دکمهٔ متنی داخل جدول/نقش + پیش‌نمایش جزئیات گزارش */
+.link-btn{background:none;border:none;padding:0;font:inherit;cursor:pointer;color:inherit}
+.err-detail-pre{background:var(--tint,#f3f4f6);border-radius:8px;padding:10px;font-size:12px;white-space:pre-wrap;direction:rtl;text-align:right}
+.perm-ovr{max-height:220px;overflow:auto;border:1px solid var(--line,#e5e7eb);border-radius:10px;padding:8px;margin-top:6px}
+.perm-ovr select{font:inherit;font-size:11.5px;padding:2px 6px;border:1px solid var(--line,#d1d5db);border-radius:6px;background:var(--bg-card,#fff);color:inherit}
+.user-history table{margin-top:4px}
+
 </style>
 </head>
 <body>
@@ -2976,6 +3061,8 @@ var ICON_PATHS = {
   sparkle: '<path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/><circle cx="12" cy="12" r="3.2"/>',
   gem: '<path d="M6 3h12l4 6-10 13L2 9z"/><path d="M11 3 8 9l4 13 4-13-3-6M2 9h20"/>',
   moon: '<path d="M12 3a6 6 0 0 0 9 9 9 7 0 1 1-9-9z"/>',
+  play: '<path d="m6 3 14 9-14 9z"/>',
+  power: '<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>',
 };
 function icon(name, size) {
   var s = size || 16;
@@ -4438,6 +4525,9 @@ var LG_AUTH = (function () {
     var S = window.LGStore;
     st.serverMode = !!(S && S.serverMode);
     if (!st.serverMode) { st.booted = true; return Promise.resolve('local'); }
+    /* (مأموریت GUI ۲.۴) اولین اجرای سرور: به‌جای هدایت به صفحهٔ ورود،
+       Wizard راه‌اندازی (بدون CMD/JSON) اجرا می‌شود. */
+    var pendingSetup = !!(S && S.engineInfo && S.engineInfo.setupPending);
     return api('GET', 'api/auth/me').then(function (j) {
       setUser(j.user);
       st.booted = true;
@@ -4447,7 +4537,17 @@ var LG_AUTH = (function () {
       watchSharedData();
       return 'server';
     }).catch(function (e) {
-      if (e && e.status === 401) { location.href = 'login'; return 'login'; }
+      if (e && e.status === 401) {
+        if (pendingSetup && window.LG_ADMIN) {
+          return LG_ADMIN.maybeWizard().then(function (ran) {
+            if (ran) return 'wizard';
+            location.href = 'login';
+            return 'login';
+          });
+        }
+        location.href = 'login';
+        return 'login';
+      }
       throw e;
     });
   }
@@ -4500,7 +4600,8 @@ var LG_AUTH = (function () {
     /* تب مدیریت: با هر مجوز مدیریتی */
     var adminTab = document.querySelector('.tab-btn[data-tab="admin"]');
     if (adminTab) {
-      adminTab.hidden = !(can('users.view') || can('roles.view') || can('audit.view') || can('server.status'));
+      adminTab.hidden = !(can('users.view') || can('roles.view') || can('audit.view') ||
+        can('server.status') || can('sessions.view'));
     }
   }
 
@@ -4556,6 +4657,7 @@ var LG_AUTH = (function () {
     if (!back) return;
     back.dataset.forced = forced ? '1' : '';
     back.hidden = false;
+    back.classList.add('open');
     document.getElementById('pwMsg').textContent = forced
       ? 'برای ادامه باید رمز عبور اولیهٔ خود را تغییر دهید (حداقل ۱۲ کاراکتر).'
       : 'رمز عبور فعلی و رمز جدید (حداقل ۱۲ کاراکتر) را وارد کنید.';
@@ -4568,6 +4670,7 @@ var LG_AUTH = (function () {
     document.getElementById('pwClose').addEventListener('click', function () {
       if (back.dataset.forced === '1') return; /* اجباری: نبستنی */
       back.hidden = true;
+      back.classList.remove('open');
     });
     document.getElementById('pwForm').addEventListener('submit', function (e) {
       e.preventDefault();
@@ -4578,6 +4681,7 @@ var LG_AUTH = (function () {
       if (next !== document.getElementById('pwNext2').value) { msg.textContent = 'تکرار رمز جدید یکسان نیست.'; return; }
       api('POST', 'api/auth/password', { current: cur, next: next }).then(function () {
         back.hidden = true;
+        back.classList.remove('open');
         if (window.toast) toast('رمز عبور تغییر کرد؛ سایر نشست‌های شما بسته شد.', 'ok');
         if (back.dataset.forced === '1') {
           back.dataset.forced = '';
@@ -4716,9 +4820,11 @@ var LG_AUTH = (function () {
     var back = document.getElementById('conflictBack');
     if (!back) return;
     back.hidden = false;
+    back.classList.add('open');
 
     document.getElementById('conflictTake').onclick = function () {
       back.hidden = true;
+      back.classList.remove('open');
       location.reload(); /* آخرین نسخه از سرور + شروع تمیز */
     };
 
@@ -4727,6 +4833,7 @@ var LG_AUTH = (function () {
     document.getElementById('conflictRetry').onclick = function () {
       api('GET', 'api/state').then(function (res) {
         back.hidden = true;
+        back.classList.remove('open');
         var S = window.LGStore;
         if (!res || !res.state || !S || !S.baseState || !window.state) {
           /* پایه‌ای برای ادغام نیست (مثلاً اولین بار) → انتخاب صریح و هشدار روشن */
@@ -4749,7 +4856,7 @@ var LG_AUTH = (function () {
         showConflictResolution(first, build, latestRevision);
       }).catch(function () { /* سرور در دسترس نیست → همان دیالوگ بماند */ back.hidden = false; });
     };
-    document.getElementById('conflictKeep').onclick = function () { back.hidden = true; };
+    document.getElementById('conflictKeep').onclick = function () { back.hidden = true; back.classList.remove('open'); };
   }
 
   /* اعمال state ادغام‌شده و ذخیره با Revision جدید */
@@ -4864,7 +4971,7 @@ var LG_AUTH = (function () {
     var old = document.getElementById('muDlg');
     if (old) old.remove();
     var back = document.createElement('div');
-    back.className = 'backdrop';
+    back.className = 'backdrop open';
     back.id = 'muDlg';
     back.innerHTML = '<div class="modal' + (wide ? ' modal-wide' : '') + '">' +
       '<div class="modal-head"><h3 class="m-title">' + escA(title) + '</h3>' +
@@ -4879,33 +4986,68 @@ var LG_AUTH = (function () {
 
   /* ================= پنل مدیریت (بخش ۶) ================= */
 
+  /* زیرمنوهای بخش مدیریت (مأموریت GUI — ساختار خواسته‌شده):
+     مدیریت ← سرور و اشتراک‌گذاری شبکه | کاربران | نقش‌ها و دسترسی‌ها | نشست‌ها | گزارش فعالیت */
+  var ADMIN_SECTIONS = [
+    ['server', 'سرور و شبکه', 'shield', 'server.status'],
+    ['users', 'کاربران', 'building', 'users.view'],
+    ['roles', 'نقش‌ها و دسترسی‌ها', 'layers', 'roles.view'],
+    ['sessions', 'نشست‌ها', 'eye', 'sessions.view'],
+    ['audit', 'گزارش فعالیت', 'calendar', 'audit.view'],
+  ];
+
   function mountAdminPanel() {
     var sec = document.getElementById('tab-admin');
     if (!sec || sec.dataset.mounted) return;
     sec.dataset.mounted = '1';
-    var roles = can('roles.view'), users = can('users.view'),
-      audit = can('audit.view'), server = can('server.status');
-    var html = '<div class="admin-wrap">';
-    if (users) html += adminUsersCard();
-    if (roles) html += adminRolesCard();
-    if (can('sessions.view')) html += adminSessionsCard();
-    if (audit) html += adminAuditCard();
-    if (server) html += adminServerCard();
-    html += '</div>';
-    sec.innerHTML = html;
+    var avail = ADMIN_SECTIONS.filter(function (s) { return can(s[3]); });
+    if (!avail.length) { sec.innerHTML = ''; return; }
+    var nav = '<div class="admin-subnav">' + avail.map(function (s, i) {
+      return '<button data-sec="' + s[0] + '"' + (i === 0 ? ' class="active"' : '') + '>' + icon(s[2], 13) + ' ' + s[1] + '</button>';
+    }).join('') + '</div>';
+    var panels = avail.map(function (s, i) {
+      var inner = '';
+      if (s[0] === 'server') inner = '<div id="snMount"></div>';
+      if (s[0] === 'users') inner = adminUsersCard();
+      if (s[0] === 'roles') inner = adminRolesCard();
+      if (s[0] === 'sessions') inner = adminSessionsCard();
+      if (s[0] === 'audit') inner = adminAuditCard();
+      return '<div class="admin-section' + (i === 0 ? ' active' : '') + '" data-panel="' + s[0] + '">' + inner + '</div>';
+    }).join('');
+    sec.innerHTML = nav + panels;
+
+    /* جابه‌جایی زیربخش‌ها */
+    sec.querySelector('.admin-subnav').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-sec]');
+      if (!b) return;
+      sec.querySelectorAll('.admin-subnav button').forEach(function (x) { x.classList.remove('active'); });
+      b.classList.add('active');
+      sec.querySelectorAll('.admin-section').forEach(function (x) {
+        x.classList.toggle('active', x.dataset.panel === b.dataset.sec);
+      });
+      /* بازدید = تازه‌سازی داده‌های همان بخش */
+      if (b.dataset.sec === 'sessions' && sec._refreshSessions) sec._refreshSessions();
+      if (b.dataset.sec === 'audit' && sec._refreshAudit) sec._refreshAudit();
+      if (b.dataset.sec === 'users' && sec._refreshUsers) sec._refreshUsers();
+      if (b.dataset.sec === 'roles' && sec._refreshRoles) sec._refreshRoles();
+      if (b.dataset.sec === 'server' && window.LG_ADMIN) LG_ADMIN.refreshServerBox();
+    });
+
     bindAdminUsers();
     bindAdminRoles();
     bindAdminSessions();
     bindAdminAudit();
-    bindAdminServer();
+    if (avail.some(function (s) { return s[0] === 'server'; }) && window.LG_ADMIN) {
+      LG_ADMIN.mount(document.getElementById('snMount'));
+    }
   }
 
   /* ---------- کاربران ---------- */
   function adminUsersCard() {
-    return '<div class="card admin-card"><h3>' + icon('building', 14) + ' کاربران و دسترسی‌ها</h3>' +
-      '<div class="sub">کاربران سرور، نقش‌ها و وضعیت حساب‌ها.</div>' +
+    return '<div class="card admin-card"><h3>' + icon('building', 14) + ' کاربران</h3>' +
+      '<div class="sub">حساب‌های کاربری سرور، نقش‌ها، وضعیت و آخرین فعالیت.</div>' +
       '<div class="admin-toolbar">' +
-      '<input type="text" id="auSearch" placeholder="جست‌وجوی نام کاربری…">' +
+      '<input type="text" id="auSearch" placeholder="جست‌وجوی نام کاربری/نام نمایشی…">' +
       '<select id="auRole"><option value="">همهٔ نقش‌ها</option></select>' +
       '<select id="auStatus"><option value="">همه</option><option value="active">فعال</option><option value="inactive">غیرفعال</option></select>' +
       '<button class="btn btn-primary btn-sm" id="auNew">' + icon('plus', 14) + ' کاربر جدید</button>' +
@@ -4931,14 +5073,18 @@ var LG_AUTH = (function () {
         status: document.getElementById('auStatus').value || '',
       }).toString();
       return api('GET', 'api/admin/users?' + q).then(function (j) {
-        var rows = (j.users || []).map(function (u) {
+        st._users = j.users || [];
+        var rows = st._users.map(function (u) {
           return '<tr data-id="' + u.id + '" data-super="' + (u.roleId === 'role-superadmin' ? 1 : 0) + '">' +
             '<td><b>' + escA(u.username) + '</b><div class="dim">' + escA(u.displayName || '') + '</div></td>' +
             '<td>' + escA(u.roleName) + '</td>' +
-            '<td>' + (u.active ? '<span class="pill ok">فعال</span>' : '<span class="pill off">غیرفعال</span>') + '</td>' +
-            '<td>' + escA((u.lastLoginAt || '—').replace('T', ' ').slice(0, 16)) + '</td>' +
+            '<td>' + (u.active ? '<span class="pill ok">فعال</span>' : '<span class="pill off">غیرفعال</span>') +
+            (u.mustChangePassword ? ' <span class="pill">تغییر رمز لازم</span>' : '') + '</td>' +
+            '<td>' + faStamp(u.lastLoginAt) + '</td>' +
+            '<td>' + faStamp(u.lastActivityAt) + '</td>' +
             '<td class="num">' + (u.activeSessions || 0) + '</td>' +
             '<td class="act">' +
+            '<button class="btn-icon" data-act="details" title="جزئیات">' + icon('eye', 14) + '</button> ' +
             '<button class="btn-icon" data-act="edit" title="ویرایش">' + icon('edit', 14) + '</button> ' +
             '<button class="btn-icon" data-act="reset" title="بازنشانی رمز">' + icon('restore', 14) + '</button> ' +
             '<button class="btn-icon" data-act="kill" title="خاتمهٔ نشست‌ها">' + icon('x', 14) + '</button> ' +
@@ -4946,8 +5092,8 @@ var LG_AUTH = (function () {
             '</td></tr>';
         }).join('');
         document.getElementById('auTbl').innerHTML = '<table class="admin-tbl"><thead><tr><th>کاربر</th><th>نقش</th>' +
-          '<th>وضعیت</th><th>آخرین ورود</th><th>نشست</th><th>عملیات</th></tr></thead><tbody>' +
-          (rows || '<tr><td colspan="6">کاربری نیست</td></tr>') + '</tbody></table>';
+          '<th>وضعیت</th><th>آخرین ورود</th><th>آخرین فعالیت</th><th>نشست</th><th>عملیات</th></tr></thead><tbody>' +
+          (rows || '<tr><td colspan="7">کاربری نیست</td></tr>') + '</tbody></table>';
       });
     };
     ['auSearch', 'auRole', 'auStatus'].forEach(function (id) {
@@ -4965,20 +5111,41 @@ var LG_AUTH = (function () {
       var tr = btn.closest('tr');
       var id = tr.dataset.id;
       var act = btn.dataset.act;
+      var u = (st._users || []).filter(function (x) { return x.id === id; })[0] || {};
+      if (act === 'details') userDetails(u);
       if (act === 'edit') userEditor(id);
       if (act === 'reset' && can('users.reset')) {
-        api('POST', 'api/admin/users/' + id + '/reset-password').then(function (j) {
-          dlg('بازنشانی رمز عبور',
-            '<p class="m-msg">رمز موقت برای تحویل به کاربر (فقط همین‌جا نمایش داده می‌شود و کاربر باید در اولین ورود آن را عوض کند):</p>' +
-            '<input class="temp-pw" readonly value="' + escA(j.tempPassword) + '" onclick="this.select()">', null);
-        }).catch(errToast);
+        LG_ADMIN.confirmDlg('بازنشانی رمز عبور',
+          'رمز فعلی کاربر <b>' + escA(u.username) + '</b> بی‌اعتبار می‌شود و رمز موقت تازه ساخته می‌شود. ' +
+          'همهٔ نشست‌های او هم خاتمه می‌یابد.',
+          'بازنشانی', true, function () {
+            api('POST', 'api/admin/users/' + id + '/reset-password').then(function (j) {
+              dlg('رمز موقت ساخته شد',
+                '<p class="m-msg">این رمز را به کاربر برسانید (فقط همین یک‌بار نمایش داده می‌شود و کاربر باید در اولین ورود آن را عوض کند):</p>' +
+                '<input class="temp-pw" readonly value="' + escA(j.tempPassword) + '" onclick="this.select()">', null);
+              refresh();
+            }).catch(errToast);
+          });
       }
       if (act === 'kill' && can('sessions.revoke')) {
-        api('POST', 'api/admin/users/' + id + '/revoke-sessions').then(refresh).then(function () { toastA('نشست‌های کاربر خاتمه یافت.'); }).catch(errToast);
+        LG_ADMIN.confirmDlg('خاتمهٔ نشست‌های کاربر',
+          'کاربر <b>' + escA(u.username) + '</b> از همهٔ دستگاه‌ها خارج می‌شود و باید دوباره وارد شود.',
+          'خاتمه', true, function () {
+            api('POST', 'api/admin/users/' + id + '/revoke-sessions').then(function () {
+              okA('نشست‌های کاربر خاتمه یافت.');
+              refresh();
+            }).catch(errToast);
+          });
       }
       if (act === 'del' && can('users.update')) {
-        if (!window.confirm('این کاربر حذف شود؟ این عمل بازگشت ندارد.')) return;
-        api('DELETE', 'api/admin/users/' + id).then(refresh).catch(errToast);
+        LG_ADMIN.confirmDlg('حذف کاربر',
+          'حساب <b>' + escA(u.username) + '</b> و دسترسی‌هایش حذف می‌شود. این عمل بازگشت ندارد.',
+          'حذف کاربر', true, function () {
+            api('DELETE', 'api/admin/users/' + id).then(function () {
+              okA('کاربر حذف شد.');
+              refresh();
+            }).catch(errToast);
+          });
       }
     });
     sec._refreshUsers = refresh;
@@ -4999,22 +5166,63 @@ var LG_AUTH = (function () {
         (u ? '' : '<div class="field"><label>رمز عبور اولیه (حداقل ۱۲)</label><input id="au-password" type="password" required minlength="12"></div>') +
         '<div class="field"><label>نقش</label><select id="au-role">' + roleOpts + '</select></div>' +
         '<div class="field"><label>وضعیت</label><select id="au-active"><option value="1"' + (!u || u.active ? ' selected' : '') + '>فعال</option><option value="0"' + (u && !u.active ? ' selected' : '') + '>غیرفعال</option></select></div>' +
+        '<div class="field"><label class="switch"><input type="checkbox" id="au-must"' + (!u || u.mustChangePassword ? ' checked' : '') + '><span class="sl"></span></label> <span>الزام تغییر رمز در اولین ورود</span></div>' +
+        (u ? '<details class="err-detail" style="margin-top:6px"><summary>دسترسی اختصاصی (پیشرفته)</summary>' +
+          '<div class="dim">مجوزهای نقش مبنا؛ در صورت نیاز برای همین کاربر استثنا بگذارید. بدون انتخاب = فقط مجوزهای نقش.</div>' +
+          '<div id="au-overrides" class="perm-ovr"></div></details>' : '') +
+        '<div class="dlg-actions"><button class="btn btn-primary" type="submit">' + icon('save', 13) + ' ذخیره</button></div>' +
         '</form>';
       dlg(u ? 'ویرایش کاربر: ' + u.username : 'کاربر جدید', html, function (root) {
+        /* مجوزهای اختصاصی: فهرست کامل با سه حالت (نقش/اجازه/ممنوع) */
+        var ovBox = root.querySelector('#au-overrides');
+        if (ovBox && can('users.update')) {
+          api('GET', 'api/admin/permissions').then(function (pj) {
+            var cur = u.overrides || {};
+            ovBox.innerHTML = (pj.permissions || []).map(function (pp) {
+              var sel = cur[pp.key];
+              return '<label class="perm-chip"><select data-ov="' + escA(pp.key) + '">' +
+                '<option value="">تابع نقش</option>' +
+                '<option value="1"' + (sel === true ? ' selected' : '') + '>اجازه</option>' +
+                '<option value="0"' + (sel === false ? ' selected' : '') + '>ممنوع</option>' +
+                '</select> ' + escA(pp.description) + '</label>';
+            }).join('');
+          });
+        }
         root.querySelector('#auForm').addEventListener('submit', function (e) {
           e.preventDefault();
+          var sub = root.querySelector('#auForm button[type="submit"]');
+          LG_ADMIN.busy(sub, true, 'در حال ذخیره…');
           var body = {
             displayName: root.querySelector('#au-display').value.trim(),
             role: root.querySelector('#au-role').value,
             active: root.querySelector('#au-active').value === '1',
+            mustChangePassword: root.querySelector('#au-must').checked,
           };
-          var done = function () { root.remove(); if (refreshUsers()) refreshUsers()(); };
+          /* ویرایش: فقط فیلدهای واقعاً تغییرکرده فرستاده می‌شوند — ارسال فیلد
+             بدون تغییر (نقش/وضعیت/مجوز) باعث ابطال بی‌دلیل نشست کاربر می‌شود. */
           if (u) {
-            api('PATCH', 'api/admin/users/' + id, body).then(done).catch(errToast);
+            if (body.role === u.roleId) delete body.role;
+            if (body.active === u.active) delete body.active;
+            if (body.mustChangePassword === !!u.mustChangePassword) delete body.mustChangePassword;
+          }
+          /* مجوزهای اختصاصی: فقط وقتی فرستاده می‌شود که (۱) انتخاب صریحی شده
+             باشد یا (۲) کاربر قبلاً استثنا داشته و حالا همه «تابع نقش» شده‌اند.
+             فرستادن همیشه‌ای = ابطال بی‌دلیل نشست کاربر (از جمله خودِ مدیر). */
+          var ovs = {};
+          var touched = false;
+          root.querySelectorAll('select[data-ov]').forEach(function (s) {
+            if (s.value !== '') { ovs[s.dataset.ov] = s.value === '1'; touched = true; }
+          });
+          var hasPriorOverrides = u && u.overrides && Object.keys(u.overrides).length > 0;
+          var done = function () { sub.disabled = false; root.remove(); if (refreshUsers()) refreshUsers()(); };
+          var fail = function (er) { LG_ADMIN.busy(sub, false); errToast(er); };
+          if (u) {
+            if (touched || hasPriorOverrides) body.permissions = ovs;
+            api('PATCH', 'api/admin/users/' + id, body).then(done).catch(fail);
           } else {
             body.username = root.querySelector('#au-username').value.trim();
             body.password = root.querySelector('#au-password').value;
-            api('POST', 'api/admin/users', body).then(done).catch(errToast);
+            api('POST', 'api/admin/users', body).then(done).catch(fail);
           }
         });
       });
@@ -5026,9 +5234,50 @@ var LG_AUTH = (function () {
     return sec && sec._refreshUsers;
   }
 
+  function okA(msg) { if (window.toast) window.toast(msg, 'ok', 4000); }
+  function faStamp(iso) {
+    if (!iso) return '—';
+    try {
+      var d = new Date(iso);
+      return d.toLocaleDateString('fa-IR') + ' ' + d.toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' });
+    } catch (e) { return String(iso).replace('T', ' ').slice(0, 16); }
+  }
+
+  /* جزئیات کاربر (بخش ۳.۱): مشخصات + سابقهٔ عملیات مدیریتی مرتبط */
+  function userDetails(u) {
+    if (!u) return;
+    var body =
+      '<div class="srv-grid">' +
+      '<div class="srv-cell"><div class="srv-l">نام کاربری</div><div class="srv-v">' + escA(u.username) + '</div></div>' +
+      '<div class="srv-cell"><div class="srv-l">نام نمایشی</div><div class="srv-v">' + escA(u.displayName || '—') + '</div></div>' +
+      '<div class="srv-cell"><div class="srv-l">نقش</div><div class="srv-v">' + escA(u.roleName) + '</div></div>' +
+      '<div class="srv-cell"><div class="srv-l">وضعیت</div><div class="srv-v">' + (u.active ? 'فعال' : 'غیرفعال') + '</div></div>' +
+      '<div class="srv-cell"><div class="srv-l">آخرین ورود</div><div class="srv-v">' + faStamp(u.lastLoginAt) + '</div></div>' +
+      '<div class="srv-cell"><div class="srv-l">آخرین فعالیت</div><div class="srv-v">' + faStamp(u.lastActivityAt) + '</div></div>' +
+      '<div class="srv-cell"><div class="srv-l">نشست‌های فعال</div><div class="srv-v">' + (u.activeSessions || 0) + '</div></div>' +
+      '<div class="srv-cell"><div class="srv-l">تاریخ ایجاد</div><div class="srv-v">' + faStamp(u.createdAt) + '</div></div>' +
+      '</div><div class="user-history"></div>';
+    dlg('جزئیات کاربر: ' + u.username, body, function (root) {
+      /* سابقهٔ عملیات مرتبط با این کاربر از گزارش فعالیت */
+      if (can('audit.view')) {
+        api('GET', 'api/admin/audit?user=' + encodeURIComponent(u.username) + '&limit=50').then(function (j) {
+          var box = root.querySelector('.user-history');
+          if (!box) return;
+          var rows = (j.logs || []).map(function (l) {
+            return '<tr><td>' + faStamp(l.at) + '</td><td dir="ltr">' + escA(l.action) + '</td>' +
+              '<td>' + escA(l.result) + '</td><td class="dim">' + escA(l.details || '') + '</td></tr>';
+          }).join('');
+          box.innerHTML = '<h4 style="margin:14px 0 6px;font-size:12.5px">سابقهٔ عملیات (۵۰ مورد آخر)</h4>' +
+            '<table class="admin-tbl"><thead><tr><th>زمان</th><th>عملیات</th><th>نتیجه</th><th>جزئیات</th></tr></thead><tbody>' +
+            (rows || '<tr><td colspan="4">رخدادی نیست</td></tr>') + '</tbody></table>';
+        }).catch(function () { });
+      }
+    }, true);
+  }
+
   /* ---------- نقش‌ها + ماتریس مجوزها ---------- */
   function adminRolesCard() {
-    return '<div class="card admin-card"><h3>' + icon('layers', 14) + ' نقش‌ها و ماتریس مجوزها</h3>' +
+    return '<div class="card admin-card"><h3>' + icon('layers', 14) + ' نقش‌ها و دسترسی‌ها</h3>' +
       '<div class="sub">نقش‌های سیستمی و سفارشی؛ مجوز هر نقش مستقل تنظیم می‌شود و بلافاصله سمت سرور اعمال می‌شود.</div>' +
       '<div class="admin-toolbar"><button class="btn btn-primary btn-sm" id="arNew">' + icon('plus', 14) + ' نقش جدید</button></div>' +
       '<div id="arWrap"></div></div>';
@@ -5050,15 +5299,19 @@ var LG_AUTH = (function () {
           exports: 'خروجی‌ها', company: 'شرکت و تنظیمات', backup: 'پشتیبان‌گیری',
           users: 'کاربران', roles: 'نقش‌ها', audit: 'گزارش فعالیت', server: 'سرور',
         };
+        st._roles = roles;
         var html = '';
         roles.forEach(function (r) {
           var rp = {}; (r.permissions || []).forEach(function (p) { rp[p] = true; });
           html += '<div class="role-card" data-id="' + r.id + '" data-system="' + (r.system ? 1 : 0) + '">' +
             '<div class="role-head"><b>' + escA(r.name) + '</b>' +
             (r.system ? '<span class="pill">سیستمی</span>' : '') +
-            '<span class="dim">' + (r.userCount || 0) + ' کاربر</span>' +
+            (r.userCount ? ' <button class="link-btn" data-act="roleUsers" title="نمایش کاربران این نقش"><span class="dim">' + faNum2(r.userCount) + ' کاربر ▾</span></button>' : '<span class="dim">بدون کاربر</span>') +
+            (r.id !== 'role-superadmin' && can('roles.update') ? ' <button class="btn-icon" data-act="editRole" title="ویرایش نام و توضیح">' + icon('edit', 13) + '</button>' : '') +
             (r.id !== 'role-superadmin' && !r.system && can('roles.delete') ? '<button class="btn-icon danger" data-act="delRole" title="حذف نقش">' + icon('trash', 14) + '</button>' : '') +
-            '</div>';
+            '</div>' +
+            (r.description ? '<div class="dim pad8">' + escA(r.description) + '</div>' : '') +
+            '<div class="role-user-list" data-role-users="' + r.id + '" hidden></div>';
           if (r.id === 'role-superadmin') {
             html += '<div class="dim pad8">مدیر کل به‌طور پیش‌فرض همهٔ مجوزها را دارد و قابل محدودسازی نیست.</div>';
           } else {
@@ -5072,7 +5325,7 @@ var LG_AUTH = (function () {
               html += '</td></tr>';
             });
             html += '</tbody></table>' +
-              '<div class="dlg-actions"><button class="btn btn-primary btn-sm" data-act="saveRole">ذخیرهٔ مجوزها</button></div>';
+              '<div class="dlg-actions"><button class="btn btn-primary btn-sm" data-act="saveRole">' + icon('save', 12) + ' ذخیرهٔ مجوزها</button></div>';
           }
           html += '</div>';
         });
@@ -5085,8 +5338,37 @@ var LG_AUTH = (function () {
       var del = e.target.closest('button[data-act="delRole"]');
       if (del) {
         var card = del.closest('.role-card');
-        if (!window.confirm('این نقش حذف شود؟')) return;
-        api('DELETE', 'api/admin/roles/' + card.dataset.id).then(refresh).catch(errToast);
+        LG_ADMIN.confirmDlg('حذف نقش',
+          'نقش <b>' + escA(card.querySelector('.role-head b').textContent) + '</b> حذف می‌شود. فقط نقش‌های بدون کاربر قابل حذف‌اند.',
+          'حذف نقش', true, function () {
+            api('DELETE', 'api/admin/roles/' + card.dataset.id).then(function () {
+              okA('نقش حذف شد.'); refresh();
+            }).catch(errToast);
+          });
+        return;
+      }
+      var edit = e.target.closest('button[data-act="editRole"]');
+      if (edit) {
+        var card = edit.closest('.role-card');
+        roleEditor(card.dataset.id, refresh);
+        return;
+      }
+      var rusers = e.target.closest('[data-act="roleUsers"]');
+      if (rusers) {
+        var card = rusers.closest('.role-card');
+        var box = card.querySelector('[data-role-users]');
+        if (box.hidden) {
+          var members = (st._users || []).filter(function (u) { return u.roleId === card.dataset.id; });
+          box.innerHTML = members.length
+            ? '<table class="admin-tbl"><thead><tr><th>کاربر</th><th>وضعیت</th><th>آخرین ورود</th></tr></thead><tbody>' +
+              members.map(function (u) {
+                return '<tr><td><b>' + escA(u.username) + '</b> <span class="dim">' + escA(u.displayName || '') + '</span></td>' +
+                  '<td>' + (u.active ? '<span class="pill ok">فعال</span>' : '<span class="pill off">غیرفعال</span>') + '</td>' +
+                  '<td>' + faStamp(u.lastLoginAt) + '</td></tr>';
+              }).join('') + '</tbody></table>'
+            : '<div class="dim pad8">کاربری با این نقش نیست.</div>';
+          box.hidden = false;
+        } else { box.hidden = true; }
         return;
       }
       var save = e.target.closest('button[data-act="saveRole"]');
@@ -5094,30 +5376,91 @@ var LG_AUTH = (function () {
         var card = save.closest('.role-card');
         var perms = [];
         card.querySelectorAll('input[data-perm]:checked').forEach(function (c) { perms.push(c.dataset.perm); });
+        LG_ADMIN.busy(save, true, 'در حال ذخیره…');
         api('PATCH', 'api/admin/roles/' + card.dataset.id, { permissions: perms })
-          .then(function () { toastA('مجوزهای نقش ذخیره شد؛ نشست‌های اعضا برای اعمال تازه می‌شود.'); })
-          .catch(errToast);
+          .then(function () {
+            LG_ADMIN.busy(save, false);
+            okA('مجوزهای نقش ذخیره شد؛ کاربران این نقش باید دوباره وارد شوند تا اعمال شود.');
+            refresh();
+          })
+          .catch(function (er) { LG_ADMIN.busy(save, false); errToast(er); });
       }
     });
     var newBtn = document.getElementById('arNew');
     if (newBtn && can('roles.create')) newBtn.addEventListener('click', function () {
-      var html = '<form id="arForm"><div class="field"><label>نام نقش</label><input id="ar-name" required placeholder="مثلاً: مسئول قیمت‌گذاری"></div></form>';
-      dlg('نقش جدید', html, function (root) {
-        root.querySelector('#arForm').addEventListener('submit', function (e) {
-          e.preventDefault();
-          api('POST', 'api/admin/roles', { name: root.querySelector('#ar-name').value.trim(), permissions: [] })
-            .then(function () { root.remove(); refresh(); }).catch(errToast);
-        });
-      });
+      roleEditor(null, refresh);
     });
     sec._refreshRoles = refresh;
     refresh();
   }
 
+  function faNum2(n) {
+    try { return Number(n || 0).toLocaleString('fa-IR'); } catch (e) { return String(n || 0); }
+  }
+
+  /* ایجاد/ویرایش نقش (بخش ۴.۲): نام + توضیح + انتخاب مجوزها از همان ماتریس */
+  function roleEditor(id, refresh) {
+    var loadRole = id ? api('GET', 'api/admin/roles').then(function (j) {
+      return (j.roles || []).filter(function (r) { return r.id === id; })[0];
+    }) : Promise.resolve(null);
+    Promise.all([loadRole, api('GET', 'api/admin/permissions')]).then(function (res) {
+      var r = res[0], perms = res[1].permissions || [];
+      var rp = {}; ((r && r.permissions) || []).forEach(function (p) { rp[p] = true; });
+      var groups = {};
+      perms.forEach(function (pp) {
+        var g = pp.key.split('.')[0];
+        (groups[g] = groups[g] || []).push(pp);
+      });
+      var gLabels = {
+        categories: 'دسته‌بندی‌ها', products: 'محصولات', pricelists: 'لیست‌های قیمت',
+        exports: 'خروجی‌ها', company: 'شرکت و تنظیمات', backup: 'پشتیبان‌گیری',
+        users: 'کاربران', roles: 'نقش‌ها', audit: 'گزارش فعالیت', server: 'سرور و شبکه',
+        workspace: 'فضای کاری',
+      };
+      var permHTML = Object.keys(groups).map(function (g) {
+        return '<tr><td class="pg">' + (gLabels[g] || g) + '</td><td>' +
+          groups[g].map(function (pp) {
+            return '<label class="perm-chip"><input type="checkbox" data-perm="' + pp.key + '"' +
+              (rp[pp.key] ? ' checked' : '') + '> ' + escA(pp.description) + '</label>';
+          }).join('') + '</td></tr>';
+      }).join('');
+      var html = '<form id="arForm">' +
+        '<div class="field"><label>نام نقش</label><input id="ar-name" required value="' + escA(r ? r.name : '') + '" placeholder="مثلاً: مسئول قیمت‌گذاری"></div>' +
+        '<div class="field"><label>توضیح نقش (اختیاری)</label><input id="ar-desc" value="' + escA(r ? (r.description || '') : '') + '" placeholder="این نقش به چه کسی مناسب است؟"></div>' +
+        '<div class="field"><label>مجوزهای نقش</label>' +
+        '<table class="perm-tbl"><tbody>' + permHTML + '</tbody></table></div>' +
+        '<div class="dlg-actions"><button class="btn btn-primary" type="submit">' + icon('save', 13) + ' ذخیره</button></div>' +
+        '</form>';
+      dlg(r ? 'ویرایش نقش: ' + r.name : 'نقش جدید', html, function (root) {
+        root.querySelector('#arForm').addEventListener('submit', function (e) {
+          e.preventDefault();
+          var sub = root.querySelector('#arForm button[type="submit"]');
+          LG_ADMIN.busy(sub, true, 'در حال ذخیره…');
+          var perms2 = [];
+          root.querySelectorAll('input[data-perm]:checked').forEach(function (c) { perms2.push(c.dataset.perm); });
+          var body = {
+            name: root.querySelector('#ar-name').value.trim(),
+            description: root.querySelector('#ar-desc').value.trim(),
+            permissions: perms2,
+          };
+          var done = function () { LG_ADMIN.busy(sub, false); root.remove(); refresh(); };
+          var fail = function (er) { LG_ADMIN.busy(sub, false); errToast(er); };
+          if (r) {
+            api('PATCH', 'api/admin/roles/' + id, body).then(done).catch(fail);
+          } else {
+            api('POST', 'api/admin/roles', body).then(done).catch(fail);
+          }
+        });
+      }, true);
+    });
+  }
+
   /* ---------- نشست‌های فعال ---------- */
   function adminSessionsCard() {
-    return '<div class="card admin-card"><h3>' + icon('eye', 14) + ' نشست‌های فعال سرور</h3>' +
-      '<div class="sub">کاربران متصل، نشانی IP و آخرین فعالیت؛ نشست مشکوک را خاتمه دهید.</div>' +
+    return '<div class="card admin-card"><h3>' + icon('eye', 14) + ' نشست‌های فعال</h3>' +
+      '<div class="sub">کاربران متصل، نشانی IP، زمان شروع و انقضا؛ نشست مشکوک را خاتمه دهید.</div>' +
+      (can('sessions.revoke') ? '<div class="admin-toolbar">' +
+        '<button class="btn btn-outline btn-sm" id="asKillAll">' + icon('x', 13) + ' ابطال همهٔ نشست‌ها (خروج همهٔ کاربران)</button></div>' : '') +
       '<div id="asTbl"></div></div>';
   }
 
@@ -5127,111 +5470,148 @@ var LG_AUTH = (function () {
     var refresh = function () {
       return api('GET', 'api/admin/sessions').then(function (j) {
         var rows = (j.sessions || []).map(function (s) {
-          return '<tr data-id="' + s.id + '"><td><b>' + escA(s.username) + '</b></td>' +
+          return '<tr data-id="' + s.id + '" data-user="' + escA(s.username) + '">' +
+            '<td><b>' + escA(s.username) + '</b></td>' +
             '<td dir="ltr">' + escA(s.ip) + '</td><td>' + escA(s.userAgent) + '</td>' +
-            '<td>' + escA((s.lastSeenAt || '').replace('T', ' ').slice(0, 16)) + '</td>' +
-            '<td class="act"><button class="btn-icon danger" data-act="killSession" title="خاتمه">' + icon('x', 14) + '</button></td></tr>';
+            '<td>' + faStamp(s.createdAt) + '</td>' +
+            '<td>' + faStamp(s.lastSeenAt) + '</td>' +
+            '<td>' + faStamp(s.expiresAt) + '</td>' +
+            '<td class="act">' +
+            '<button class="btn-icon" data-act="killUserSessions" title="خاتمهٔ همهٔ نشست‌های این کاربر">' + icon('x', 14) + '×</button> ' +
+            '<button class="btn-icon danger" data-act="killSession" title="خاتمهٔ همین نشست">' + icon('x', 14) + '</button>' +
+            '</td></tr>';
         }).join('');
-        document.getElementById('asTbl').innerHTML = '<table class="admin-tbl"><thead><tr><th>کاربر</th><th>IP</th><th>مرورگر</th><th>آخرین فعالیت</th><th></th></tr></thead><tbody>' +
-          (rows || '<tr><td colspan="5">نشست فعالی نیست</td></tr>') + '</tbody></table>';
+        document.getElementById('asTbl').innerHTML = '<table class="admin-tbl"><thead><tr><th>کاربر</th><th>IP</th><th>مرورگر</th><th>شروع</th><th>آخرین فعالیت</th><th>انقضا</th><th></th></tr></thead><tbody>' +
+          (rows || '<tr><td colspan="7">نشست فعالی نیست</td></tr>') + '</tbody></table>';
       });
     };
     document.getElementById('asTbl').addEventListener('click', function (e) {
-      var btn = e.target.closest('button[data-act="killSession"]');
+      var btn = e.target.closest('button[data-act]');
       if (!btn) return;
       var tr = btn.closest('tr');
-      api('DELETE', 'api/admin/sessions/' + tr.dataset.id).then(refresh).catch(errToast);
+      if (btn.dataset.act === 'killSession') {
+        LG_ADMIN.confirmDlg('خاتمهٔ نشست',
+          'نشست <b>' + escA(tr.dataset.user) + '</b> از این دستگاه بسته می‌شود.',
+          'خاتمه', true, function () {
+            api('DELETE', 'api/admin/sessions/' + tr.dataset.id).then(function () {
+              okA('نشست خاتمه یافت.'); refresh();
+            }).catch(errToast);
+          });
+      }
+      if (btn.dataset.act === 'killUserSessions') {
+        var uname = tr.dataset.user;
+        var u = (st._users || []).filter(function (x) { return x.username === uname; })[0];
+        if (!u) { errToast('شناسایی کاربر ممکن نشد؛ از بخش کاربران خاتمه دهید.'); return; }
+        LG_ADMIN.confirmDlg('خاتمهٔ همهٔ نشست‌های کاربر',
+          'کاربر <b>' + escA(uname) + '</b> از همهٔ دستگاه‌ها خارج می‌شود.',
+          'خاتمه', true, function () {
+            api('POST', 'api/admin/users/' + u.id + '/revoke-sessions').then(function () {
+              okA('همهٔ نشست‌های کاربر خاتمه یافت.'); refresh();
+            }).catch(errToast);
+          });
+      }
+    });
+    var killAll = document.getElementById('asKillAll');
+    if (killAll) killAll.addEventListener('click', function () {
+      LG_ADMIN.confirmRevokeAll(function () {
+        api('DELETE', 'api/admin/sessions').then(function (rj) {
+          okA('همهٔ نشست‌ها باطل شد (' + rj.revoked + ' مورد) — چند لحظه دیگر دوباره وارد شوید.');
+          setTimeout(function () { location.href = 'login'; }, 2500);
+        }).catch(errToast);
+      });
     });
     refresh();
+    sec._refreshSessions = refresh;
     setInterval(function () {
-      if (document.querySelector('.tab-btn[data-tab="admin"]').classList.contains('active')) refresh();
+      var adminBtn = document.querySelector('.tab-btn[data-tab="admin"]');
+      if (!adminBtn || adminBtn.hidden) return;
+      if (document.querySelector('.admin-subnav button[data-sec="sessions"].active')) refresh();
     }, 15000);
   }
 
   /* ---------- گزارش فعالیت ---------- */
   function adminAuditCard() {
-    return '<div class="card admin-card"><h3>' + icon('calendar', 14) + ' گزارش فعالیت کاربران</h3>' +
+    return '<div class="card admin-card"><h3>' + icon('calendar', 14) + ' گزارش فعالیت</h3>' +
       '<div class="sub">ورودها، تغییر داده‌ها و عملیات مدیریتی (اطلاعات محرمانه هرگز ثبت نمی‌شود).</div>' +
       '<div class="admin-toolbar">' +
       '<input type="text" id="adUser" placeholder="نام کاربری…">' +
       '<input type="text" id="adAction" placeholder="نوع عملیات (مثل auth یا user)…">' +
-      '<button class="btn btn-outline btn-sm" id="adGo">اعمال فیلتر</button></div>' +
-      '<div id="adTbl"></div></div>';
+      '<input type="date" id="adFrom" title="از تاریخ">' +
+      '<input type="date" id="adTo" title="تا تاریخ">' +
+      '<select id="adResult"><option value="">همهٔ نتایج</option><option value="ok">موفق</option><option value="failed">ناموفق</option><option value="denied">رد‌شده</option></select>' +
+      '<button class="btn btn-outline btn-sm" id="adGo">اعمال فیلتر</button>' +
+      '<button class="btn btn-outline btn-sm" id="adCsv" title="خروجی CSV برای اکسل">' + icon('download', 13) + ' خروجی CSV</button>' +
+      '</div><div id="adTbl"></div></div>';
   }
 
   function bindAdminAudit() {
     var sec = document.getElementById('tab-admin');
     if (!sec.querySelector('#adTbl')) return;
-    var refresh = function () {
+    var query = function () {
       var q = new URLSearchParams();
       if (document.getElementById('adUser').value.trim()) q.set('user', document.getElementById('adUser').value.trim());
       if (document.getElementById('adAction').value.trim()) q.set('action', document.getElementById('adAction').value.trim());
+      if (document.getElementById('adResult').value) q.set('result', document.getElementById('adResult').value);
+      if (document.getElementById('adFrom').value) q.set('from', document.getElementById('adFrom').value);
+      if (document.getElementById('adTo').value) q.set('to', document.getElementById('adTo').value + 'T23:59:59Z');
+      return q;
+    };
+    var refresh = function () {
+      var q = query();
       q.set('limit', '200');
       return api('GET', 'api/admin/audit?' + q.toString()).then(function (j) {
-        var rows = (j.logs || []).map(function (l) {
-          return '<tr><td>' + escA((l.at || '').replace('T', ' ').slice(0, 19)) + '</td>' +
+        var rows = (j.logs || []).map(function (l, i) {
+          return '<tr><td>' + faStamp(l.at) + '</td>' +
             '<td><b>' + escA(l.username || '—') + '</b></td><td dir="ltr">' + escA(l.action) + '</td>' +
-            '<td>' + escA(l.result) + '</td><td class="dim">' + escA(l.details || '') + '</td>' +
+            '<td>' + (l.result === 'ok' ? '<span class="pill ok">موفق</span>' :
+              (l.result === 'denied' ? '<span class="pill off">رد</span>' : '<span class="pill">ناموفق</span>')) + '</td>' +
+            '<td class="dim">' + escA((l.details || '').slice(0, 60)) + (l.details && l.details.length > 60 ?
+              ' <a href="#" data-det="' + i + '">بیشتر…</a>' : '') + '</td>' +
             '<td dir="ltr">' + escA(l.ip) + '</td></tr>';
         }).join('');
+        st._auditLogs = j.logs || [];
         document.getElementById('adTbl').innerHTML = '<table class="admin-tbl"><thead><tr><th>زمان</th><th>کاربر</th><th>عملیات</th><th>نتیجه</th><th>جزئیات</th><th>IP</th></tr></thead><tbody>' +
           (rows || '<tr><td colspan="6">رخدادی نیست</td></tr>') + '</tbody></table>';
       });
     };
     document.getElementById('adGo').addEventListener('click', refresh);
+    var csvBtn = document.getElementById('adCsv');
+    if (csvBtn) csvBtn.addEventListener('click', function () {
+      var q = query();
+      q.set('limit', '1000');
+      q.set('format', 'csv');
+      LG_ADMIN.busy(csvBtn, true, 'در حال ساخت…');
+      fetch('api/admin/audit?' + q.toString(), { cache: 'no-store' }).then(function (r) {
+        LG_ADMIN.busy(csvBtn, false);
+        if (!r.ok) throw new Error('دریافت خروجی ناموفق');
+        return r.blob();
+      }).then(function (b) {
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(b);
+        a.download = 'listgheimat-audit.csv';
+        a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+      }).catch(function (e) { LG_ADMIN.busy(csvBtn, false); errToast(e.message); });
+    });
+    /* جزئیات کامل یک ردیف */
+    document.getElementById('adTbl').addEventListener('click', function (e) {
+      var a = e.target.closest('a[data-det]');
+      if (!a) return;
+      e.preventDefault();
+      var l = (st._auditLogs || [])[parseInt(a.dataset.det, 10)];
+      if (l) dlg('جزئیات عملیات: ' + l.action,
+        '<div class="srv-grid">' +
+        '<div class="srv-cell"><div class="srv-l">زمان</div><div class="srv-v">' + faStamp(l.at) + '</div></div>' +
+        '<div class="srv-cell"><div class="srv-l">کاربر</div><div class="srv-v">' + escA(l.username || '—') + '</div></div>' +
+        '<div class="srv-cell"><div class="srv-l">بخش</div><div class="srv-v">' + escA(l.entity || '—') + '</div></div>' +
+        '<div class="srv-cell"><div class="srv-l">نتیجه</div><div class="srv-v">' + escA(l.result) + '</div></div>' +
+        '</div><div class="field"><label>جزئیات</label><pre class="err-detail-pre" dir="auto">' + escA(l.details || '') + '</pre></div>', null);
+    });
     sec._refreshAudit = refresh;
     refresh();
   }
 
-  /* ---------- سرور ---------- */
-  function adminServerCard() {
-    return '<div class="card admin-card"><h3>' + icon('shield', 14) + ' وضعیت و تنظیمات سرور</h3>' +
-      '<div id="srvBox">در حال دریافت…</div></div>';
-  }
 
-  function bindAdminServer() {
-    var sec = document.getElementById('tab-admin');
-    if (!sec.querySelector('#srvBox')) return;
-    var refresh = function () {
-      return api('GET', 'api/admin/server').then(function (s) {
-        var editable = st.user.isSuperAdmin;
-        var html = '<div class="srv-grid">' +
-          srvCell('نسخهٔ موتور', escA(s.version)) +
-          srvCell('شنود', escA(s.listen) + ':' + s.port) +
-          srvCell('حالت شبکه', s.enabled && s.listen !== '127.0.0.1' ? '<span class="pill ok">روی شبکهٔ محلی</span>' : '<span class="pill">فقط همین رایانه (Loopback)</span>') +
-          srvCell('TLS (HTTPS)', s.tls ? '<span class="pill ok">فعال</span>' : '<span class="pill off">غیرفعال</span>') +
-          srvCell('نشانی کلاینت‌ها', s.enabled && s.listen !== '127.0.0.1'
-            ? ('<code dir="ltr">' + (s.tls ? 'https' : 'http') + '://<آدرس-IP-سرور>:' + s.port + '</code>') : '—') +
-          srvCell('زمان روشن بودن', Math.floor(s.uptimeSec / 3600) + ' ساعت و ' + Math.floor((s.uptimeSec % 3600) / 60) + ' دقیقه') +
-          '</div>';
-        if (editable) {
-          html += '<div class="admin-toolbar">' +
-            '<label class="switch"><input type="checkbox" id="srvEnabled"' + (s.enabled ? ' checked' : '') + '><span class="sl"></span></label> ' +
-            '<span>فعال‌سازی دسترسی شبکه (پس از تغییر، سرور را ری‌استرت کنید)</span></div>' +
-            '<div class="dim pad8">هشدار: با فعال‌سازی شبکه، رنجینگ روی ' + (s.listen === '127.0.0.1' ? '0.0.0.0 (همهٔ کارت‌های شبکه)' : escA(s.listen)) + ' می‌ماند؛ فایروال ویندوز را مطابق راهنمای استقرار تنظیم کنید. برای استفاده از اینترنت عمومی به‌جای شبکهٔ محلی، از VPN استفاده کنید.</div>' +
-            '<div class="dlg-actions"><button class="btn btn-primary btn-sm" id="srvSave">ذخیرهٔ تنظیمات شبکه</button></div>';
-        }
-        sec.querySelector('#srvBox').innerHTML = html;
-        var saveBtn = sec.querySelector('#srvSave');
-        if (saveBtn) saveBtn.addEventListener('click', function () {
-          var body = { enabled: sec.querySelector('#srvEnabled').checked, listen: s.enabled ? s.listen : '0.0.0.0' };
-          if (body.enabled === false) body.listen = '127.0.0.1';
-          api('PATCH', 'api/admin/server', body).then(function (r) {
-            toastA(r.restartNeeded ? 'ذخیره شد — برای اعمال، سرویس سرور را ری‌استرت کنید.' : 'ذخیره شد.');
-            refresh();
-          }).catch(errToast);
-        });
-      });
-    };
-    sec._refreshServer = refresh;
-    refresh();
-  }
-
-  function srvCell(label, val) {
-    return '<div class="srv-cell"><div class="srv-l">' + label + '</div><div class="srv-v">' + val + '</div></div>';
-  }
-
-  /* ---------------- ابزار ---------------- */
   function errToast(e) { toastA((e && e.message) || 'خطای نامشخص'); }
   function toastA(msg) { if (window.toast) window.toast(msg, 'err', 5000); }
   function debounce(fn, ms) {
@@ -5257,6 +5637,1017 @@ var LG_AUTH = (function () {
 })();
 
 window.LG_AUTH = LG_AUTH;
+
+
+/* ------------------------------------------------------------------
+ * AdminUI — «مدیریت ← سرور و اشتراک‌گذاری شبکه» + Wizard راه‌اندازی
+ * (مأموریت GUI — بخش ۲ مأموریت جامع اصلاح)
+ *
+ * وظایف:
+ *   - Wizard راه‌اندازی اولیهٔ سرور (۱۰ گام — بدون CMD/JSON):
+ *       تشخیص وضعیت ← انتخاب پوشهٔ Data ← بررسی نوشتن/سلامت دیتابیس ←
+ *       ساخت اولین مدیرکل ← تنظیم شبکه و پورت ← نمایش آدرس کلاینت‌ها ←
+ *       فعال‌سازی دسترسی شبکه ← بررسی فایروال ← پایان و ورود
+ *   - بخش سرور و شبکه: وضعیت، تنظیمات شبکه، چرخهٔ حیات
+ *     (Restart/Stop/اجرای خودکار/سرویس ویندوز)، تست اتصال، فایروال
+ *
+ * اصل: Backend مرجع نهایی مجوزهاست؛ UI فقط تجربهٔ کاربری را هموار می‌کند.
+ * ------------------------------------------------------------------ */
+'use strict';
+
+var LG_ADMIN = (function () {
+  var st = { lastServer: null };
+
+  function api(method, path, body) {
+    return LG_AUTH.api(method, path, body);
+  }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function icon(name, size) { try { return window.icon ? window.icon(name, size || 14) : ''; } catch (e) { return ''; } }
+  function okToast(msg) { if (window.toast) window.toast(msg, 'ok', 4000); }
+  function errToast(msg) { if (window.toast) window.toast(msg, 'err', 6000); }
+
+  /* ---------- حالت انجام‌شدن عملیات: دکمه غیرفعال + نشانهٔ چرخش ---------- */
+  function busy(btn, on, busyText) {
+    if (!btn) return;
+    if (on) {
+      btn.dataset.label = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spin"></span>' + (busyText || 'در حال انجام…');
+    } else {
+      if (btn.dataset.label) btn.innerHTML = btn.dataset.label;
+      btn.disabled = false;
+    }
+  }
+
+  /* ---------- دیالوگ تأیید (عملیات مخرب) — به‌جای confirm مرورگر ---------- */
+  function confirmDlg(title, html, okLabel, danger, ok) {
+    var old = document.getElementById('lgConfirm');
+    if (old) old.remove();
+    var back = document.createElement('div');
+    back.className = 'backdrop open';
+    back.id = 'lgConfirm';
+    back.innerHTML = '<div class="modal" style="width:460px">' +
+      '<div class="modal-head"><h3 class="m-title">' + esc(title) + '</h3></div>' +
+      '<div class="modal-body"><div class="m-msg" style="font-size:13px;line-height:2.1;color:#374151">' + html + '</div></div>' +
+      '<div class="modal-foot">' +
+      '<button class="btn btn-ghost" data-r="no">انصراف</button>' +
+      '<button class="btn ' + (danger ? 'btn-danger' : 'btn-primary') + '" data-r="yes">' + esc(okLabel) + '</button>' +
+      '</div></div>';
+    document.body.appendChild(back);
+    back.addEventListener('click', function (e) {
+      if (e.target === back) back.remove();
+      var b = e.target.closest('button');
+      if (!b) return;
+      if (b.dataset.r === 'yes') { back.remove(); ok && ok(); }
+      if (b.dataset.r === 'no') back.remove();
+    });
+  }
+
+  /* ---------- تأیید ویژهٔ ابطال همهٔ نشست‌ها ---------- */
+  function confirmRevokeAll(ok) {
+    var old = document.getElementById('lgConfirm');
+    if (old) old.remove();
+    var back = document.createElement('div');
+    back.className = 'backdrop open';
+    back.id = 'lgConfirm';
+    back.innerHTML = '<div class="modal" style="width:480px">' +
+      '<div class="modal-head"><h3 class="m-title">ابطال همهٔ نشست‌های فعال</h3></div>' +
+      '<div class="modal-body"><div class="m-msg" style="font-size:13px;line-height:2.1;color:#374151">' +
+      'همهٔ کاربران متصل — از جمله خود شما — از سیستم خارج می‌شوند و باید دوباره وارد شوند.<br>' +
+      'برای تأیید، عبارت <b>ابطال همه</b> را در کادر بنویسید:' +
+      '<input id="cfAllInput" style="width:100%;margin-top:10px" placeholder="ابطال همه">' +
+      '</div></div>' +
+      '<div class="modal-foot">' +
+      '<button class="btn btn-ghost" data-r="no">انصراف</button>' +
+      '<button class="btn btn-danger" data-r="yes" disabled>ابطال همهٔ نشست‌ها</button>' +
+      '</div></div>';
+    document.body.appendChild(back);
+    var input = back.querySelector('#cfAllInput');
+    var yesBtn = back.querySelector('[data-r="yes"]');
+    input.addEventListener('input', function () { yesBtn.disabled = input.value.trim() !== 'ابطال همه'; });
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !yesBtn.disabled) { back.remove(); ok(); } });
+    back.addEventListener('click', function (e) {
+      if (e.target === back) back.remove();
+      var b = e.target.closest('button');
+      if (!b) return;
+      if (b.dataset.r === 'yes' && !b.disabled) { back.remove(); ok(); }
+      if (b.dataset.r === 'no') back.remove();
+    });
+    setTimeout(function () { input.focus(); }, 50);
+  }
+
+  /* ---------- کپی آدرس ---------- */
+  function copyText(txt) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(function () { okToast('کپی شد: ' + txt); });
+    } else {
+      var ta = document.createElement('textarea');
+      ta.value = txt; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); okToast('کپی شد: ' + txt); } catch (e) { }
+      ta.remove();
+    }
+  }
+
+  /* ---------- بازهٔ CIDR به زبان قابل فهم ---------- */
+  function describeCidr(c) {
+    try {
+      var parts = c.split('/');
+      var ip = parts[0], bits = parseInt(parts[1] || '32', 10);
+      var isV4 = ip.indexOf(':') < 0;
+      if (isV4) {
+        var quads = ip.split('.').map(Number);
+        var n = ((quads[0] || 0) << 24 | (quads[1] || 0) << 16 | (quads[2] || 0) << 8 | (quads[3] || 0)) >>> 0;
+        var mask = bits === 0 ? 0 : (0xFFFFFFFF << (32 - bits)) >>> 0;
+        var first = (n & mask) >>> 0, last = (n | (~mask >>> 0)) >>> 0;
+        var ipStr = function (v) { return [(v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255].join('.'); };
+        var hosts = Math.max(0, Math.pow(2, 32 - bits) - 2);
+        return 'از ' + ipStr(first) + ' تا ' + ipStr(last) + ' (' + hosts.toLocaleString('fa-IR') + ' نشانی)';
+      }
+      return c;
+    } catch (e) { return c; }
+  }
+
+  /* هشدار دامنهٔ گسترده (بخش ۲.۲) */
+  function cidrTooBroad(c) {
+    try {
+      var bits = parseInt(c.split('/')[1], 10);
+      return !isNaN(bits) && bits <= 15; /* /15 و بازتر = تقریباً نصف اینترنت */
+    } catch (e) { return false; }
+  }
+
+  function faNum(n) {
+    try { return Number(n).toLocaleString('fa-IR'); } catch (e) { return String(n); }
+  }
+  function faTime(sec) {
+    sec = Math.max(0, Math.floor(sec || 0));
+    var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
+    return h > 0 ? (faNum(h) + ' ساعت و ' + faNum(m) + ' دقیقه') : (faNum(m) + ' دقیقه');
+  }
+  function faDate(iso) {
+    if (!iso) return '—';
+    try {
+      var d = new Date(iso);
+      return d.toLocaleDateString('fa-IR') + ' ' + d.toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' });
+    } catch (e) { return String(iso).replace('T', ' ').slice(0, 16); }
+  }
+
+  /* ==================================================================
+   * بخش «سرور و اشتراک‌گذاری شبکه» — محتوای زیرمنوی مدیریت
+   * ================================================================== */
+
+  function sectionHTML() {
+    return '<div class="card admin-card" id="snCard">' +
+      '<h3>' + icon('shield', 14) + ' سرور و اشتراک‌گذاری شبکه</h3>' +
+      '<div class="sub">وضعیت، تنظیمات شبکه و چرخهٔ اجرای سرور — همه‌چیز از داخل برنامه، بدون خط فرمان.</div>' +
+      '<div id="snBox">در حال دریافت وضعیت…</div>' +
+      '</div>';
+  }
+
+  function mount(root) {
+    root.innerHTML = sectionHTML();
+    refreshServerBox();
+  }
+
+  function refreshServerBox() {
+    var box = document.getElementById('snBox');
+    if (!box) return Promise.resolve();
+    return api('GET', 'api/admin/server').then(function (s) {
+      st.lastServer = s;
+      renderServerBox(s);
+    }).catch(function (e) {
+      box.innerHTML = '<div class="dim pad8">دریافت وضعیت سرور ناموفق بود.' +
+        '<details class="err-detail"><summary>جزئیات فنی</summary><pre>' + esc(e.message || '') + '</pre></details></div>';
+    });
+  }
+
+  function renderServerBox(s) {
+    var box = document.getElementById('snBox');
+    var editable = LG_AUTH.can('network.manage');
+    var netOn = !!(s.enabled && s.listen !== '127.0.0.1' && s.listen !== 'localhost');
+
+    /* ---------- ۱) وضعیت (بخش ۲.۱) ---------- */
+    var urls = (s.clientUrls || []).map(function (u) {
+      return '<div class="client-url">' +
+        '<code dir="ltr">' + esc(u.url) + '</code>' +
+        '<button class="btn btn-outline btn-sm" data-copy="' + esc(u.url) + '">' + icon('save', 12) + ' کپی</button>' +
+        '<span class="dim">(' + esc(u.name || u.ip) + ')</span></div>';
+    }).join('');
+    var httpWarn = s.tls ? '' :
+      '<div class="notice warn">' + icon('info', 12) + ' ارتباط با HTTP رمزنگاری نمی‌شود؛ فقط برای شبکهٔ محلی قابل استفاده است. ' +
+      'سرور برای اینترنت عمومی طراحی نشده است.</div>';
+
+    var statusHTML =
+      '<div class="notice ' + (s.restartNeeded ? 'warn' : 'ok') + '">' +
+      (s.restartNeeded
+        ? icon('restore', 12) + ' <b>تغییرات ذخیره شده اما هنوز اعمال نشده است.</b> برای اثرگذاری، سرور را با دکمهٔ «راه‌اندازی مجدد» پایین، ری‌استارت کنید.'
+        : icon('check', 12) + ' سرور در حال اجراست و همهٔ تنظیمات اعمال شده‌اند.') + '</div>' +
+      (s.lastStartupError ? '<div class="notice err">' + icon('x', 12) + ' <b>آخرین خطای راه‌اندازی:</b><details class="err-detail"><summary>مشاهدهٔ جزئیات</summary><pre>' + esc(s.lastStartupError) + '</pre></details></div>' : '') +
+      '<div class="srv-grid">' +
+      srvCell('وضعیت سرور', '<span class="pill ok">روشن</span> <span class="dim">(' + modeLabel(s.mode) + ')</span>') +
+      srvCell('دسترسی شبکه', netOn ? '<span class="pill ok">روشن — اشتراک‌گذاری فعال</span>' : '<span class="pill">خاموش — فقط همین رایانه</span>') +
+      srvCell('نشانی شنود', '<code dir="ltr">' + esc(s.listen) + ':' + faNum(s.port) + '</code>') +
+      srvCell('نشست‌های فعال', faNum(s.activeSessions || 0) + ' <a href="#" data-goto="sessions" class="dim">مشاهده</a>') +
+      srvCell('نسخه', esc(s.version)) +
+      srvCell('مدت فعالیت', faTime(s.uptimeSec)) +
+      srvCell('IPهای محلی', localIPsHTML(s)) +
+      srvCell('اتصال رمزنگاری‌شده (TLS)', s.tls ? '<span class="pill ok">فعال</span>' : '<span class="pill">غیرفعال (HTTP)</span>') +
+      '</div>' +
+      (netOn && urls ? '<div class="field"><label>نشانی اتصال کلاینت‌ها (روی رایانه‌های دیگر در شبکهٔ محلی باز کنید)</label>' + urls + '</div>' : '') +
+      httpWarn;
+
+    /* ---------- ۲) تنظیمات شبکه (بخش ۲.۲) ---------- */
+    var settingsHTML = editable ? settingsForm(s, netOn) :
+      '<div class="dim pad8">برای تغییر تنظیمات شبکه به مدیر کل درخواست دهید (مجوز network.manage لازم است).</div>';
+
+    /* ---------- ۳) چرخهٔ حیات (بخش ۲.۳) ---------- */
+    var lifeHTML = editable ? lifecycleHTML(s) : '';
+
+    box.innerHTML = statusHTML + settingsHTML + lifeHTML;
+    bindServerBox(s, editable);
+  }
+
+  function modeLabel(m) {
+    if (m === 'service') return 'سرویس ویندوز';
+    if (m === 'server-gui') return 'سرور گرافیکی';
+    return 'سرور';
+  }
+
+  function srvCell(label, val) {
+    return '<div class="srv-cell"><div class="srv-l">' + esc(label) + '</div><div class="srv-v">' + val + '</div></div>';
+  }
+
+  function localIPsHTML(s) {
+    var ips = (s.localIPs || []).filter(function (i) { return i.private; });
+    if (!ips.length) return '<span class="dim">کارتی با IP خصوصی یافت نشد</span>';
+    return ips.map(function (i) { return '<code dir="ltr">' + esc(i.ip) + '</code>'; }).join(' ');
+  }
+
+  function settingsForm(s, netOn) {
+    var ifOpts = '<option value="127.0.0.1"' + (!netOn ? ' selected' : '') + '>فقط همین رایانه (127.0.0.1)</option>' +
+      '<option value="0.0.0.0"' + (netOn && s.listen === '0.0.0.0' ? ' selected' : '') + '>تمام کارت‌های شبکهٔ مجاز (0.0.0.0)</option>';
+    (s.localIPs || []).forEach(function (i) {
+      if (!i.private) return;
+      ifOpts += '<option value="' + esc(i.ip) + '"' + (netOn && s.listen === i.ip ? ' selected' : '') + '>' +
+        esc(i.ip) + ' — کارت ' + esc(i.name) + '</option>';
+    });
+    var cidrRows = (s.allowedCidrs || []).map(function (c) { return cidrRow(c); }).join('');
+    return '<h4 class="sn-sub">تنظیمات شبکه</h4>' +
+      '<div class="sn-form">' +
+      '<div class="field"><label>وضعیت اشتراک‌گذاری شبکه</label>' +
+      '<label class="switch"><input type="checkbox" id="snEnabled"' + (s.enabled ? ' checked' : '') + '><span class="sl"></span></label>' +
+      '<span class="dim"> خاموش = فقط از خودِ رایانهٔ سرور قابل دسترسی است</span></div>' +
+      '<div class="field"><label>شنود روی</label><select id="snListen">' + ifOpts + '</select>' +
+      '<div class="dim" id="snListenHint"></div></div>' +
+      '<div class="field"><label>پورت</label><input type="number" id="snPort" min="1024" max="65535" value="' + (s.port || 47700) + '" style="width:130px">' +
+      '<div class="dim">بازهٔ مجاز: ۱۰۲۴ تا ۶۵۵۳۵ — پس از تغییر، ری‌استارت لازم است.</div></div>' +
+      '<div class="field"><label>محدودهٔ IP مجاز برای اتصال کلاینت‌ها (CIDR)</label>' +
+      '<div id="snCidrList">' + (cidrRows || '<div class="dim">خالی = همهٔ IPهای خصوصی شبکهٔ محلی مجازند</div>') + '</div>' +
+      '<div class="cidr-add"><input type="text" id="snCidrNew" placeholder="مثلاً 192.168.1.0/24" dir="ltr">' +
+      '<button class="btn btn-outline btn-sm" id="snCidrAdd">' + icon('plus', 12) + ' افزودن محدوده</button></div>' +
+      '<div class="dim" id="snCidrHint"></div></div>' +
+      '<div class="dlg-actions">' +
+      '<button class="btn btn-outline btn-sm" id="snTest">' + icon('eye', 12) + ' بررسی اتصال شبکه</button>' +
+      '<button class="btn btn-primary btn-sm" id="snSave">' + icon('save', 12) + ' ذخیرهٔ تنظیمات</button>' +
+      '</div>' +
+      '<div id="snTestBox"></div>' +
+      '</div>';
+  }
+
+  function cidrRow(c) {
+    var tooBroad = cidrTooBroad(c);
+    return '<div class="cidr-row" data-cidr="' + esc(c) + '">' +
+      '<code dir="ltr">' + esc(c) + '</code>' +
+      '<span class="cidr-desc">' + esc(describeCidr(c)) + '</span>' +
+      (tooBroad ? '<span class="pill off">دامنهٔ بسیار گسترده</span>' : '') +
+      '<button class="btn-icon danger" data-act="delCidr" title="حذف">' + icon('x', 12) + '</button></div>';
+  }
+
+  function lifecycleHTML(s) {
+    var svc = s.service || {};
+    var auto = s.autostart || {};
+    var svcHTML;
+    if (svc.supported === false) {
+      svcHTML = '<div class="dim">سرویس ویندوز در این سیستم‌عامل پشتیبانی نمی‌شود (لینوکس: systemd — راهنمای استقرار).</div>';
+    } else {
+      svcHTML =
+        '<div class="srv-grid">' +
+        srvCell('سرویس ویندوز', svc.installed
+          ? (svc.running ? '<span class="pill ok">نصب و در حال اجرا</span>' : '<span class="pill">نصب‌شده — متوقف</span>')
+          : '<span class="pill off">نصب نیست</span>') +
+        srvCell('شروع با روشن‌شدن ویندوز', svc.startType === 'auto' ? '<span class="pill ok">خودکار</span>' : '<span class="pill">دستی</span>') +
+        '</div>' +
+        '<div class="sn-actions">' +
+        (svc.installed ? '' : '<button class="btn btn-outline btn-sm" data-svc="install">' + icon('plus', 12) + ' نصب سرویس (نیازمند تأیید مدیر ویندوز)</button>') +
+        (svc.installed && !svc.running ? '<button class="btn btn-outline btn-sm" data-svc="start">' + icon('play', 12) + ' شروع سرویس</button>' : '') +
+        (svc.installed && svc.running ? '<button class="btn btn-outline btn-sm" data-svc="stop">' + icon('x', 12) + ' توقف سرویس</button>' : '') +
+        (svc.installed ? '<button class="btn btn-outline btn-sm" data-svc="repair">' + icon('restore', 12) + ' بازیابی سرویس</button>' +
+          '<button class="btn btn-outline btn-sm danger" data-svc="remove">' + icon('trash', 12) + ' حذف سرویس</button>' : '') +
+        '</div>' +
+        '<div class="dim pad8">عملیات سرویس فقط با تأیید پنجرهٔ مدیر ویندوز (UAC) انجام می‌شود؛ خودِ برنامه همیشه با دسترسی عادی اجرا می‌ماند.</div>';
+    }
+    return '<h4 class="sn-sub">چرخهٔ اجرای سرور</h4>' +
+      '<div class="sn-form">' +
+      '<div class="sn-actions">' +
+      '<button class="btn btn-outline btn-sm" id="snRestart">' + icon('restore', 12) + ' راه‌اندازی مجدد سرور</button>' +
+      '<button class="btn btn-danger btn-sm" id="snStop">' + icon('x', 12) + ' توقف سرور</button>' +
+      '</div>' +
+      '<div class="field"><label>اجرای خودکار سرور هنگام روشن‌شدن ویندوز (ورود کاربر فعلی)</label>' +
+      '<label class="switch"><input type="checkbox" id="snAutostart"' + (auto.enabled ? ' checked' : '') + '><span class="sl"></span></label>' +
+      '<span class="dim">' + (auto.supported === false ? 'فقط در ویندوز' : (auto.enabled ? 'فعال' : 'غیرفعال')) + '</span></div>' +
+      '<h4 class="sn-sub">سرویس ویندوز (اجرای دائمی بدون ورود کاربر)</h4>' +
+      svcHTML +
+      '<div id="snSvcOpBox"></div>' +
+      '</div>';
+  }
+
+  function bindServerBox(s, editable) {
+    var box = document.getElementById('snBox');
+    if (!box) return;
+
+    /* کپی آدرس‌ها + رفتن به نشست‌ها */
+    box.addEventListener('click', function (e) {
+      var cp = e.target.closest('button[data-copy]');
+      if (cp) { copyText(cp.dataset.copy); return; }
+      var go = e.target.closest('[data-goto]');
+      if (go) {
+        e.preventDefault();
+        var b = document.querySelector('.admin-subnav button[data-sec="' + go.dataset.goto + '"]');
+        if (b) b.click();
+      }
+    });
+
+    if (!editable) return;
+
+    /* راهنمای شنود */
+    var listenSel = document.getElementById('snListen');
+    var hint = document.getElementById('snListenHint');
+    var updHint = function () {
+      if (!hint) return;
+      if (listenSel.value === '0.0.0.0') {
+        hint.innerHTML = 'شنود روی همهٔ کارت‌های شبکه؛ اما درخواست‌های بیرون از محدودهٔ مجاز (IP خصوصی یا CIDRهای زیر) در سطح برنامهٔ سرور رد می‌شوند. فایروال را هم فقط برای زیرشبکهٔ داخلی باز کنید.';
+      } else if (listenSel.value === '127.0.0.1') {
+        hint.innerHTML = 'فقط برنامه‌های همین رایانه به سرور دسترسی دارند.';
+      } else {
+        hint.innerHTML = 'شنود فقط روی کارت شبکهٔ انتخابی — کلاینت‌ها باید در همان شبکه باشند.';
+      }
+    };
+    if (listenSel) { listenSel.addEventListener('change', updHint); updHint(); }
+
+    /* CIDR */
+    var addCidr = function () {
+      var input = document.getElementById('snCidrNew');
+      var v = (input.value || '').trim();
+      if (!v) return;
+      if (!/^[0-9a-fA-F:.]+\/\d{1,3}$/.test(v)) { errToast('قالب CIDR درست نیست؛ نمونهٔ درست: 192.168.1.0/24'); return; }
+      var list = document.getElementById('snCidrList');
+      if (list.querySelector('[data-cidr="' + v + '"]')) { errToast('این محدوده قبلاً اضافه شده است.'); return; }
+      if (!list.querySelector('.cidr-row')) list.innerHTML = '';
+      list.insertAdjacentHTML('beforeend', cidrRow(v));
+      input.value = '';
+      updateCidrHint();
+    };
+    var getCidrs = function () {
+      return Array.prototype.map.call(box.querySelectorAll('.cidr-row'), function (r) { return r.dataset.cidr; });
+    };
+    var updateCidrHint = function () {
+      var h = document.getElementById('snCidrHint');
+      if (!h) return;
+      var cs = getCidrs();
+      if (!cs.length) { h.innerHTML = 'خالی = همهٔ IPهای خصوصی (10.x / 172.16-31.x / 192.168.x) مجازند.'; return; }
+      h.innerHTML = cs.map(function (c) {
+        return esc(c) + ' ← ' + esc(describeCidr(c));
+      }).join('<br>');
+    };
+    var addBtn = document.getElementById('snCidrAdd');
+    if (addBtn) addBtn.addEventListener('click', addCidr);
+    var cidrInput = document.getElementById('snCidrNew');
+    if (cidrInput) cidrInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); addCidr(); } });
+    var cidrList = document.getElementById('snCidrList');
+    if (cidrList) cidrList.addEventListener('click', function (e) {
+      var del = e.target.closest('button[data-act="delCidr"]');
+      if (!del) return;
+      del.closest('.cidr-row').remove();
+      if (!box.querySelector('.cidr-row')) {
+        cidrList.innerHTML = '<div class="dim">خالی = همهٔ IPهای خصوصی شبکهٔ محلی مجازند</div>';
+      }
+      updateCidrHint();
+    });
+    updateCidrHint();
+
+    /* ذخیرهٔ تنظیمات (بخش ۲.۲ — Restart کنترل‌شده) */
+    var saveBtn = document.getElementById('snSave');
+    if (saveBtn) saveBtn.addEventListener('click', function () {
+      var newPortVal = parseInt(document.getElementById('snPort').value, 10);
+      var body = {
+        enabled: document.getElementById('snEnabled').checked,
+        listen: document.getElementById('snListen').value,
+        port: newPortVal,
+        allowedCidrs: getCidrs(),
+      };
+      if (isNaN(body.port) || body.port < 1024 || body.port > 65535) {
+        errToast('پورت باید عددی بین ۱۰۲۴ و ۶۵۵۳۵ باشد.'); return;
+      }
+      busy(saveBtn, true, 'در حال ذخیره…');
+      api('PATCH', 'api/admin/server', body).then(function (rj) {
+        busy(saveBtn, false);
+        if (rj && rj.warnings && rj.warnings.length) {
+          errToast(rj.warnings[0]);
+        } else {
+          okToast('تنظیمات ذخیره شد.');
+        }
+        if (rj && rj.restartNeeded) {
+          confirmDlg('راه‌اندازی مجدد لازم است',
+            'تنظیمات ذخیره شد اما برای اعمال، سرور باید ری‌استارت شود.<br>' +
+            'همهٔ کاربران متصل چند ثانیه قطع می‌شوند و صفحه به‌طور خودکار برمی‌گردد.',
+            'راه‌اندازی مجدد', false, function () { doRestart(newPortVal); });
+        }
+        refreshServerBox();
+      }).catch(function (e) {
+        busy(saveBtn, false);
+        errToast(e.message || 'ذخیره ناموفق');
+      });
+    });
+
+    /* تست اتصال شبکه */
+    var testBtn = document.getElementById('snTest');
+    if (testBtn) testBtn.addEventListener('click', function () {
+      var out = document.getElementById('snTestBox');
+      busy(testBtn, true, 'در حال بررسی…');
+      out.innerHTML = '<div class="dim pad8">' + icon('info', 12) + ' در حال بررسی اتصال…</div>';
+      api('POST', 'api/admin/network/test').then(function (rj) {
+        busy(testBtn, false);
+        renderNetTest(out, rj);
+      }).catch(function (e) { busy(testBtn, false); out.innerHTML = ''; errToast(e.message); });
+    });
+
+    /* چرخهٔ حیات */
+    var restartBtn = document.getElementById('snRestart');
+    if (restartBtn) restartBtn.addEventListener('click', function () {
+      confirmDlg('راه‌اندازی مجدد سرور',
+        'سرور به‌صورت کنترل‌شده خاموش و دوباره بالا می‌آید.<br>' +
+        'کاربران متصل چند ثانیه قطع می‌شوند؛ این صفحه پس از بازگشت، خودکار تازه می‌شود.',
+        'راه‌اندازی مجدد', false, doRestart);
+    });
+    var stopBtn = document.getElementById('snStop');
+    if (stopBtn) stopBtn.addEventListener('click', function () {
+      confirmDlg('توقف سرور',
+        'سرور خاموش می‌شود و این صفحه از دسترس خارج خواهد شد.<br><br>' +
+        'برای روشن‌کردن دوباره:<br>' +
+        '• اگر سرویس ویندوز نصب است: از «services.msc» یا دکمهٔ شروع سرویس در همین بخش (پس از اجرای دوبارهٔ برنامه)<br>' +
+        '• در غیر این صورت: فایل اجرایی ListGheimat را روی رایانهٔ سرور دوباره باز کنید',
+        'توقف سرور', true, function () {
+          api('POST', 'api/admin/server/stop').then(function () {
+            document.body.innerHTML = '<div dir="rtl" style="font-family:Vazirmatn,Tahoma,sans-serif;max-width:520px;margin:80px auto;padding:26px;border:1px solid #fcd34d;border-radius:14px;background:#fffbeb;color:#78350f;line-height:2.2;font-size:14px;text-align:center">' +
+              '<h2 style="font-size:17px;margin:0 0 10px">سرور متوقف شد</h2>' +
+              '<p style="margin:0">برای روشن‌کردن دوباره، فایل اجرایی ListGheimat را روی رایانهٔ سرور باز کنید یا سرویس ویندوز را شروع کنید.</p></div>';
+          }).catch(function (e) { errToast(e.message); });
+        });
+    });
+
+    /* اجرای خودکار */
+    var autoChk = document.getElementById('snAutostart');
+    if (autoChk) autoChk.addEventListener('change', function () {
+      api('PUT', 'api/admin/server/autostart', { enabled: autoChk.checked }).then(function (rj) {
+        okToast(autoChk.checked ? 'اجرای خودکار با ورود به ویندوز فعال شد.' : 'اجرای خودکار غیرفعال شد.');
+        refreshServerBox();
+      }).catch(function (e) { errToast(e.message); });
+    });
+
+    /* سرویس ویندوز */
+    box.querySelectorAll('button[data-svc]').forEach(function (b) {
+      b.addEventListener('click', function () { serviceAction(b.dataset.svc, b); });
+    });
+  }
+
+  function doRestart(newPort) {
+    api('POST', 'api/admin/server/restart').then(function () {
+      okToast('سرور در حال راه‌اندازی مجدد است… چند ثانیه صبر کنید.');
+      /* پس از خاموشی، یکی از نشانی‌ها (همین مبدأ یا پورت تازه) را دنبال کن */
+      var candidates = [location.origin];
+      if (newPort && Number(newPort) !== location.port && Number(newPort) !== 80 && Number(newPort) !== 443) {
+        candidates.push(location.protocol + '//' + location.hostname + ':' + newPort);
+      }
+      var tries = 0;
+      var timer = setInterval(function () {
+        tries++;
+        candidates.forEach(function (origin, i) {
+          if (i === 1) {
+            /* مبدأ دیگر: پروب no-cors — پاسخ هر نوعی یعنی سرور بالا آمده
+               (پروب عادی خطای CORS در Console می‌نویسد) */
+            fetch(origin + '/api/health', { mode: 'no-cors', cache: 'no-store' }).then(function () {
+              clearInterval(timer);
+              location.replace(origin + '/');
+            }).catch(function () { });
+            return;
+          }
+          fetch(origin + '/api/health', { cache: 'no-store' }).then(function (r) {
+            if (!r.ok) return;
+            clearInterval(timer);
+            location.reload();
+          }).catch(function () { });
+        });
+        if (tries > 40) { clearInterval(timer); location.reload(); }
+      }, 1500);
+    }).catch(function (e) { errToast(e.message); });
+  }
+
+  function serviceAction(action, btn) {
+    var labels = {
+      install: 'نصب سرویس ویندوز', remove: 'حذف سرویس ویندوز',
+      start: 'شروع سرویس', stop: 'توقف سرویس', repair: 'بازیابی سرویس',
+    };
+    confirmDlg(labels[action] || action,
+      action === 'install'
+        ? 'سرویس ListGheimat به‌عنوان سرویس واقعی ویندوز (SCM) نصب می‌شود و با روشن‌شدن رایانه، بدون ورود کاربر اجرا می‌شود.<br>پنجرهٔ تأیید مدیر ویندوز (UAC) باز می‌شود — فقط همین عملیات دسترسی مدیر می‌خواهد.'
+        : 'این عملیات روی سرویس ویندوز انجام می‌شود و پنجرهٔ تأیید مدیر (UAC) باز می‌شود.',
+      'انجام', action === 'remove', function () {
+        var out = document.getElementById('snSvcOpBox');
+        out.innerHTML = '<div class="dim pad8">در انتظار نتیجهٔ عملیات (پنجرهٔ UAC)…</div>';
+        api('POST', 'api/admin/server/service', { action: action }).then(function () {
+          pollServiceOp(action, out);
+        }).catch(function (e) {
+          out.innerHTML = '';
+          errToast(e.message);
+        });
+      });
+  }
+
+  function pollServiceOp(action, out) {
+    var tries = 0;
+    var timer = setInterval(function () {
+      tries++;
+      api('GET', 'api/admin/server/service-op').then(function (rj) {
+        if (rj && rj.available && rj.action && rj.action.indexOf(action) >= 0) {
+          clearInterval(timer);
+          if (rj.ok) {
+            out.innerHTML = '<div class="notice ok">' + icon('check', 12) + ' عملیات «' + esc(rj.action) + '» با موفقیت انجام شد.</div>';
+          } else {
+            out.innerHTML = '<div class="notice err">' + icon('x', 12) + ' عملیات ناموفق بود.' +
+              '<details class="err-detail"><summary>جزئیات فنی</summary><pre>' + esc(rj.error || '') + '</pre></details></div>';
+          }
+          setTimeout(refreshServerBox, 1200);
+        }
+      }).catch(function () { });
+      if (tries > 40) {
+        clearInterval(timer);
+        out.innerHTML = '<div class="dim pad8">نتیجهٔ عملیات دریافت نشد (پنجرهٔ UAC رد شد یا timeout) — وضعیت را دوباره بررسی کنید.</div>';
+      }
+    }, 1000);
+  }
+
+  function renderNetTest(out, rj) {
+    var rows = (rj.selfTests || []).map(function (t) {
+      return '<div class="cidr-row"><code dir="ltr">' + esc(t.ip) + ':' + faNum(rj.port) + '</code>' +
+        (t.ok ? '<span class="pill ok">در دسترس</span>' : '<span class="pill off">عدم دسترسی</span>') +
+        (t.error && !t.ok ? '<span class="dim">' + esc(t.error) + '</span>' : '') + '</div>';
+    }).join('') || '<div class="dim">کارتی با IP خصوصی برای تست یافت نشد.</div>';
+
+    var fw;
+    if (rj.firewall && rj.firewall.supported === false) {
+      fw = '<div class="dim">بررسی فایروال فقط در خود ویندوز ممکن است.</div>';
+    } else if (rj.firewallError) {
+      fw = '<div class="dim">' + esc(rj.firewallError) + '</div>';
+    } else if (rj.firewall && rj.firewall.found) {
+      fw = rj.firewall.action === 'allow' && rj.firewall.enabled !== false
+        ? '<span class="pill ok">قاعدهٔ «' + esc(rj.firewall.ruleName) + '» موجود و مجاز است</span>'
+        : '<span class="pill off">قاعدهٔ موجود اما غیرفعال/مسدود</span>';
+    } else {
+      fw = '<span class="pill off">قاعدهٔ فایروال برای پورت ' + faNum(rj.port) + ' یافت نشد</span> ' +
+        '<div class="dim">کلاینت‌های دیگر شبکه احتمالاً نمی‌توانند وصل شوند. در ویندوز از بخش «چرخهٔ اجرای سرور» یا راهنمای استقرار، قاعدهٔ فایروال را فقط برای زیرشبکهٔ داخلی اضافه کنید.</div>';
+    }
+
+    var cidrs = (rj.cidrs || []).map(function (c) {
+      return '<div class="cidr-row"><code dir="ltr">' + esc(c.cidr) + '</code><span class="cidr-desc">' + esc(c.from) + ' تا ' + esc(c.to) + '</span></div>';
+    }).join('') || '<div class="dim">بدون CIDR تنظیم‌شده — همهٔ IPهای خصوصی مجازند.</div>';
+
+    out.innerHTML = '<div class="sn-test-result">' +
+      '<h4>نتیجهٔ بررسی اتصال شبکه</h4>' +
+      '<div class="field"><label>خودآزمایی اتصال (از خودِ سرور)</label>' + rows + '</div>' +
+      '<div class="field"><label>فایروال ویندوز</label>' + fw + '</div>' +
+      '<div class="field"><label>محدوده‌های مجاز</label>' + cidrs + '</div>' +
+      '<div class="dim">' + esc(rj.note || '') + '</div>' +
+      '</div>';
+  }
+
+  /* ==================================================================
+   * Wizard راه‌اندازی اولیه (بخش ۲.۴)
+   * ================================================================== */
+
+  var WZ = { data: null, token: '', step: 0 };
+
+  function maybeWizard() {
+    /* شرط: حالت سرور + راه‌اندازی ناتمام (بدون مدیر کل) */
+    var S = window.LGStore;
+    if (!S || !S.serverMode) return Promise.resolve(false);
+    if (!(S.engineInfo && S.engineInfo.setupPending)) return Promise.resolve(false);
+    return runWizard();
+  }
+
+  function runWizard() {
+    return api('GET', 'api/setup/status').then(function (s) {
+      if (!s.setupPending) return false;
+      WZ.data = s;
+      renderWizardShell();
+      renderStep(1);
+      return true;
+    }).catch(function () { return false; });
+  }
+
+  function renderWizardShell() {
+    var old = document.getElementById('wzBack');
+    if (old) old.remove();
+    var back = document.createElement('div');
+    back.className = 'backdrop wz-back open';
+    back.id = 'wzBack';
+    back.innerHTML =
+      '<div class="modal wz-modal">' +
+      '<div class="wz-head"><div class="wz-logo">' + icon('shield', 20) + '</div>' +
+      '<div><h3 class="m-title">راه‌اندازی سرور لیست قیمت‌ساز</h3>' +
+      '<div class="dim">تنها چند گام تا آماده‌شدن سرور برای شبکهٔ محلی شما</div></div></div>' +
+      '<div class="wz-steps" id="wzSteps"></div>' +
+      '<div class="modal-body wz-body" id="wzBody"></div>' +
+      '<div class="modal-foot" id="wzFoot"></div>' +
+      '</div>';
+    document.body.appendChild(back);
+  }
+
+  var WZ_STEPS = [
+    'تشخیص وضعیت', 'پوشهٔ داده‌ها', 'بررسی سلامت', 'حساب مدیر کل',
+    'شبکه و پورت', 'نشانی کلاینت‌ها', 'بررسی نهایی', 'پایان',
+  ];
+
+  function renderSteps(n) {
+    WZ.step = n;
+    var el = document.getElementById('wzSteps');
+    if (!el) return;
+    el.innerHTML = WZ_STEPS.map(function (label, i) {
+      var idx = i + 1;
+      var cls = idx < n ? 'done' : (idx === n ? 'cur' : '');
+      return '<div class="wz-step ' + cls + '"><span class="wz-dot">' + (idx < n ? '✓' : faNum(idx)) + '</span>' + esc(label) + '</div>';
+    }).join('');
+  }
+
+  function wzBody(html) {
+    var el = document.getElementById('wzBody');
+    el.innerHTML = html;
+    return el;
+  }
+  function wzFoot(html) {
+    var el = document.getElementById('wzFoot');
+    el.innerHTML = html;
+    return el;
+  }
+  function wzLoading(msg) {
+    wzBody('<div class="wz-loading"><span class="spin"></span> ' + esc(msg || 'در حال بررسی…') + '</div>');
+    wzFoot('');
+  }
+
+  /* گام ۱: تشخیص وضعیت اولیه */
+  function renderStep(n) {
+    renderSteps(n);
+    if (n === 1) {
+      wzLoading('در حال بررسی وضعیت اولیهٔ سرور…');
+      api('GET', 'api/setup/status').then(function (s) {
+        WZ.data = s;
+        wzBody('<div class="wz-intro">' +
+          '<h4>به راه‌اندازی سرور خوش آمدید</h4>' +
+          '<div class="srv-grid">' +
+          srvCell('نسخه', esc(s.version)) +
+          srvCell('وضعیت راه‌اندازی', s.setupPending ? '<span class="pill off">ناتمام — نیاز به مدیر کل</span>' : '<span class="pill ok">آماده</span>') +
+          srvCell('پوشهٔ داده‌ها', '<code dir="ltr" style="font-size:11px">' + esc(s.dataDir) + '</code>') +
+          srvCell('سلامت دیتابیس', s.dbOk ? '<span class="pill ok">سالم</span>' : '<span class="pill off">ناسالم</span>') +
+          '</div>' +
+          '<div class="dim">' + (s.dbOk
+            ? 'همه‌چیز برای شروع آماده است. با دکمهٔ «ادامه» پوشهٔ داده‌ها را بررسی یا تغییر دهید.'
+            : 'دیتابیس وضعیت خوبی ندارد: ' + esc(s.dbError || '')) + '</div>' +
+          '</div>');
+        wzFoot('<button class="btn btn-ghost" data-wz="cancel">انصراف</button>' +
+          '<button class="btn btn-primary" data-wz="next">ادامه</button>');
+      });
+    }
+    if (n === 2) renderStep2();
+    if (n === 3) renderStep3();
+    if (n === 4) renderStep4();
+    if (n === 5) renderStep5();
+    if (n === 6) renderStep6();
+    if (n === 7) renderStep7();
+    if (n === 8) renderStep8();
+  }
+
+  /* گام ۲: انتخاب پوشهٔ Data */
+  function renderStep2() {
+    var s = WZ.data;
+    wzBody('<h4>پوشهٔ داده‌ها</h4>' +
+      '<div class="field"><label>مسیر فعلی</label><code dir="ltr" style="font-size:12px">' + esc(s.dataDir) + '</code></div>' +
+      '<div class="field"><label>تغییر مسیر (اختیاری)</label>' +
+      '<input type="text" id="wzDataDir" dir="ltr" placeholder="' + esc(s.dataDir) + '">' +
+      '<div class="dim">تمام داده‌ها (محصولات، عکس‌ها، پشتیبان‌ها) در این پوشه نگه داشته می‌شوند. خالی بگذارید تا همین مسیر استفاده شود.</div></div>' +
+      '<div id="wzDataMsg"></div>');
+    wzFoot('<button class="btn btn-ghost" data-wz="back">بازگشت</button>' +
+      '<button class="btn btn-primary" data-wz="applyData">بررسی و ادامه</button>');
+  }
+
+  function wzApplyData(next) {
+    var input = document.getElementById('wzDataDir');
+    var msg = document.getElementById('wzDataMsg');
+    var path = (input.value || '').trim();
+    var btn = document.querySelector('#wzFoot [data-wz="applyData"]');
+    if (!path || path === WZ.data.dataDir) { next(); return; }
+    busy(btn, true, 'در حال بررسی مسیر…');
+    api('POST', 'api/setup/data-folder', { path: path }).then(function (rj) {
+      busy(btn, false);
+      if (rj.restart) {
+        msg.innerHTML = '<div class="notice ok">مسیر تأیید شد — سرور با پوشهٔ جدید راه‌اندازی مجدد می‌شود…</div>';
+        waitServerBack(rj.dataDir).then(function (s) {
+          WZ.data = s;
+          okToast('سرور با مسیر دادهٔ جدید بالا آمد.');
+          next();
+        });
+      } else { next(); }
+    }).catch(function (e) {
+      busy(btn, false);
+      msg.innerHTML = '<div class="notice err">' + esc(e.message) + '</div>';
+    });
+  }
+
+  function waitServerBack(expectDir) {
+    return new Promise(function (resolve) {
+      var tries = 0;
+      var timer = setInterval(function () {
+        tries++;
+        api('GET', 'api/setup/status').then(function (s) {
+          if (!expectDir || s.dataDir === expectDir || s.setupPending === false) {
+            clearInterval(timer); resolve(s);
+          }
+        }).catch(function () { });
+        if (tries > 40) { clearInterval(timer); resolve(WZ.data); }
+      }, 1000);
+    });
+  }
+
+  /* گام ۳: بررسی دسترسی نوشتن و سلامت دیتابیس */
+  function renderStep3() {
+    wzLoading('در حال بررسی دسترسی نوشتن و سلامت دیتابیس…');
+    api('GET', 'api/setup/status').then(function (s) {
+      WZ.data = s;
+      wzBody('<h4>بررسی دسترسی و سلامت</h4>' +
+        '<div class="srv-grid">' +
+        srvCell('پوشهٔ داده‌ها', '<code dir="ltr" style="font-size:11px">' + esc(s.dataDir) + '</code>') +
+        srvCell('سلامت دیتابیس', s.dbOk ? '<span class="pill ok">سالم — آمادهٔ استفاده</span>' : '<span class="pill off">ناسالم</span>') +
+        '</div>' +
+        (s.dbOk ? '' : '<div class="notice err">' + esc(s.dbError || '') + '</div>'));
+      wzFoot('<button class="btn btn-ghost" data-wz="back">بازگشت</button>' +
+        '<button class="btn btn-primary" data-wz="next"' + (s.dbOk ? '' : ' disabled') + '>ادامه</button>');
+    });
+  }
+
+  /* گام ۴: ساخت اولین حساب مدیر کل */
+  function renderStep4() {
+    wzBody('<h4>ساخت اولین حساب مدیر کل</h4>' +
+      '<p class="dim">این حساب کامل‌ترین دسترسی را دارد و فقط از همین رایانهٔ سرور قابل ساخت است.</p>' +
+      '<form id="wzAdminForm" class="form-grid">' +
+      '<div class="field"><label>نام کاربری</label><input id="wzUser" required pattern="[A-Za-z0-9._\\-]{3,40}" placeholder="مثلاً admin"></div>' +
+      '<div class="field"><label>نام نمایشی</label><input id="wzDisplay" placeholder="مثلاً: مدیر فروش"></div>' +
+      '<div class="field"><label>رمز عبور (حداقل ۱۲ کاراکتر)</label><input id="wzPass" type="password" required minlength="12" autocomplete="new-password"></div>' +
+      '<div class="field"><label>تکرار رمز عبور</label><input id="wzPass2" type="password" required autocomplete="new-password"></div>' +
+      '<div id="wzTokenRow" class="field" hidden><label>توکن راه‌اندازی</label>' +
+      '<input id="wzToken" dir="ltr" placeholder="توکن چاپ‌شده از --setup-server">' +
+      '<div class="dim">این فهرست از راه دور باز شده؛ توکن را از ادمین سرور بگیرید.</div></div>' +
+      '</form><div id="wzAdminMsg"></div>');
+    wzFoot('<button class="btn btn-ghost" data-wz="back">بازگشت</button>' +
+      '<button class="btn btn-primary" data-wz="createAdmin" form="wzAdminForm">ساخت حساب مدیر کل</button>');
+    /* توکن: خودکار از Loopback؛ در صورت رد، ورودی دستی */
+    api('POST', 'api/setup/token').then(function (rj) {
+      WZ.token = rj.token;
+    }).catch(function () {
+      var row = document.getElementById('wzTokenRow');
+      if (row) row.hidden = false;
+    });
+  }
+
+  function wzCreateAdmin() {
+    var u = document.getElementById('wzUser').value.trim();
+    var d = document.getElementById('wzDisplay').value.trim();
+    var p1 = document.getElementById('wzPass').value;
+    var p2 = document.getElementById('wzPass2').value;
+    var msg = document.getElementById('wzAdminMsg');
+    var token = WZ.token || (document.getElementById('wzToken') ? document.getElementById('wzToken').value.trim() : '');
+    if (p1 !== p2) { errToast('تکرار رمز عبور مطابقت ندارد.'); return; }
+    if (!token) { errToast('توکن راه‌اندازی هنوز دریافت نشده است؛ چند لحظه صبر کنید.'); return; }
+    var btn = document.querySelector('#wzFoot [data-wz="createAdmin"]');
+    busy(btn, true, 'در حال ساخت حساب…');
+    api('POST', 'api/setup', { token: token, username: u, displayName: d, password: p1 }).then(function () {
+      WZ.credentials = { username: u, password: p1 };
+      /* ورود بلافاصله پس از ساخت حساب — گام‌های شبکه به نشست مدیر نیاز دارند */
+      return fetch('api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        body: JSON.stringify({ username: u, password: p1 }),
+      }).then(function (r) {
+        if (!r.ok) throw new Error('ورود پس از ساخت حساب ناموفق بود');
+        return r.json();
+      });
+    }).then(function () {
+      busy(btn, false);
+      renderStep(5);
+    }).catch(function (e) {
+      busy(btn, false);
+      msg.innerHTML = '<div class="notice err">' + esc(e.message || 'ساخت حساب ناموفق') + '</div>';
+      /* توکن ممکن است مصرف/منقضی شده باشد — تلاش برای تولید دوباره */
+      api('POST', 'api/setup/token').then(function (rj) { WZ.token = rj.token; }).catch(function () { });
+    });
+  }
+
+  /* گام ۵: تنظیم اولیهٔ شبکه و پورت */
+  function renderStep5() {
+    api('GET', 'api/admin/network/interfaces').then(function (rj) {
+      var ifaces = (rj.interfaces || []).filter(function (i) { return i.private; });
+      WZ.ifaces = ifaces;
+      wzBody('<h4>تنظیم شبکه و پورت</h4>' +
+        '<div class="sn-form">' +
+        '<div class="field"><label>فعال‌سازی اشتراک‌گذاری شبکه (از رایانه‌های دیگر قابل دسترسی شود)</label>' +
+        '<label class="switch"><input type="checkbox" id="wzNet" checked><span class="sl"></span></label>' +
+        '<div class="dim">اگر خاموش بگذارید، فقط از خودِ رایانهٔ سرور می‌توان به برنامه دسترسی داشت (بعداً از «مدیریت ← سرور و شبکه» روشن می‌شود).</div></div>' +
+        '<div class="field"><label>شنود روی</label><select id="wzListen">' +
+        '<option value="0.0.0.0">تمام کارت‌های شبکهٔ مجاز (پیشنهادی)</option>' +
+        ifaces.map(function (i) { return '<option value="' + esc(i.ip) + '">' + esc(i.ip) + ' — کارت ' + esc(i.name) + '</option>'; }).join('') +
+        '</select></div>' +
+        '<div class="field"><label>پورت</label><input type="number" id="wzPort" value="' + (WZ.data.port || 47700) + '" min="1024" max="65535" style="width:130px" dir="ltr"></div>' +
+        '<div class="field"><label>محدودهٔ IP مجاز کلاینت‌ها (اختیاری — CIDR)</label>' +
+        '<input type="text" id="wzCidr" dir="ltr" placeholder="مثلاً 192.168.1.0/24 (خالی = همهٔ IPهای خصوصی)">' +
+        '<div class="dim" id="wzCidrHint"></div></div>' +
+        '</div><div id="wzNetMsg"></div>');
+      wzFoot('<button class="btn btn-ghost" data-wz="back">بازگشت</button>' +
+        '<button class="btn btn-primary" data-wz="applyNet">اعمال و ادامه</button>');
+      var hint = document.getElementById('wzCidrHint');
+      document.getElementById('wzCidr').addEventListener('input', function () {
+        var v = this.value.trim();
+        hint.textContent = v ? describeCidr(v) : 'خالی = همهٔ IPهای خصوصی شبکهٔ محلی';
+      });
+    });
+  }
+
+  function wzApplyNet() {
+    var enabled = document.getElementById('wzNet').checked;
+    var listen = document.getElementById('wzListen').value;
+    var port = parseInt(document.getElementById('wzPort').value, 10);
+    var cidr = (document.getElementById('wzCidr').value || '').trim();
+    var msg = document.getElementById('wzNetMsg');
+    var btn = document.querySelector('#wzFoot [data-wz="applyNet"]');
+    if (isNaN(port) || port < 1024 || port > 65535) { errToast('پورت باید بین ۱۰۲۴ و ۶۵۵۳۵ باشد.'); return; }
+    if (cidr && !/^[0-9a-fA-F:.]+\/\d{1,3}$/.test(cidr)) { errToast('قالب CIDR درست نیست؛ نمونه: 192.168.1.0/24'); return; }
+    var body = { enabled: enabled, listen: enabled ? listen : '127.0.0.1', port: port };
+    if (cidr) body.allowedCidrs = [cidr];
+    busy(btn, true, 'در حال اعمال…');
+    api('PATCH', 'api/admin/server', body).then(function (rj) {
+      busy(btn, false);
+      if (rj && rj.warnings && rj.warnings.length) errToast(rj.warnings[0]);
+      renderStep(6);
+    }).catch(function (e) {
+      busy(btn, false);
+      msg.innerHTML = '<div class="notice err">' + esc(e.message) + '</div>';
+    });
+  }
+
+  /* گام ۶: نمایش نشانی اتصال کلاینت‌ها */
+  function renderStep6() {
+    api('GET', 'api/admin/server').then(function (s) {
+      WZ.server = s;
+      var urls = (s.clientUrls || []);
+      var urlHtml = urls.length
+        ? urls.map(function (u) {
+          return '<div class="client-url"><code dir="ltr">' + esc(u.url) + '</code>' +
+            '<button class="btn btn-outline btn-sm" data-copy="' + esc(u.url) + '">' + icon('save', 12) + ' کپی</button></div>';
+        }).join('')
+        : '<div class="notice warn">شبکه فعلاً خاموش است؛ نشانی کلاینت‌ها پس از روشن‌کردن اشتراک‌گذاری در همین صفحه نمایش داده می‌شود.</div>';
+      wzBody('<h4>نشانی اتصال کلاینت‌ها</h4>' +
+        '<p class="dim">این نشانی را روی رایانه‌های دیگرِ شبکهٔ محلی (کلاینت‌ها) در مرورگر باز کنید — نیازی به نصب هیچ برنامه‌ای روی آن‌ها نیست.</p>' +
+        urlHtml +
+        '<div class="field"><label>فعال‌سازی دسترسی شبکه</label>' +
+        '<label class="switch"><input type="checkbox" id="wzNet2"' + (s.enabled ? ' checked' : '') + '><span class="sl"></span></label>' +
+        '<span class="dim">می‌توانید بعداً هم از «مدیریت ← سرور و شبکه» تغییرش دهید.</span></div>');
+      wzFoot('<button class="btn btn-ghost" data-wz="back">بازگشت</button>' +
+        '<button class="btn btn-primary" data-wz="netToggle">اعمال وضعیت شبکه و ادامه</button>');
+    });
+  }
+
+  function wzNetToggle() {
+    var on = document.getElementById('wzNet2').checked;
+    var btn = document.querySelector('#wzFoot [data-wz="netToggle"]');
+    busy(btn, true, 'در حال اعمال…');
+    api('PATCH', 'api/admin/server', { enabled: on, listen: on ? (WZ.server && WZ.server.listen !== '127.0.0.1' ? WZ.server.listen : '0.0.0.0') : '127.0.0.1' })
+      .then(function () { busy(btn, false); renderStep(7); })
+      .catch(function (e) { busy(btn, false); errToast(e.message); });
+  }
+
+  /* گام ۷: بررسی فایروال و اتصال */
+  function renderStep7() {
+    wzLoading('در حال بررسی فایروال و اتصال…');
+    api('POST', 'api/admin/network/test').then(function (rj) {
+      var fw;
+      if (rj.firewallError || (rj.firewall && rj.firewall.supported === false)) {
+        fw = '<div class="dim">' + esc(rj.firewallError || 'بررسی فایروال فقط در خود ویندوز ممکن است.') + '</div>';
+      } else if (rj.firewall && rj.firewall.found) {
+        fw = '<span class="pill ok">قاعدهٔ فایروال موجود است</span>';
+      } else {
+        fw = '<div class="notice warn">قاعدهٔ فایروال برای این پورت یافت نشد. در ویندوز پس از پایان راه‌اندازی، از بخش «مدیریت ← سرور و شبکه ← چرخهٔ اجرای سرور» قاعدهٔ فایروال را فقط برای زیرشبکهٔ داخلی اضافه کنید.</div>';
+      }
+      var rows = (rj.selfTests || []).map(function (t) {
+        return '<div class="cidr-row"><code dir="ltr">' + esc(t.ip) + ':' + faNum(rj.port) + '</code>' +
+          (t.ok ? '<span class="pill ok">در دسترس</span>' : '<span class="pill off">عدم دسترسی</span>') + '</div>';
+      }).join('') || '<div class="dim">کارتی با IP خصوصی یافت نشد.</div>';
+      wzBody('<h4>بررسی فایروال و اتصال</h4>' +
+        '<div class="field"><label>خودآزمایی اتصال از کارت‌های شبکه</label>' + rows + '</div>' +
+        '<div class="field"><label>فایروال ویندوز</label>' + fw + '</div>' +
+        '<div class="dim">' + esc(rj.note || '') + '</div>');
+      wzFoot('<button class="btn btn-ghost" data-wz="back">بازگشت</button>' +
+        '<button class="btn btn-primary" data-wz="next">پایان راه‌اندازی</button>');
+    });
+  }
+
+  /* گام ۸: پایان — ورود خودکار به داشبورد */
+  function renderStep8() {
+    wzBody('<div class="wz-done">' + icon('check', 22) +
+      '<h4>راه‌اندازی کامل شد</h4>' +
+      '<p>حساب مدیر کل ساخته و تنظیمات شبکه ذخیره شد. اکنون با حساب خودتان وارد می‌شوید و به داشبورد مدیریت می‌روید.</p>' +
+      '<p class="dim">کاربران و مجوزهایشان را از «مدیریت ← کاربران» بسازید؛ تنظیمات شبکه از «مدیریت ← سرور و اشتراک‌گذاری شبکه».</p></div>');
+    wzFoot('<button class="btn btn-primary" data-wz="finish">ورود و رفتن به داشبورد</button>');
+  }
+
+  function wzFinish() {
+    var btn = document.querySelector('#wzFoot [data-wz="finish"]');
+    busy(btn, true, 'در حال ورود…');
+    fetch('api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      body: JSON.stringify({ username: WZ.credentials.username, password: WZ.credentials.password }),
+    }).then(function (r) {
+      if (!r.ok) throw new Error('ورود ناموفق');
+      return r.json();
+    }).then(function () {
+      var back = document.getElementById('wzBack');
+      if (back) back.remove();
+      location.reload();
+    }).catch(function (e) {
+      busy(btn, false);
+      errToast(e.message + ' — از صفحهٔ ورود استفاده کنید.');
+      location.href = 'login';
+    });
+  }
+
+  /* رویدادهای سراسری Wizard */
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-copy]');
+    if (b) { copyText(b.dataset.copy); return; }
+    var w = e.target.closest('[data-wz]');
+    if (!w) return;
+    var act = w.dataset.wz;
+    if (act === 'cancel') {
+      confirmDlg('خروج از راه‌اندازی', 'راه‌اندازی ناتمام می‌ماند؛ سرور تا ساخت مدیر کل، راه‌اندازی نشده باقی می‌ماند.', 'خروج', true, function () {
+        var back = document.getElementById('wzBack');
+        if (back) back.remove();
+        location.href = 'login';
+      });
+    }
+    if (act === 'next') renderStep(WZ.step + 1);
+    if (act === 'back') renderStep(Math.max(1, WZ.step - 1));
+    if (act === 'applyData') wzApplyData(function () { renderStep(3); });
+    if (act === 'createAdmin') { /* submit از فرم می‌آید */ }
+    if (act === 'applyNet') wzApplyNet();
+    if (act === 'netToggle') wzNetToggle();
+    if (act === 'finish') wzFinish();
+  });
+  document.addEventListener('submit', function (e) {
+    var f = e.target;
+    if (f && f.id === 'wzAdminForm') {
+      e.preventDefault();
+      wzCreateAdmin();
+    }
+  });
+
+  /* ---------------- عمومی ---------------- */
+  st.maybeWizard = maybeWizard;
+  st.mount = mount;
+  st.refreshServerBox = refreshServerBox;
+  st.busy = busy;
+  st.confirmDlg = confirmDlg;
+  st.confirmRevokeAll = confirmRevokeAll;
+  st.copyText = copyText;
+  st.describeCidr = describeCidr;
+  st.esc = esc;
+  st.faNum = faNum;
+  st.faTime = faTime;
+  st.faDate = faDate;
+  st.icon = icon;
+  st.errToast = errToast;
+  st.okToast = okToast;
+  return st;
+})();
+
+window.LG_ADMIN = LG_ADMIN;
 
 
 /* ------------------------------------------------------------------
@@ -6458,15 +7849,14 @@ var LGHelp = (function (g) {
     },
     {
       id: 'server-users', g: 'multiuser', title: 'کاربران، نقش‌ها و مجوزها', kw: 'کاربر نقش مجوز مدیر کل admin دسترسی پنل مدیریت',
-      body: '<p>پنل «مدیریت» (برای مدیران) چهار بخش دارد: کاربران، نقش‌ها و ماتریس مجوزها، نشست‌های فعال و گزارش فعالیت.</p>' +
+      body: '<p>از تب <b>مدیریت</b>:</p>' +
         '<ul>' +
-        '<li><b>مدیر کل</b> همهٔ اختیارات را دارد؛ آخرین مدیر کل قابل حذف یا تنزل نیست.</li>' +
-        '<li><b>مدیر</b> مجوزهایش را مدیر کل تعیین می‌کند (پیش‌فرض: مدیریت محتوا و کاربران عادی).</li>' +
-        '<li>مجوزها ریز هستند: مثلاً «ثبت محصول» یا «خروجی PDF» هرکدام جدا فعال/غیرفعال می‌شوند.</li>' +
-        '<li>تغییر مجوزهای نقش، نشست کاربران آن نقش را تازه می‌کند تا فوراً اعمال شود.</li>' +
-        '<li><b>گزارش فعالیت</b>: ورود/خروج‌ها و همهٔ عملیات مهم با زمان و IP — بدون هیچ اطلاعات محرمانه.</li>' +
+        '<li><b>مدیریت ← کاربران</b>: فهرست با جست‌وجو و فیلتر (نقش/وضعیت)، ایجاد کاربر (نام کاربری، نام نمایشی، رمز اولیه، نقش، الزام تغییر رمز در اولین ورود)، ویرایش، فعال/غیرفعال، بازنشانی رمز (رمز موقت فقط یک‌بار نمایش داده می‌شود)، خاتمهٔ نشست‌ها، حذف با تأیید و مشاهدهٔ جزئیات + سابقهٔ عملیات.</li>' +
+        '<li><b>مدیریت ← نقش‌ها و دسترسی‌ها</b>: نقش سفارشی با نام، توضیح و مجوزهای دلخواه بسازید؛ مجوزها بر اساس امکانات واقعی برنامه دسته‌بندی شده‌اند. تغییر مجوزهای نقش بعد از ذخیره، اعمال مجدد در ورود بعدی کاربران آن نقش است.</li>' +
+        '<li><b>مدیریت ← نشست‌ها</b>: نشست‌های فعال با IP و زمان شروع/انقضا؛ خاتمهٔ یک نشست، همهٔ نشست‌های یک کاربر یا همهٔ نشست‌ها (با تأیید ویژه).</li>' +
+        '<li><b>مدیریت ← گزارش فعالیت</b>: گزارش عملیات‌ها با فیلتر کاربر/عملیات/زمان/نتیجه و خروجی CSV.</li>' +
         '</ul>' +
-        '<p>پنهان‌شدن یک دکمه در رابط فقط تجربهٔ کاربری است؛ اعمال واقعی مجوز همیشه در خودِ سرور انجام می‌شود.</p>',
+        '<p>حساب پیش‌فرض وجود ندارد؛ آخرین مدیر کل هرگز قابل حذف/غیرفعال‌سازی نیست و هیچ کاربری نمی‌تواند مجوز خود را ارتقا دهد.</p>',
     },
     {
       id: 'server-conflict', g: 'multiuser', title: 'داده‌های مشترک و تداخل ویرایش', kw: 'همزمان تعارض تداخل conflict نسخه مشترک بروزرسانی',
@@ -6480,16 +7870,39 @@ var LGHelp = (function (g) {
         '<p>سیستم با «شمارهٔ نسخه» جلوی بازنویسی حذف‌وخیر تغییرات دیگران را می‌گیرد.</p>',
     },
     {
-      id: 'server-admin', g: 'multiuser', title: 'راه‌اندازی سرور و مدیر کل', kw: 'نصب سرور setup توکن راه اندازی مدیر کل service سرویس فایروال',
-      body: '<p>راه‌اندازی سرور روی رایانهٔ سرور (یک‌بار برای همیشه):</p>' +
+      id: 'server-admin', g: 'multiuser', title: 'راه‌اندازی سرور — بدون خط فرمان', kw: 'نصب سرور setup توکن راه اندازی مدیر کل wizard ویزارد اولین اجرا',
+      body: '<p>راه‌اندازی سرور روی رایانهٔ سرور (یک‌بار برای همیشه) — همه‌چیز از داخل خود برنامه:</p>' +
         '<ol>' +
-        '<li>بستهٔ سرور را در یک پوشهٔ قابل‌نوشتن قرار دهید.</li>' +
-        '<li>دستور <code>ListGheimat --setup-server</code> یک «توکن راه‌اندازی» یک‌بارمصرف می‌سازد.</li>' +
-        '<li>سرور را اجرا کنید (<code>--server</code>) و در مرورگر نشانی <code>http://127.0.0.1:47700/setup</code> را باز کنید.</li>' +
-        '<li>با توکن، نام کاربری و رمز (حداقل ۱۲ کاراکتر) «مدیر کل» را بسازید؛ توکن بلافاصله باطل می‌شود.</li>' +
-        '<li>مدیر کل از پنل مدیریت می‌تواند دسترسی شبکه را فعال و برای کاربران شبکه حساب بسازد.</li>' +
+        '<li>بستهٔ سرور را در یک پوشهٔ قابل‌نوشتن قرار دهید و فایل اجرایی <code>ListGheimat</code> را باز کنید (حالت گرافیکی سرور).</li>' +
+        '<li>در اولین اجرا، «ویزارد راه‌اندازی» به‌طور خودکار در مرورگر باز می‌شود: بررسی پوشهٔ داده‌ها و سلامت دیتابیس ← ساخت حساب اولین مدیر کل ← تنظیم شبکه و پورت ← نمایش نشانی اتصال کلاینت‌ها ← بررسی فایروال.</li>' +
+        '<li>نام کاربری و رمز (حداقل ۱۲ کاراکتر) مدیر کل را در همان ویزارد وارد کنید؛ توکن یک‌بارمصرف به‌صورت خودکار در همین رایانه تولید و مصرف می‌شود (روی صفحهٔ راه دور باید از توکن چاپی استفاده شود).</li>' +
+        '<li>پس از پایان، با حساب خودتان وارد می‌شوید و به داشبورد مدیریت می‌روید.</li>' +
         '</ol>' +
-        '<p>حساب پیش‌فرض (admin/admin) وجود ندارد. برای اجرای دائمی، از سرویس ویندوز یا systemd طبق مستندات پروژه استفاده کنید.</p>',
+        '<p>هیچ نیازی به CMD یا ویرایش فایل JSON نیست. دستورهای خط فرمان (<code>--setup-server</code> و <code>--server</code>) فقط برای عیب‌یابی پیشرفته باقی مانده‌اند. برای اجرای دائمی، «سرویس ویندوز» را از «مدیریت ← سرور و شبکه» نصب کنید.</p>',
+    },
+    {
+      id: 'server-network', g: 'multiuser', title: 'فعال‌سازی اشتراک‌گذاری شبکه و اتصال کلاینت‌ها', kw: 'شبکه network اشتراک sharing پورت ip cidr فایروال firewall کلاینت آدرس اتصال',
+      body: '<p>از <b>مدیریت ← سرور و شبکه</b> (نیازمند مجوز مدیریت شبکه):</p>' +
+        '<ol>' +
+        '<li>«فعال‌سازی اشتراک‌گذاری شبکه» را روشن کنید و کارت شبکه/حالت شنود و پورت را مشخص کنید.</li>' +
+        '<li>در صورت نیاز محدودهٔ IP مجاز (CIDR) را اضافه کنید — مثلاً <code>192.168.1.0/24</code> یعنی فقط نشانی‌های 192.168.1.1 تا 192.168.1.254. خالی بگذارید تا همهٔ IPهای خصوصی شبکهٔ محلی مجاز باشند.</li>' +
+        '<li>«ذخیرهٔ تنظیمات» و سپس «راه‌اندازی مجدد سرور» را بزنید (پیام نیاز به ری‌استارت خودکار نمایش داده می‌شود).</li>' +
+        '<li>نشانی نمایش‌داده‌شده (مثل <code>http://192.168.1.10:47700/</code>) را کپی کنید و روی رایانه‌های دیگرِ همان شبکه در مرورگر باز کنید — کلاینت‌ها هیچ نصبی نیاز ندارند.</li>' +
+        '<li>با دکمهٔ «بررسی اتصال شبکه» وضعیت کارت‌ها و قاعدهٔ فایروال را ببینید.</li>' +
+        '</ol>' +
+        '<p><b>امنیت:</b> ارتباط روی HTTP رمزنگاری نمی‌شود؛ سرور فقط برای شبکهٔ محلی است و درخواست‌های اینترنت عمومی پذیرفته نمی‌شوند (IPهای عمومی در سطح برنامهٔ سرور رد می‌شوند). فایروال ویندوز را فقط برای زیرشبکهٔ داخلی باز کنید.</p>' +
+        '<p><b>اجرای خودکار با روشن‌شدن ویندوز:</b> همان‌جا خاموش/روشن می‌شود؛ برای اجرای دائمی بدون ورود کاربر، «سرویس ویندوز» را نصب کنید (فقط همان عملیات، تأیید مدیر ویندوز می‌گیرد).</p>',
+    },
+    {
+      id: 'uninstall', g: 'engine', title: 'حذف برنامه؛ تفاوت حذف عادی و حذف کامل', kw: 'حذف uninstall نصب را برفع کن پاک کن purge data داده',
+      body: '<p>حذف برنامه از ویندوز (Apps / Add or Remove Programs یا میان‌بر Uninstall):</p>' +
+        '<ul>' +
+        '<li><b>حذف عادی</b>: برنامه حذف می‌شود اما <b>داده‌های شما حفظ می‌شود</b> (محصولات، عکس‌ها، تنظیمات) تا نصب مجدد همان داده‌ها را برگرداند.</li>' +
+        '<li><b>حذف کامل (Purge)</b>: فقط با انتخاب صریح و تأیید مجدد، پوشهٔ داده‌ها هم کاملاً پاک می‌شود — خلاصهٔ محتوای حذف‌شده پیش از عمل گزارش می‌شود.</li>' +
+        '<li>اگر برنامه در حال اجرا باشد، ابتدا به‌صورت کنترل‌شده متوقف می‌شود و در صورت ناتوانی، حذف متوقف می‌شود تا چیزی خراب نشود.</li>' +
+        '<li>میان‌برها، اجرای خودکار و ثبت ویندوز هم پاک‌سازی می‌شوند و اگر چیزی باقی بماند، صادقانه گزارش می‌شود.</li>' +
+        '</ul>' +
+        '<p>در نسخهٔ پرتابل، حذف = پاک‌کردن پوشهٔ برنامه (داده‌ها داخل همان پوشهٔ Data هستند؛ برای نگه‌داشتن، فقط پوشهٔ Data را جابه‌جا کنید).</p>',
     },
     {
       id: 'server-backup', g: 'multiuser', title: 'پشتیبان سرور و انتقال از نسخهٔ پرتابل', kw: 'پشتیبان سرور انتقال پرتابل بازیابی restore migrate',
@@ -8127,8 +9540,11 @@ function refreshPortableStatus() {
     document.body.innerHTML = '<div dir="rtl" style="font-family:Vazirmatn,Tahoma,sans-serif;max-width:600px;margin:60px auto;padding:26px;border:1px solid #fca5a5;border-radius:14px;background:#fef2f2;color:#7f1d1d;line-height:2.2;font-size:14px"><h2 style="font-size:17px;margin:0 0 10px">موتور محلی در دسترس نیست</h2><p style="margin:0">' + (e && e.message ? String(e.message) : 'خطای نامشخص') + '</p></div>';
     throw e;
   }
-  /* چندکاربره: در حالت سرور، هویت/مجوز کاربر قبل از داده‌ها (بخش ۱۰) */
-  await LG_AUTH.bootstrap();
+  /* چندکاربره: در حالت سرور، هویت/مجوز کاربر قبل از داده‌ها (بخش ۱۰).
+     (مأموریت GUI ۲.۴) اگر Wizard راه‌اندازی اولیه فعال شد، بارگذاری داده‌ها
+     و نظرسنجی موتور به بعد از پایان Wizard موکول می‌شود (پایان Wizard = Reload). */
+  var bootMode = await LG_AUTH.bootstrap();
+  if (bootMode === 'wizard') return;
   state = await loadState();
   if (!state) {
     if (Store.mode === 'engine') {

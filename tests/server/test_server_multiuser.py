@@ -354,8 +354,9 @@ def main():
         st, j = boss.req("GET", "/api/admin/roles")
         for x in j.get("roles", []):
             for rname in matrix_roles:
-                if x.get("Name") == f"نقش {rname}":
-                    matrix_ids[rname] = x.get("ID")
+                # (v1.7.0) کلیدهای JSON نقش‌ها با تگ‌های lowercase — رفع باگ «undefined» در UI
+                if x.get("name") == f"نقش {rname}":
+                    matrix_ids[rname] = x.get("id")
 
         def mk_matrix_user(uname, role_key):
             pw = f"{uname}-pw-123456"
