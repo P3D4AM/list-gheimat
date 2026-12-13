@@ -69,6 +69,18 @@ if [ "${LG_SKIP_PORTABLE:-0}" != "1" ]; then
 
   step '۱۱) تست یکپارچگی پرتابل (جابه‌جایی پوشه بین دو مسیر + مهاجرت + نجات)'
   python3 tests/portable/test_portable.py || FAIL=1
+
+  step '۱۱.۵) تست چرخهٔ حیات موتور (بخش ۲ v1.5.0: بی‌کاری/کرش/ریکاوری/اتصال مجدد)'
+  python3 tests/portable/test_lifecycle.py || FAIL=1
+
+  step '۱۱.۶) تست مرکز راهنما و گالری فصلی (بخش ۵ و ۶ v1.5.0)'
+  python3 tests/e2e/sanity_help.py || FAIL=1
+
+  step '۱۲) ساخت نصاب ویندوزی ListGheimat-Setup (بخش ۳ v1.5.0)'
+  GO_BIN="$GO_BIN" LG_APPVER="$(awk -F'"' '/^APPVER=/{print $2}' tools/build_portable.sh)" bash tools/build_installer.sh || FAIL=1
+
+  step '۱۲.۵) تست منطق نصاب (Go: استخراج امن/ارتقا بدون آسیب Data/حذف با حفظ Data)'
+  (cd installer && GOFLAGS=-mod=mod GO_BIN="${GO_BIN:-go}" "$GO_BIN" test -count=1 ./...) || FAIL=1
 fi
 
 echo

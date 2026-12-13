@@ -1,0 +1,60 @@
+// stopengine.go — توقف تمیز موتور نصب‌شده (همان پروتکل --exit موتور)
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"time"
+)
+
+type lockInfo struct {
+	Port  int    `json:"port"`
+	PID   int    `json:"pid"`
+	Token string `json:"token"`
+}
+
+func readLock(dataPath string) (lockInfo, error) {
+	b, err := os.ReadFile(filepath.Join(dataPath, "engine.lock"))
+	if err != nil {
+		return lockInfo{}, err
+	}
+	var l lockInfo
+	if err := json.Unmarshal(b, &l); err != nil || l.Port <= 0 {
+		return lockInfo{}, fmt.Errorf("قفل نامعتبر")
+	}
+	return l, nil
+}
+
+/* درخواست خاموشی تمیز — موتورِ زنده با توکن خودش بسته می‌شود */
+func requestEngineStop(dataPath string) error {
+	l, err := readLock(dataPath)
+	if err != nil {
+		return err /* موتور در حال اجرا نیست — عادی است */
+	}
+	req, _ := http.NewRequest("POST", fmt.Sprintf("http://127.0.0.1:%d/api/shutdown", l.Port), nil)
+	req.Header.Set("X-LG-Token", l.Token)
+	resp, err := (&http.Client{Timeout: 8 * time.Second}).Do(req)
+	if err != nil {
+		return err
+	}
+	resp.Body.Close()
+	return nil
+}
+
+/* آیا موتورِ همین Data زنده است؟ (بررسی health) */
+func engineAlive(dataPath string) bool {
+	l, err := readLock(dataPath)
+	if err != nil {
+		return false
+	}
+	client := &http.Client{Timeout: 2 * time.Second}
+	resp, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d/api/health", l.Port))
+	if err != nil {
+		return false
+	}
+	resp.Body.Close()
+	return resp.StatusCode == http.StatusOK
+}
