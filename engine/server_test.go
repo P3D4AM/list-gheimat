@@ -1108,3 +1108,62 @@ func TestServerDataGuardExclusive(t *testing.T) {
                 }
         }
 }
+
+/* ---------- (مأموریت ۵) امنیت احراز هویت ---------- */
+
+/* پارامترهای Hash خارج از دامنهٔ امن → خطا، بدون تخصیص حافظهٔ سنگین */
+func TestArgon2ParamBounds(t *testing.T) {
+        cases := []string{
+                "$argon2id$v=19$m=999999999,t=2,p=1$" + strings.Repeat("aa", 16) + "$" + strings.Repeat("bb", 32),
+                "$argon2id$v=19$m=1024,t=2,p=1$" + strings.Repeat("aa", 16) + "$" + strings.Repeat("bb", 32), /* زیر حداقل */
+                "$argon2id$v=19$m=19456,t=999,p=1$" + strings.Repeat("aa", 16) + "$" + strings.Repeat("bb", 32),
+                "$argon2id$v=19$m=19456,t=2,p=99$" + strings.Repeat("aa", 16) + "$" + strings.Repeat("bb", 32),
+        }
+        for i, enc := range cases {
+                start := time.Now()
+                ok, err := verifyPasswordArgon2id("x", enc)
+                if err == nil {
+                        t.Fatalf("حالت %d: باید خطا بدهد", i+1)
+                }
+                if ok {
+                        t.Fatalf("حالت %d: نباید تأیید شود", i+1)
+                }
+                if time.Since(start) > 2*time.Second {
+                        t.Fatalf("حالت %d: بررسی باید سریع باشد (DoS)", i+1)
+                }
+        }
+        /* Hash معتبر همچنان کار می‌کند */
+        h, err := hashPasswordArgon2id("correct-password-1")
+        if err != nil {
+                t.Fatal(err)
+        }
+        if ok, err := verifyPasswordArgon2id("correct-password-1", h); err != nil || !ok {
+                t.Fatalf("Hash معتبر رد شد: %v %v", ok, err)
+        }
+}
+
+/* قفل حساب مستقل از قفل IP: ۵ شکست روی یک حساب → قفل آن حساب */
+func TestServerAccountLockout(t *testing.T) {
+        a, srv := newServerApp(t)
+        mkUser(t, a, "victim", "victim-password-12345", roleUser, true)
+        mkUser(t, a, "other", "other-password-12345", roleUser, true)
+
+        /* ۵ شکست متوالی روی victim (همان کلاینت/IP) */
+        for i := 0; i < 5; i++ {
+                r := loginAs(t, srv, newJarClient(), "victim", "wrong-password-000")
+                if r.StatusCode != http.StatusUnauthorized {
+                        t.Fatalf("شکست %d باید 401 باشد؛ %d", i+1, r.StatusCode)
+                }
+        }
+        /* ورود درستِ victim تا رفع قفل → 429 (قفل حساب، نه IP جدید) */
+        cVictim := newJarClient() /* IP/کلاینت تازه — قفل «حساب» آزمایش می‌شود */
+        r := loginAs(t, srv, cVictim, "victim", "victim-password-12345")
+        if r.StatusCode != http.StatusTooManyRequests {
+                t.Fatalf("حساب قفل‌شده باید 429 بدهد؛ %d", r.StatusCode)
+        }
+        /* کاربر دیگرِ پشت همان شرایط → آزاد (قفل فقط حساب victim است) */
+        cOther := newJarClient()
+        if r := loginAs(t, srv, cOther, "other", "other-password-12345"); r.StatusCode != http.StatusOK {
+                t.Fatalf("حساب دیگر نباید قفل باشد؛ %d", r.StatusCode)
+        }
+}
