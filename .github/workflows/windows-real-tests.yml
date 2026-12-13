@@ -1,0 +1,205 @@
+# windows-real-tests.yml — تست واقعی روی ویندوز (مأموریت GUI — بخش ۸ و ۱۰)
+#
+# هدف: آنچه در لینوکس قابل تست نیست، روی ویندوز واقعی (GitHub Actions
+# windows-latest) اجرا و تأیید شود:
+#   ۱) تست‌های Go موتور و نصاب روی ویندوز
+#   ۲) E2E واقعی نصاب/حذف‌کننده: نصب Silent ← رجیستری (قرارداد --uninstall) ←
+#      صحت‌سنجی ← حذف عادی (حفظ Data) ← حذف کامل (Purge) ← سازگاری رجیستری قدیمی (/uninstall)
+#   ۳) سرویس واقعی ویندوز (SCM): نصب ← شروع ← Health روی 47700 ← توقف ← حذف
+name: Windows (real)
+
+on:
+  push:
+    branches: [develop/professional-foundation]
+  workflow_dispatch:
+
+jobs:
+  engine-and-installer-tests:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Pillow (UI build)
+        run: pip install Pillow
+      - name: Build embedded UI
+        shell: bash
+        run: python tools/build_app.py --mode engine engine/ui_embed/app.html
+      - name: Engine tests
+        shell: bash
+        run: go test -count=1 ./...
+        working-directory: engine
+      - name: Installer logic tests
+        shell: bash
+        run: go test -count=1 ./...
+        working-directory: installer
+
+  uninstaller-e2e:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Pillow
+        run: pip install Pillow
+      - name: Build engine EXE + portable ZIP + Setup EXE
+        shell: bash
+        run: |
+          set -e
+          python tools/build_app.py --mode engine engine/ui_embed/app.html
+          mkdir -p dist/pkg/ListGheimat
+          go build -C engine -tags embed_ui -trimpath -ldflags "-s -w -H=windowsgui -X main.EngineVersion=1.7.0" -o ../dist/pkg/ListGheimat/ListGheimat.exe .
+          cp dist/pkg/ListGheimat/ListGheimat.exe dist/ListGheimat.exe
+          # ZIP با جداساز «/» (سازگار با استخراج Go archive/zip نصاب)
+          python - << 'PYEOF'
+          import zipfile
+          z = zipfile.ZipFile('dist/ListGheimat-Portable-win64-v1.7.0.zip', 'w', zipfile.ZIP_DEFLATED)
+          z.write('dist/pkg/ListGheimat/ListGheimat.exe', 'ListGheimat/ListGheimat.exe')
+          z.write('tools/build_installer.sh', 'ListGheimat/README.txt')  # placeholder فایل متنی داخل بسته
+          z.close()
+          PYEOF
+          cp dist/ListGheimat-Portable-win64-v1.7.0.zip installer/payload/portable-win64.zip
+          go build -C installer -trimpath -ldflags "-s -w -H=windowsgui -X main.AppVersion=1.7.0" -o ../dist/Setup.exe .
+      - name: 'E2E: install silent -> registry contract -> verify -> uninstall (keep data)'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:RUNNER_TEMP 'lgdata'
+          New-Item -ItemType Directory -Force $root | Out-Null
+          $env:LOCALAPPDATA = $root   # نصب آزمایشی جدا از پروفایل اصلی Runner
+
+          # ۱) نصب Silent
+          Start-Process -FilePath "$PWD\dist\Setup.exe" -ArgumentList '--silent' -Wait
+          $app = Join-Path $root 'ListGheimat\ListGheimat\ListGheimat.exe'
+          if (-not (Test-Path $app)) { throw 'install: EXE not installed' }
+          Write-Host 'PASS install silent'
+
+          # ۲) قرارداد رجیستری: UninstallString باید --uninstall باشد (بخش ۷.۱)
+          $reg = reg query 'HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\ListGheimat' /v UninstallString
+          if ($LASTEXITCODE -ne 0) { throw 'registry: uninstall entry missing' }
+          if (-not (($reg | Out-String) -match '--uninstall')) { throw "registry: UninstallString not --uninstall: $reg" }
+          $regq = reg query 'HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\ListGheimat' /v QuietUninstallString
+          if (-not (($regq | Out-String) -match '--uninstall --silent')) { throw 'registry: QuietUninstallString not --uninstall --silent' }
+          Write-Host 'PASS registry contract (--uninstall / --uninstall --silent)'
+
+          # ۳) صحت‌سنجی Data با خود موتور
+          $data = Join-Path $root 'ListGheimat\Data'
+          $p = Start-Process -FilePath $app -ArgumentList "--verify-data --data `"$data`"" -Wait -PassThru -NoNewWindow -RedirectStandardOutput "$env:RUNNER_TEMP\v.txt"
+          if ($p.ExitCode -ne 0) { throw "verify-data failed: $(Get-Content "$env:RUNNER_TEMP\v.txt")" }
+          Write-Host 'PASS verify-data'
+
+          # ۴) حذف عادی Silent — Data باید حفظ شود
+          Start-Process -FilePath "$root\ListGheimat\Uninstall.exe" -ArgumentList '--uninstall --silent' -Wait
+          Start-Sleep -Seconds 4   # Helper پس از خروج، ریشه را پاک می‌کند
+          if (Test-Path "$root\ListGheimat\ListGheimat") { throw 'uninstall: app dir still exists' }
+          if (-not (Test-Path "$data\database\list-gheimat.db")) { throw 'uninstall: DATA was not kept!' }
+          Write-Host 'PASS uninstall keeps data'
+          if (-not (Test-Path "$root\ListGheimat\Uninstall.exe")) { Write-Host 'PASS cleanup helper removed Uninstall.exe' }
+          else { Write-Host 'WARN Uninstall.exe still present (helper retry window)' }
+
+      - name: 'E2E: purge with explicit consent'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:RUNNER_TEMP 'lgpurge'
+          New-Item -ItemType Directory -Force $root | Out-Null
+          $env:LOCALAPPDATA = $root
+          Start-Process -FilePath "$PWD\dist\Setup.exe" -ArgumentList '--silent' -Wait
+          # بدون تأیید صریح: حذف کامل باید رد شود (کد ۱)
+          $p = Start-Process -FilePath "$root\ListGheimat\Uninstall.exe" -ArgumentList '--uninstall --purge-data --silent' -Wait -PassThru
+          if ($p.ExitCode -ne 1) { throw "purge without --yes must exit 1 (got $($p.ExitCode))" }
+          Write-Host 'PASS purge requires --yes'
+          # با تأیید: همهٔ داده‌ها حذف می‌شوند
+          Start-Process -FilePath "$root\ListGheimat\Uninstall.exe" -ArgumentList '--uninstall --purge-data --yes --silent' -Wait
+          Start-Sleep -Seconds 4
+          if (Test-Path "$root\ListGheimat\Data") { throw 'purge: Data still exists' }
+          Write-Host 'PASS purge removes data'
+
+      - name: 'E2E: legacy registry command (/uninstall) still works'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:RUNNER_TEMP 'lglegacy'
+          New-Item -ItemType Directory -Force $root | Out-Null
+          $env:LOCALAPPDATA = $root
+          Start-Process -FilePath "$PWD\dist\Setup.exe" -ArgumentList '--silent' -Wait
+          # رجیستری قدیمی v1.5/v1.6 با «/uninstall» صدا می‌زد — برنامه باید بپذیرد
+          & "$root\ListGheimat\Uninstall.exe" /uninstall /silent
+          if ($LASTEXITCODE -ne 0) { throw "legacy /uninstall failed: $LASTEXITCODE" }
+          Start-Sleep -Seconds 4
+          if (Test-Path "$root\ListGheimat\ListGheimat") { throw 'legacy: app dir still exists' }
+          if (-not (Test-Path "$root\ListGheimat\Data")) { throw 'legacy: data not kept' }
+          Write-Host 'PASS legacy /uninstall works and keeps data'
+
+  windows-service:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Pillow
+        run: pip install Pillow
+      - name: Build engine EXE
+        shell: bash
+        run: |
+          set -e
+          python tools/build_app.py --mode engine engine/ui_embed/app.html
+          go build -C engine -tags embed_ui -trimpath -ldflags "-s -w -H=windowsgui -X main.EngineVersion=1.7.0" -o ../dist/ListGheimat.exe .
+      - name: 'SCM: install service (real, not sc create)'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $data = Join-Path $env:RUNNER_TEMP 'lgsvcdata'
+          New-Item -ItemType Directory -Force $data | Out-Null
+          # فرایند نصب Elevated نتیجه را در service-op.json می‌نویسد
+          $exe = "$PWD\dist\ListGheimat.exe"
+          Start-Process -FilePath $exe -ArgumentList "--service-op","install","--data","$data" -Wait
+          $op = Get-Content (Join-Path $data 'settings\service-op.json') | ConvertFrom-Json
+          if (-not $op.ok) { throw "service install failed: $($op.error)" }
+          Write-Host 'PASS service installed (SCM)'
+          sc.exe query ListGheimat
+          if ($LASTEXITCODE -ne 0) { throw 'sc query: service missing' }
+
+      - name: 'SCM: start service and health-check on 47700'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $data = Join-Path $env:RUNNER_TEMP 'lgsvcdata'
+          Start-Process -FilePath "$PWD\dist\ListGheimat.exe" -ArgumentList "--service-op","start","--data","$data" -Wait
+          Start-Sleep -Seconds 2
+          $ok = $false
+          foreach ($i in 1..20) {
+            try {
+              $h = Invoke-RestMethod -Uri 'http://127.0.0.1:47700/api/health' -TimeoutSec 2
+              if ($h.mode -eq 'server') { $ok = $true; break }
+            } catch { Start-Sleep -Seconds 1 }
+          }
+          if (-not $ok) { throw 'service health check failed on 47700' }
+          Write-Host 'PASS service running + health (mode=server)'
+
+      - name: 'SCM: stop and remove service'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $data = Join-Path $env:RUNNER_TEMP 'lgsvcdata'
+          Start-Process -FilePath "$PWD\dist\ListGheimat.exe" -ArgumentList "--service-op","stop","--data","$data" -Wait
+          Start-Sleep -Seconds 2
+          sc.exe query ListGheimat
+          if (-not $?) { throw 'service state unexpected' }
+          Start-Process -FilePath "$PWD\dist\ListGheimat.exe" -ArgumentList "--service-op","remove","--data","$data" -Wait
+          Start-Sleep -Seconds 3
+          sc.exe query ListGheimat 2>&1 | Out-Null
+          if ($LASTEXITCODE -eq 0) { throw 'service still exists after remove' }
+          Write-Host 'PASS service stopped and removed'
