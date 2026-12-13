@@ -83,7 +83,7 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "setup exited $($p.ExitCode)" }
           $app = Join-Path $dir 'VISTORA\VISTORA.exe'
           if (-not (Test-Path $app)) { throw 'install: EXE missing' }
-          if (-not (Test-Path (Join-Path $dir 'VISTORA\VISTORA\install.marker'))) { throw 'install: install.marker missing' }
+          if (-not (Test-Path (Join-Path $dir 'VISTORA\install.marker'))) { throw 'install: install.marker missing' }
           Write-Host 'PASS install silent (files + marker)'
 
           # میان‌برها — مسیر واقعی دسکتاپ/استارت کاربر (شامل Redirected/OneDrive)

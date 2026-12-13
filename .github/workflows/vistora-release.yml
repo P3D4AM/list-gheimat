@@ -87,7 +87,7 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "install exited $($p.ExitCode)" }
           $app = Join-Path $dir 'VISTORA\VISTORA.exe'
           if (-not (Test-Path $app)) { throw 'install: EXE missing' }
-          if (-not (Test-Path (Join-Path $dir 'VISTORA\VISTORA\install.marker'))) { throw 'install: marker missing' }
+          if (-not (Test-Path (Join-Path $dir 'VISTORA\install.marker'))) { throw 'install: marker missing' }
           $sh = New-Object -ComObject WScript.Shell
           $lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'ویستورا VISTORA.lnk'
           if (-not (Test-Path $lnk)) { throw 'desktop shortcut missing' }
