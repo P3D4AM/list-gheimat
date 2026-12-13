@@ -333,6 +333,9 @@ func (a *App) handleHealth(w http.ResponseWriter, r *http.Request) {
                         c, _ := a.Store.Counts()
                         base["counts"] = c
                         base["user"] = u.Username
+                        /* (مأموریت ۳.۴) Revision برای تشخیص تغییرات دیگران —
+                           نه فقط تعداد رکوردها (تغییر قیمت/توضیحات هم دیده شود) */
+                        base["revision"] = a.stateRevision()
                 }
         } else {
                 c, _ := a.Store.Counts()

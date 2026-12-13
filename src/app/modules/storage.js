@@ -70,15 +70,23 @@ var LGStore = (function (g) {
   };
 
   /* ---------- خواندن state ---------- */
-  /* خروجی: state تاییدشده یا null (بدون دادهٔ قبلی) — نسخهٔ هم‌زمانی در st.stateRevision */
+  /* خروجی: state تاییدشده یا null (بدون دادهٔ قبلی) — نسخهٔ هم‌زمانی در st.stateRevision
+     (مأموریت ۳.۱) st.baseState = نمای مرجع «آخرین نسخهٔ مورد توافق» برای ادغام سه‌طرفه
+     هنگام تعارض: تغییرات من و دیگری نسبت به همین پایه محاسبه می‌شود. */
   st.stateRevision = -1;
+  st.baseState = null;
+  st.cloneState = function (s) {
+    try { return JSON.parse(JSON.stringify(s)); } catch (e) { return null; }
+  };
   st.load = function () {
     if (st.mode === 'engine') {
       return api('GET', 'api/state').then(function (res) {
         if (typeof res.revision === 'number') st.stateRevision = res.revision;
-        if (!res || !res.state) return null;
+        if (!res || !res.state) { st.baseState = null; return null; }
         var out = VAL.validateState(res.state);
-        return out.ok ? out.state : null;   /* دفاع در عمق: موتور هم اعتبارسنجی کرده */
+        if (!out.ok) return null;   /* دفاع در عمق: موتور هم اعتبارسنجی کرده */
+        st.baseState = st.cloneState(out.state);
+        return out.state;
       });
     }
     /* حالت محلی — منطق دقیقاً همان نسخهٔ قبل */
@@ -111,6 +119,8 @@ var LGStore = (function (g) {
       }
       return api('PUT', 'api/state', body).then(function (res) {
         if (res && typeof res.revision === 'number') st.stateRevision = res.revision;
+        /* (مأموریت ۳.۱) ذخیرهٔ موفق = توافق جدید؛ نمای مرجع ادغام تازه شود */
+        st.baseState = st.cloneState(s);
         return true;
       });
     }

@@ -36,16 +36,17 @@ __APP_CSS__
     <span>داده‌های شما محفوظ است؛ تغییرات ذخیره‌شده بعد از برقراری اتصال خودکار ارسال می‌شود. نیازی به بازکردن دوبارهٔ EXE نیست.</span>
   </div>
 
-  <!-- چندکاربره (حالت سرور): تعارض ویرایش (بخش ۱۰.۴) -->
+  <!-- چندکاربره (حالت سرور): تعارض ویرایش — ادغام سه‌طرفه (مأموریت ۳.۱) -->
   <div class="backdrop" id="conflictBack" hidden>
     <div class="modal" style="width:470px">
       <div class="modal-head"><h3 class="m-title">تغییرات دیگری ذخیره شده است</h3></div>
       <div class="modal-body"><p class="m-msg" style="font-size:13.5px;line-height:2.1;color:#374151">
         داده‌های مشترک روی سرور توسط کاربر دیگری تازه‌تر ذخیره شده است. برای جلوگیری از حذف ناخواستهٔ تغییرات او، ذخیرهٔ شما متوقف شد.
+        «ادغام و ذخیرهٔ دوباره» تغییرات هر دو طرف را با هم ترکیب می‌کند؛ مواردی که هر دو تغییر داده‌اید جدا فهرست و انتخابی می‌شوند.
       </p></div>
       <div class="modal-foot">
         <button class="btn btn-primary" id="conflictTake">بارگذاری آخرین نسخه</button>
-        <button class="btn btn-outline" id="conflictRetry">ذخیرهٔ دوبارهٔ من</button>
+        <button class="btn btn-outline" id="conflictRetry">ادغام و ذخیرهٔ دوباره</button>
         <button class="btn btn-ghost" id="conflictKeep">بعداً</button>
       </div>
     </div>
