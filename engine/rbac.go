@@ -7,235 +7,237 @@
 package main
 
 import (
-	"database/sql"
-	"time"
+        "database/sql"
+        "time"
 )
 
 /* ---------- کاتالوگ مجوزها (بخش ۵.۲) ---------- */
 
 type permDef struct {
-	Key  string `json:"key"`
-	Desc string `json:"description"`
-	Grp  string `json:"-"` /* فقط برای گروه‌بندی پنل مدیریت */
+        Key  string `json:"key"`
+        Desc string `json:"description"`
+        Grp  string `json:"-"` /* فقط برای گروه‌بندی پنل مدیریت */
 }
 
 var permissionCatalog = []permDef{
-	/* دسته‌بندی‌ها */
-	{"categories.view", "مشاهدهٔ دسته‌بندی‌ها", "categories"},
-	{"categories.create", "ایجاد دسته‌بندی", "categories"},
-	{"categories.update", "ویرایش دسته‌بندی", "categories"},
-	{"categories.delete", "حذف دسته‌بندی", "categories"},
-	/* محصولات */
-	{"products.view", "مشاهدهٔ محصولات", "products"},
-	{"products.create", "ثبت محصول", "products"},
-	{"products.update", "ویرایش محصول", "products"},
-	{"products.delete", "حذف محصول", "products"},
-	{"products.images", "مدیریت تصاویر محصولات", "products"},
-	{"products.import", "واردکردن اطلاعات", "products"},
-	{"products.export", "خروجی گرفتن اطلاعات", "products"},
-	/* لیست‌های قیمت */
-	{"pricelists.view", "مشاهدهٔ لیست‌های قیمت", "pricelists"},
-	{"pricelists.create", "ایجاد لیست قیمت", "pricelists"},
-	{"pricelists.update", "ویرایش لیست قیمت", "pricelists"},
-	{"pricelists.delete", "حذف لیست قیمت", "pricelists"},
-	{"pricelists.format", "مدیریت تم و قالب‌بندی", "pricelists"},
-	{"pricelists.preview", "پیش‌نمایش", "pricelists"},
-	{"pricelists.publish", "انتشار و خروجی گرفتن لیست", "pricelists"},
-	/* خروجی‌ها (هرکدام مستقل) */
-	{"exports.pdf", "خروجی PDF", "exports"},
-	{"exports.png", "خروجی PNG", "exports"},
-	{"exports.zip", "خروجی ZIP", "exports"},
-	{"exports.excel", "خروجی Excel", "exports"},
-	{"exports.pptx", "خروجی PowerPoint", "exports"},
-	{"exports.print", "چاپ", "exports"},
-	/* شرکت و تنظیمات */
-	{"company.view", "مشاهدهٔ اطلاعات شرکت", "company"},
-	{"company.update", "ویرایش اطلاعات شرکت و لوگو", "company"},
-	/* Backup و Restore */
-	{"backup.view", "مشاهدهٔ پشتیبان‌ها", "backup"},
-	{"backup.create", "ایجاد پشتیبان", "backup"},
-	{"backup.download", "دانلود پشتیبان", "backup"},
-	{"backup.restore", "بازیابی پشتیبان", "backup"},
-	/* مدیریت کاربران */
-	{"users.view", "مشاهدهٔ کاربران", "users"},
-	{"users.create", "ایجاد کاربر", "users"},
-	{"users.update", "ویرایش اطلاعات کاربر", "users"},
-	{"users.disable", "فعال/غیرفعال‌کردن حساب", "users"},
-	{"users.reset", "بازنشانی رمز عبور", "users"},
-	{"sessions.view", "مشاهدهٔ نشست‌های فعال", "users"},
-	{"sessions.revoke", "خاتمهٔ نشست", "users"},
-	/* مدیریت نقش‌ها */
-	{"roles.view", "مشاهدهٔ نقش‌ها", "roles"},
-	{"roles.create", "ایجاد نقش سفارشی", "roles"},
-	{"roles.update", "تخصیص مجوزهای نقش", "roles"},
-	{"roles.delete", "حذف نقش استفاده‌نشده", "roles"},
-	/* گزارش فعالیت */
-	{"audit.view", "مشاهدهٔ گزارش فعالیت کاربران", "audit"},
-	/* مدیریت سرور */
-	{"server.status", "مشاهدهٔ وضعیت سرور", "server"},
-	{"server.update", "تغییر تنظیمات عمومی سرور", "server"},
-	{"network.manage", "فعال/غیرفعال‌کردن شبکه و TLS", "server"},
+        /* فضای کاری مشترک (مأموریت ۲.۱) — ایجاد اولین State مشترک */
+        {"workspace.initialize", "ایجاد اولین فضای کاری مشترک (اولین ذخیره/مهاجرت)", "workspace"},
+        /* دسته‌بندی‌ها */
+        {"categories.view", "مشاهدهٔ دسته‌بندی‌ها", "categories"},
+        {"categories.create", "ایجاد دسته‌بندی", "categories"},
+        {"categories.update", "ویرایش دسته‌بندی", "categories"},
+        {"categories.delete", "حذف دسته‌بندی", "categories"},
+        /* محصولات */
+        {"products.view", "مشاهدهٔ محصولات", "products"},
+        {"products.create", "ثبت محصول", "products"},
+        {"products.update", "ویرایش محصول", "products"},
+        {"products.delete", "حذف محصول", "products"},
+        {"products.images", "مدیریت تصاویر محصولات", "products"},
+        {"products.import", "واردکردن اطلاعات", "products"},
+        {"products.export", "خروجی گرفتن اطلاعات", "products"},
+        /* لیست‌های قیمت */
+        {"pricelists.view", "مشاهدهٔ لیست‌های قیمت", "pricelists"},
+        {"pricelists.create", "ایجاد لیست قیمت", "pricelists"},
+        {"pricelists.update", "ویرایش لیست قیمت", "pricelists"},
+        {"pricelists.delete", "حذف لیست قیمت", "pricelists"},
+        {"pricelists.format", "مدیریت تم و قالب‌بندی", "pricelists"},
+        {"pricelists.preview", "پیش‌نمایش", "pricelists"},
+        {"pricelists.publish", "انتشار و خروجی گرفتن لیست", "pricelists"},
+        /* خروجی‌ها (هرکدام مستقل) */
+        {"exports.pdf", "خروجی PDF", "exports"},
+        {"exports.png", "خروجی PNG", "exports"},
+        {"exports.zip", "خروجی ZIP", "exports"},
+        {"exports.excel", "خروجی Excel", "exports"},
+        {"exports.pptx", "خروجی PowerPoint", "exports"},
+        {"exports.print", "چاپ", "exports"},
+        /* شرکت و تنظیمات */
+        {"company.view", "مشاهدهٔ اطلاعات شرکت", "company"},
+        {"company.update", "ویرایش اطلاعات شرکت و لوگو", "company"},
+        /* Backup و Restore */
+        {"backup.view", "مشاهدهٔ پشتیبان‌ها", "backup"},
+        {"backup.create", "ایجاد پشتیبان", "backup"},
+        {"backup.download", "دانلود پشتیبان", "backup"},
+        {"backup.restore", "بازیابی پشتیبان", "backup"},
+        /* مدیریت کاربران */
+        {"users.view", "مشاهدهٔ کاربران", "users"},
+        {"users.create", "ایجاد کاربر", "users"},
+        {"users.update", "ویرایش اطلاعات کاربر", "users"},
+        {"users.disable", "فعال/غیرفعال‌کردن حساب", "users"},
+        {"users.reset", "بازنشانی رمز عبور", "users"},
+        {"sessions.view", "مشاهدهٔ نشست‌های فعال", "users"},
+        {"sessions.revoke", "خاتمهٔ نشست", "users"},
+        /* مدیریت نقش‌ها */
+        {"roles.view", "مشاهدهٔ نقش‌ها", "roles"},
+        {"roles.create", "ایجاد نقش سفارشی", "roles"},
+        {"roles.update", "تخصیص مجوزهای نقش", "roles"},
+        {"roles.delete", "حذف نقش استفاده‌نشده", "roles"},
+        /* گزارش فعالیت */
+        {"audit.view", "مشاهدهٔ گزارش فعالیت کاربران", "audit"},
+        /* مدیریت سرور */
+        {"server.status", "مشاهدهٔ وضعیت سرور", "server"},
+        {"server.update", "تغییر تنظیمات عمومی سرور", "server"},
+        {"network.manage", "فعال/غیرفعال‌کردن شبکه و TLS", "server"},
 }
 
 /* ---------- نقش‌های سیستمی (بخش ۵.۱) ---------- */
 
 const (
-	roleSuperAdmin = "role-superadmin"
-	roleAdmin      = "role-admin"
-	roleUser       = "role-user"
+        roleSuperAdmin = "role-superadmin"
+        roleAdmin      = "role-admin"
+        roleUser       = "role-user"
 )
 
 type systemRole struct {
-	ID     string
-	Name   string
-	System bool
-	Desc   string
+        ID     string
+        Name   string
+        System bool
+        Desc   string
 }
 
 var systemRoles = []systemRole{
-	{roleSuperAdmin, "مدیر کل", true, "همهٔ اختیارات سیستم؛ فقط با اختیار مدیر کل قابل اعطا"},
-	{roleAdmin, "مدیر", true, "مجوزهای قابل تنظیم توسط مدیر کل"},
-	{roleUser, "کاربر", true, "دسترسی محدود بر اساس مجوزهای تخصیصی"},
+        {roleSuperAdmin, "مدیر کل", true, "همهٔ اختیارات سیستم؛ فقط با اختیار مدیر کل قابل اعطا"},
+        {roleAdmin, "مدیر", true, "مجوزهای قابل تنظیم توسط مدیر کل"},
+        {roleUser, "کاربر", true, "دسترسی محدود بر اساس مجوزهای تخصیصی"},
 }
 
 /* مجوزهای پیش‌فرض نقش «مدیر» و «کاربر» — مدیر کل بعداً قابل تنظیم می‌کند */
 var defaultAdminPerms = []string{
-	"categories.view", "categories.create", "categories.update", "categories.delete",
-	"products.view", "products.create", "products.update", "products.delete",
-	"products.images", "products.import", "products.export",
-	"pricelists.view", "pricelists.create", "pricelists.update", "pricelists.delete",
-	"pricelists.format", "pricelists.preview", "pricelists.publish",
-	"exports.pdf", "exports.png", "exports.zip", "exports.excel", "exports.pptx", "exports.print",
-	"company.view", "company.update",
-	"backup.view", "backup.create", "backup.download",
-	"users.view", "users.create", "users.update", "users.disable", "users.reset",
-	"server.status",
+        "categories.view", "categories.create", "categories.update", "categories.delete",
+        "products.view", "products.create", "products.update", "products.delete",
+        "products.images", "products.import", "products.export",
+        "pricelists.view", "pricelists.create", "pricelists.update", "pricelists.delete",
+        "pricelists.format", "pricelists.preview", "pricelists.publish",
+        "exports.pdf", "exports.png", "exports.zip", "exports.excel", "exports.pptx", "exports.print",
+        "company.view", "company.update",
+        "backup.view", "backup.create", "backup.download",
+        "users.view", "users.create", "users.update", "users.disable", "users.reset",
+        "server.status",
 }
 
 var defaultUserPerms = []string{
-	"categories.view", "products.view", "pricelists.view",
-	"pricelists.preview", "pricelists.publish",
-	"exports.pdf", "exports.png", "exports.excel", "exports.print",
-	"company.view",
+        "categories.view", "products.view", "pricelists.view",
+        "pricelists.preview", "pricelists.publish",
+        "exports.pdf", "exports.png", "exports.excel", "exports.print",
+        "company.view",
 }
 
 /* seedDefaultRolePerms: مجوزهای پیش‌فرض نقش‌های سیستمی (idempotent؛ فقط سطرهای تازه می‌نویسد) */
 func (s *Store) seedDefaultRolePerms() error {
-	sets := map[string][]string{roleAdmin: defaultAdminPerms, roleUser: defaultUserPerms}
-	for role, perms := range sets {
-		for _, p := range perms {
-			if _, err := s.db.Exec("INSERT INTO role_permissions(role_id,permission) VALUES(?,?) "+
-				"ON CONFLICT(role_id,permission) DO NOTHING", role, p); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
+        sets := map[string][]string{roleAdmin: defaultAdminPerms, roleUser: defaultUserPerms}
+        for role, perms := range sets {
+                for _, p := range perms {
+                        if _, err := s.db.Exec("INSERT INTO role_permissions(role_id,permission) VALUES(?,?) "+
+                                "ON CONFLICT(role_id,permission) DO NOTHING", role, p); err != nil {
+                                return err
+                        }
+                }
+        }
+        return nil
 }
 
 /* ---------- کاربر در نشست ---------- */
 
 type SessionUser struct {
-	ID             string          `json:"id"`
-	Username       string          `json:"username"`
-	DisplayName    string          `json:"displayName"`
-	RoleID         string          `json:"-"`
-	RoleName       string          `json:"roleName"`
-	IsSuperAdmin   bool            `json:"isSuperAdmin"`
-	MustChangePass bool            `json:"mustChangePassword"`
-	EffectivePerms map[string]bool `json:"-"`
-	SessionID      string          `json:"-"`
+        ID             string          `json:"id"`
+        Username       string          `json:"username"`
+        DisplayName    string          `json:"displayName"`
+        RoleID         string          `json:"-"`
+        RoleName       string          `json:"roleName"`
+        IsSuperAdmin   bool            `json:"isSuperAdmin"`
+        MustChangePass bool            `json:"mustChangePassword"`
+        EffectivePerms map[string]bool `json:"-"`
+        SessionID      string          `json:"-"`
 }
 
 func (u *SessionUser) Can(perm string) bool {
-	if u == nil {
-		return false
-	}
-	if u.IsSuperAdmin {
-		return true /* تنها نقش با مجوز کامل غیرقابل‌محدودسازی */
-	}
-	return u.EffectivePerms[perm]
+        if u == nil {
+                return false
+        }
+        if u.IsSuperAdmin {
+                return true /* تنها نقش با مجوز کامل غیرقابل‌محدودسازی */
+        }
+        return u.EffectivePerms[perm]
 }
 
 /* computeEffectivePerms: مجوز مؤثر = (مجوزهای نقش) ادغام (Overrideهای کاربر) */
 func (s *Store) computeEffectivePerms(userID, roleID string, isSuper bool) (map[string]bool, error) {
-	if isSuper {
-		out := map[string]bool{}
-		for _, p := range permissionCatalog {
-			out[p.Key] = true
-		}
-		return out, nil
-	}
-	out := map[string]bool{}
-	rows, err := s.db.Query("SELECT permission FROM role_permissions WHERE role_id=?", roleID)
-	if err != nil {
-		return nil, err
-	}
-	for rows.Next() {
-		var p string
-		if err := rows.Scan(&p); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		out[p] = true
-	}
-	rows.Close()
-	orows, err := s.db.Query("SELECT permission, allowed FROM user_permission_overrides WHERE user_id=?", userID)
-	if err != nil {
-		return nil, err
-	}
-	defer orows.Close()
-	for orows.Next() {
-		var p string
-		var allowed bool
-		if err := orows.Scan(&p, &allowed); err != nil {
-			return nil, err
-		}
-		if allowed {
-			out[p] = true
-		} else {
-			delete(out, p)
-		}
-	}
-	return out, nil
+        if isSuper {
+                out := map[string]bool{}
+                for _, p := range permissionCatalog {
+                        out[p.Key] = true
+                }
+                return out, nil
+        }
+        out := map[string]bool{}
+        rows, err := s.db.Query("SELECT permission FROM role_permissions WHERE role_id=?", roleID)
+        if err != nil {
+                return nil, err
+        }
+        for rows.Next() {
+                var p string
+                if err := rows.Scan(&p); err != nil {
+                        rows.Close()
+                        return nil, err
+                }
+                out[p] = true
+        }
+        rows.Close()
+        orows, err := s.db.Query("SELECT permission, allowed FROM user_permission_overrides WHERE user_id=?", userID)
+        if err != nil {
+                return nil, err
+        }
+        defer orows.Close()
+        for orows.Next() {
+                var p string
+                var allowed bool
+                if err := orows.Scan(&p, &allowed); err != nil {
+                        return nil, err
+                }
+                if allowed {
+                        out[p] = true
+                } else {
+                        delete(out, p)
+                }
+        }
+        return out, nil
 }
 
 /* loadSessionUser از user_id (بدون داده‌ی کلاینت) */
 func (s *Store) loadSessionUser(userID string) (*SessionUser, error) {
-	var u SessionUser
-	var isActive bool
-	err := s.db.QueryRow(`SELECT u.id, u.username, u.display_name, u.role_id, u.must_change_password,
-		u.is_active, r.name, r.id = ?
-		FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id=?`,
-		roleSuperAdmin, userID).Scan(&u.ID, &u.Username, &u.DisplayName, &u.RoleID,
-		&u.MustChangePass, &isActive, &u.RoleName, &u.IsSuperAdmin)
-	if err != nil {
-		return nil, err
-	}
-	if !isActive {
-		return nil, sql.ErrNoRows /* حساب غیرفعال = نشست نامعتبر */
-	}
-	perms, err := s.computeEffectivePerms(u.ID, u.RoleID, u.IsSuperAdmin)
-	if err != nil {
-		return nil, err
-	}
-	u.EffectivePerms = perms
-	return &u, nil
+        var u SessionUser
+        var isActive bool
+        err := s.db.QueryRow(`SELECT u.id, u.username, u.display_name, u.role_id, u.must_change_password,
+                u.is_active, r.name, r.id = ?
+                FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id=?`,
+                roleSuperAdmin, userID).Scan(&u.ID, &u.Username, &u.DisplayName, &u.RoleID,
+                &u.MustChangePass, &isActive, &u.RoleName, &u.IsSuperAdmin)
+        if err != nil {
+                return nil, err
+        }
+        if !isActive {
+                return nil, sql.ErrNoRows /* حساب غیرفعال = نشست نامعتبر */
+        }
+        perms, err := s.computeEffectivePerms(u.ID, u.RoleID, u.IsSuperAdmin)
+        if err != nil {
+                return nil, err
+        }
+        u.EffectivePerms = perms
+        return &u, nil
 }
 
 /* ---------- قواعد حفاظتی SuperAdmin (بخش ۵.۱) ---------- */
 
 func (s *Store) countActiveSuperAdmins() (int, error) {
-	var n int
-	err := s.db.QueryRow(`SELECT COUNT(*) FROM users WHERE role_id=? AND is_active=1`, roleSuperAdmin).Scan(&n)
-	return n, err
+        var n int
+        err := s.db.QueryRow(`SELECT COUNT(*) FROM users WHERE role_id=? AND is_active=1`, roleSuperAdmin).Scan(&n)
+        return n, err
 }
 
 /* ---------- Audit Log (بخش ۹) ---------- */
 
 func (s *Store) audit(userID, username, action, entity, entityID, ip, result, details string) {
-	_, _ = s.db.Exec(`INSERT INTO audit_logs(user_id,username,action,entity,entity_id,at,ip,result,details)
-		VALUES(?,?,?,?,?,?,?,?,?)`,
-		userID, username, action, entity, entityID,
-		time.Now().UTC().Format(time.RFC3339), ip, result, details)
+        _, _ = s.db.Exec(`INSERT INTO audit_logs(user_id,username,action,entity,entity_id,at,ip,result,details)
+                VALUES(?,?,?,?,?,?,?,?,?)`,
+                userID, username, action, entity, entityID,
+                time.Now().UTC().Format(time.RFC3339), ip, result, details)
 }

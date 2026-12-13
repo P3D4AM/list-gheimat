@@ -64,6 +64,92 @@ func (s *Store) SaveState(st *State, rep ValidateReport) (SaveResult, error) {
         if err != nil {
                 return res, err
         }
+        res, err = saveStateTx(tx, s.root, st, rep)
+        if err != nil {
+                return res, err
+        }
+        if err := tx.Commit(); err != nil {
+                return res, err
+        }
+        return res, nil
+}
+
+/*
+SaveStateAtomic — ذخیرهٔ State + افزایش Revision + متاهای اضافی، همگی در «یک تراکنش».
+
+(مأموریت ۳.۳) اصل: «Revision بدون ذخیرهٔ واقعی افزایش نمی‌یابد و ذخیرهٔ موفق
+بدون افزایش پایدار Revision مجاز نیست.» اگر هر بخش شکست بخورد، کل تراکنش
+Rollback می‌شود و Revision قبلی معتبر می‌ماند — در نتیجه پاسخ 409 همیشه
+Revision معتبر و آخرین نسخه را برمی‌گرداند.
+
+extraMeta برای مهاجرت استفاده می‌شود (migration_done/fingerprint/at) تا
+«ذخیرهٔ State مهاجرت + ثبت Revision + علامت مهاجرت» اتمیک باشند (مأموریت ۳.۲).
+*/
+func (s *Store) SaveStateAtomic(st *State, rep ValidateReport, extraMeta map[string]string) (SaveResult, int64, error) {
+        res := SaveResult{Dropped: rep.Dropped}
+        tx, err := s.db.Begin()
+        if err != nil {
+                return res, 0, err
+        }
+        defer func() {
+                if err != nil {
+                        _ = tx.Rollback()
+                }
+        }()
+        res, err = saveStateTx(tx, s.root, st, rep)
+        if err != nil {
+                return res, 0, err
+        }
+        /* Revision = قدیمی+۱ — در همان تراکنشِ ذخیرهٔ State (بخش ۷.۲) */
+        var curRaw string
+        if qerr := tx.QueryRow("SELECT value FROM meta WHERE key='state_revision'").Scan(&curRaw); qerr == nil {
+                next := parseRevision(curRaw) + 1
+                if _, err = tx.Exec(`INSERT INTO meta(key,value) VALUES('state_revision',?)
+                        ON CONFLICT(key) DO UPDATE SET value=excluded.value`, fmt.Sprintf("%d", next)); err != nil {
+                        return res, 0, fmt.Errorf("ثبت Revision: %w", err)
+                }
+        } else {
+                if _, err = tx.Exec(`INSERT INTO meta(key,value) VALUES('state_revision','1')
+                        ON CONFLICT(key) DO UPDATE SET value='1'`); err != nil {
+                        return res, 0, fmt.Errorf("ثبت Revision: %w", err)
+                }
+        }
+        for k, v := range extraMeta {
+                if _, err = tx.Exec(`INSERT INTO meta(key,value) VALUES(?,?)
+                        ON CONFLICT(key) DO UPDATE SET value=excluded.value`, k, v); err != nil {
+                        return res, 0, fmt.Errorf("ثبت متای %s: %w", k, err)
+                }
+        }
+        if err = tx.Commit(); err != nil {
+                return res, 0, err
+        }
+        return res, s.stateRevision(), nil
+}
+
+/* stateRevision — مقدار فعلی Revision (پس از commit مطمئن در بازخوانی) */
+func (s *Store) stateRevision() int64 {
+        v, ok, _ := s.GetMeta("state_revision")
+        if !ok {
+                return 0
+        }
+        return parseRevision(v)
+}
+
+func parseRevision(v string) int64 {
+        n := int64(0)
+        for _, c := range v {
+                if c < '0' || c > '9' {
+                        return 0
+                }
+                n = n*10 + int64(c-'0')
+        }
+        return n
+}
+
+/* saveStateTx — بدنهٔ مشترک ذخیرهٔ State روی یک تراکنش باز */
+func saveStateTx(tx *sql.Tx, root string, st *State, rep ValidateReport) (SaveResult, error) {
+        res := SaveResult{Dropped: rep.Dropped}
+        var err error
         defer func() {
                 if err != nil {
                         _ = tx.Rollback()
@@ -72,7 +158,7 @@ func (s *Store) SaveState(st *State, rep ValidateReport) (SaveResult, error) {
 
         /* ---- شرکت (ردیف singleton=1) ---- */
         var logoID sql.NullString
-        if f, ok, ferr := imageFor(tx, s.root, "company", st.Company.Logo); ferr != nil {
+        if f, ok, ferr := imageFor(tx, root, "company", st.Company.Logo); ferr != nil {
                 return res, ferr
         } else if ok {
                 if f != nil {
@@ -137,7 +223,7 @@ func (s *Store) SaveState(st *State, rep ValidateReport) (SaveResult, error) {
         seenProds := map[string]bool{}
         for i, p := range st.Products {
                 var imgID sql.NullString
-                if f, ok, ferr := imageFor(tx, s.root, "product", p.Photo); ferr != nil {
+                if f, ok, ferr := imageFor(tx, root, "product", p.Photo); ferr != nil {
                         return res, ferr
                 } else if ok {
                         if f != nil {
@@ -199,7 +285,7 @@ func (s *Store) SaveState(st *State, rep ValidateReport) (SaveResult, error) {
                         if val == "" {
                                 continue
                         }
-                        if f, ok, ferr := imageFor(tx, s.root, "custom", val); ferr != nil {
+                        if f, ok, ferr := imageFor(tx, root, "custom", val); ferr != nil {
                                 return res, ferr
                         } else if ok && f != nil {
                                 clean[fk] = "/files/" + f.RelPath
@@ -250,9 +336,6 @@ func (s *Store) SaveState(st *State, rep ValidateReport) (SaveResult, error) {
                 return res, err
         }
 
-        if err = tx.Commit(); err != nil {
-                return res, err
-        }
         return res, nil
 }
 
