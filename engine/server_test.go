@@ -1222,3 +1222,111 @@ func TestServerLastSuperAdminConcurrent(t *testing.T) {
                 t.Fatalf("حذف آخرین مدیر کل باید 403 باشد؛ %d", resp.StatusCode)
         }
 }
+
+/* ---------- (مأموریت ۹) محدودسازی واقعی شبکهٔ محلی ---------- */
+
+func TestServerClientAllowedPrivateOnly(t *testing.T) {
+        a, _ := newServerApp(t)
+        mkReq := func(remote string) *http.Request {
+                req, _ := http.NewRequest("GET", "http://x/api/health", nil)
+                req.RemoteAddr = remote
+                return req
+        }
+        /* شبکهٔ خاموش → همه‌چیز مجاز (شنود فقط Loopback است) */
+        a.Server.Enabled = false
+        if !a.clientAllowed(mkReq("8.8.8.8:1")) {
+                t.Fatal("شبکهٔ خاموش: هر IP باید مجاز باشد (شنود Loopback محدود می‌کند)")
+        }
+        /* شبکهٔ روشن روی 0.0.0.0 → فقط Loopback/خصوصی/CIDRهای مجاز */
+        a.Server.Enabled = true
+        a.Server.Listen = "0.0.0.0"
+        if !a.clientAllowed(mkReq("127.0.0.1:1")) {
+                t.Fatal("Loopback باید مجاز باشد")
+        }
+        if !a.clientAllowed(mkReq("192.168.1.50:1")) {
+                t.Fatal("IP خصوصی باید مجاز باشد")
+        }
+        if !a.clientAllowed(mkReq("10.5.0.7:1")) {
+                t.Fatal("IP خصوصی 10.x باید مجاز باشد")
+        }
+        if a.clientAllowed(mkReq("8.8.8.8:1")) {
+                t.Fatal("IP عمومی باید رد شود")
+        }
+        if a.clientAllowed(mkReq("172.15.0.1:1")) { /* 172.15 خارج از 172.16/12 است */
+                t.Fatal("IP عمومی 172.15 نباید مجاز باشد")
+        }
+        /* CIDR تنظیم‌شده → فقط همان محدوده */
+        a.Server.AllowedCIDRs = []string{"192.168.10.0/24"}
+        if !a.clientAllowed(mkReq("192.168.10.44:1")) {
+                t.Fatal("IP داخل CIDR باید مجاز باشد")
+        }
+        if a.clientAllowed(mkReq("192.168.1.50:1")) {
+                t.Fatal("IP خصوصیِ خارج از CIDR باید رد شود")
+        }
+        if !a.clientAllowed(mkReq("127.0.0.1:1")) {
+                t.Fatal("Loopback حتی با CIDR همیشه مجاز است")
+        }
+        /* CIDR خراب → نادیده گرفته می‌شود و پیش‌فرض امن می‌ماند */
+        a.Server.AllowedCIDRs = []string{"not-a-cidr"}
+        if a.clientAllowed(mkReq("8.8.8.8:1")) {
+                t.Fatal("CIDR خراب = پیش‌فرض امن (رد IP عمومی)")
+        }
+}
+
+/* adminUpdateServer: شکست ذخیره → حافظه با دیسک همگام می‌ماند (مأموریت ۹) */
+func TestServerAdminServerCIDRValidation(t *testing.T) {
+        a, srv := newServerApp(t)
+        mkUser(t, a, "root", "root-password-12345", roleSuperAdmin, true)
+        c := newJarClient()
+        loginAs(t, srv, c, "root", "root-password-12345")
+
+        /* CIDR نامعتبر → 400 و بدون تغییر */
+        req, _ := http.NewRequest("PATCH", srv.URL+"/api/admin/server",
+                strings.NewReader(`{"allowedCidrs":["192.168.1.5"]}`))
+        req.Header.Set("Content-Type", "application/json")
+        resp, err := c.Do(req)
+        if err != nil {
+                t.Fatal(err)
+        }
+        resp.Body.Close()
+        if resp.StatusCode != http.StatusBadRequest {
+                t.Fatalf("CIDR نامعتبر باید 400 بدهد؛ %d", resp.StatusCode)
+        }
+        /* Listen غیرمحلی → 400 */
+        req, _ = http.NewRequest("PATCH", srv.URL+"/api/admin/server",
+                strings.NewReader(`{"listen":"1.2.3.4"}`))
+        req.Header.Set("Content-Type", "application/json")
+        resp, err = c.Do(req)
+        if err != nil {
+                t.Fatal(err)
+        }
+        resp.Body.Close()
+        if resp.StatusCode != http.StatusBadRequest {
+                t.Fatalf("Listen غیرمحلی باید 400 بدهد؛ %d", resp.StatusCode)
+        }
+        /* مقدار معتبر → ذخیره + پاسخ هشدار 0.0.0.0 */
+        req, _ = http.NewRequest("PATCH", srv.URL+"/api/admin/server",
+                strings.NewReader(`{"enabled":true,"listen":"0.0.0.0","allowedCidrs":["192.168.0.0/16"]}`))
+        req.Header.Set("Content-Type", "application/json")
+        resp, err = c.Do(req)
+        if err != nil {
+                t.Fatal(err)
+        }
+        var out map[string]interface{}
+        json.NewDecoder(resp.Body).Decode(&out)
+        resp.Body.Close()
+        if resp.StatusCode != http.StatusOK {
+                t.Fatalf("تنظیم معتبر: %d %v", resp.StatusCode, out)
+        }
+        if warns, _ := out["warnings"].([]interface{}); len(warns) == 0 {
+                t.Fatal("هشدار 0.0.0.0 باید در پاسخ بیاید")
+        }
+        /* روی دیسک هم ذخیره شده؟ */
+        cfg, err := loadServerConfig(a.Root)
+        if err != nil {
+                t.Fatal(err)
+        }
+        if !cfg.Enabled || len(cfg.AllowedCIDRs) != 1 || cfg.AllowedCIDRs[0] != "192.168.0.0/16" {
+                t.Fatalf("پیکربندی روی دیسک درست نیست: %+v", cfg)
+        }
+}

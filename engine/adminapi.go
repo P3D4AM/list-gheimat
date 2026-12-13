@@ -9,6 +9,7 @@ package main
 import (
         "database/sql"
         "encoding/json"
+        "net"
         "fmt"
         "net/http"
         "strings"
@@ -799,6 +800,7 @@ func (a *App) adminUpdateServer(w http.ResponseWriter, r *http.Request, u *Sessi
                 Port               *int      `json:"port"`
                 PublicHost         *string   `json:"publicHost"`
                 AllowedHosts       *[]string `json:"allowedHosts"`
+                AllowedCIDRs       *[]string `json:"allowedCidrs"`
                 TLSCertFile        *string   `json:"tlsCertFile"`
                 TLSKeyFile         *string   `json:"tlsKeyFile"`
                 SessionIdleMinutes *int      `json:"sessionIdleMinutes"`
@@ -809,9 +811,14 @@ func (a *App) adminUpdateServer(w http.ResponseWriter, r *http.Request, u *Sessi
                 return
         }
         ip, _ := clientMeta(r)
+
+        /* (مأموریت ۹) روی «کپی» اعمال می‌کنیم؛ پیکربندی حافظه فقط پس از
+           ذخیرهٔ موفق روی دیسک عوض می‌شود — شکست ذخیره = وضعیت همگام می‌ماند. */
+        cand := *a.Server
+        warnings := []string{}
         changes := []string{}
         if p.Enabled != nil {
-                a.Server.Enabled = *p.Enabled
+                cand.Enabled = *p.Enabled
                 changes = append(changes, fmt.Sprintf("enabled=%v", *p.Enabled))
         }
         if p.Listen != nil {
@@ -823,7 +830,11 @@ func (a *App) adminUpdateServer(w http.ResponseWriter, r *http.Request, u *Sessi
                                 return
                         }
                 }
-                a.Server.Listen = host
+                if host == "0.0.0.0" {
+                        warnings = append(warnings,
+                                "شنود روی همهٔ Interfaceها فعال می‌شود؛ درخواست‌های بیرون از محدودهٔ مجاز (IP خصوصی یا CIDRهای تنظیم‌شده) در سطح برنامه رد می‌شوند. فایروال ویندوز را هم فقط برای زیرشبکهٔ داخلی باز کنید.")
+                }
+                cand.Listen = host
                 changes = append(changes, "listen="+host)
         }
         if p.Port != nil {
@@ -831,23 +842,34 @@ func (a *App) adminUpdateServer(w http.ResponseWriter, r *http.Request, u *Sessi
                         writeErr(w, 400, "پورت باید بین ۱۰۲۴ و ۶۵۵۳۵ باشد.")
                         return
                 }
-                a.Server.Port = *p.Port
+                cand.Port = *p.Port
                 changes = append(changes, fmt.Sprintf("port=%d", *p.Port))
         }
         if p.PublicHost != nil {
-                a.Server.PublicHost = trimSpaces(*p.PublicHost)
+                cand.PublicHost = trimSpaces(*p.PublicHost)
                 changes = append(changes, "publicHost")
         }
         if p.AllowedHosts != nil {
-                a.Server.AllowedHosts = *p.AllowedHosts
+                cand.AllowedHosts = *p.AllowedHosts
                 changes = append(changes, "allowedHosts")
         }
+        if p.AllowedCIDRs != nil {
+                /* اعتبارسنجی سختگیرانه: هر مورد باید CIDR معتبر باشد */
+                for _, c := range *p.AllowedCIDRs {
+                        if _, _, err := net.ParseCIDR(trimSpaces(c)); err != nil {
+                                writeErr(w, 400, "قالب CIDR نامعتبر: "+c+" (نمونهٔ درست: 192.168.1.0/24)")
+                                return
+                        }
+                }
+                cand.AllowedCIDRs = *p.AllowedCIDRs
+                changes = append(changes, "allowedCidrs")
+        }
         if p.TLSCertFile != nil {
-                a.Server.TLSCertFile = trimSpaces(*p.TLSCertFile)
+                cand.TLSCertFile = trimSpaces(*p.TLSCertFile)
                 changes = append(changes, "tlsCert")
         }
         if p.TLSKeyFile != nil {
-                a.Server.TLSKeyFile = trimSpaces(*p.TLSKeyFile)
+                cand.TLSKeyFile = trimSpaces(*p.TLSKeyFile)
                 changes = append(changes, "tlsKey")
         }
         if p.SessionIdleMinutes != nil {
@@ -855,7 +877,7 @@ func (a *App) adminUpdateServer(w http.ResponseWriter, r *http.Request, u *Sessi
                         writeErr(w, 400, "مهلت بی‌کاری حداقل ۵ دقیقه است.")
                         return
                 }
-                a.Server.SessionIdleMinutes = *p.SessionIdleMinutes
+                cand.SessionIdleMinutes = *p.SessionIdleMinutes
                 changes = append(changes, "sessionIdle")
         }
         if p.SessionMaxHours != nil {
@@ -863,17 +885,23 @@ func (a *App) adminUpdateServer(w http.ResponseWriter, r *http.Request, u *Sessi
                         writeErr(w, 400, "عمر حداکثری نشست باید بین ۱ ساعت و ۹۰ روز باشد.")
                         return
                 }
-                a.Server.SessionMaxHours = *p.SessionMaxHours
+                cand.SessionMaxHours = *p.SessionMaxHours
                 changes = append(changes, "sessionMax")
         }
-        if err := saveServerConfig(a.Root, a.Server); err != nil {
+        if len(warnings) == 0 {
+                warnings = nil
+        }
+
+        if err := saveServerConfig(a.Root, &cand); err != nil {
                 writeErr(w, 500, "ذخیرهٔ تنظیمات ناموفق")
                 return
         }
+        /* ذخیرهٔ موفق → تعویض پیکربندی فعال + همگام‌سازی پروکسی‌های معتبر */
+        *a.Server = cand
         serverTrustedProxies = a.Server.TrustedProxies
         a.Store.audit(u.ID, u.Username, "server.settings", "server", "", ip, "ok", strings.Join(changes, ","))
         writeJSON(w, 200, map[string]interface{}{
-                "ok": true, "changed": changes,
+                "ok": true, "changed": changes, "warnings": warnings,
                 "restartNeeded": containsAny(changes, "enabled", "listen", "port", "tlsCert", "tlsKey"),
         })
 }

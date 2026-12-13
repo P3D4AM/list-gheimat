@@ -253,6 +253,13 @@ func (a *App) secure(next http.Handler) http.Handler {
                         return
                 }
 
+                /* (مأموریت ۹) دیوار IP واقعی: «داخلی بودن» از IP کلاینت می‌آید،
+                   نه صرفاً از Host Header. شبکهٔ خاموش = شنود فقط Loopback. */
+                if !a.clientAllowed(r) {
+                        http.Error(w, "forbidden: local network only", http.StatusForbidden)
+                        return
+                }
+
                 /* ۲) Origin برای تغییردهنده‌ها اجباری و هم‌مبدأ */
                 if r.Method != http.MethodGet && r.Method != http.MethodHead {
                         origin := r.Header.Get("Origin")

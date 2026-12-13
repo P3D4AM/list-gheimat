@@ -35,12 +35,27 @@ type ServerConfig struct {
         Port               int      `json:"port"`         /* پورت پیش‌فرض 47700 */
         PublicHost         string   `json:"publicHost"`   /* نام DNS داخلی برای Host Validation (اختیاری) */
         AllowedHosts       []string `json:"allowedHosts"` /* میزبان‌های مجاز اضافه (اختیاری) */
+        AllowedCIDRs       []string `json:"allowedCidrs"` /* (مأموریت ۹) محدودهٔ IP مجاز کلاینت‌ها؛ خالی = فقط IPهای خصوصی */
         TrustedProxies     []string `json:"trustedProxies"`
         TLSCertFile        string   `json:"tlsCertFile"`
         TLSKeyFile         string   `json:"tlsKeyFile"`
         SessionIdleMinutes int      `json:"sessionIdleMinutes"`
         SessionMaxHours    int      `json:"sessionMaxHours"`
         SetupTokenHash     string   `json:"-"` /* فقط در DB (system_settings) نگه داشته می‌شود */
+}
+
+/*
+(مأموریت ۹) تحلیل CIDRهای مجاز — خطا در بارگذاری = لیست نادیده گرفته
+می‌شود (پیش‌فرض امن: فقط IP خصوصی) تا تنظیم خراب، دیوار را کامل باز نکند.
+*/
+func (c *ServerConfig) parseAllowedCIDRs() []*net.IPNet {
+        var out []*net.IPNet
+        for _, s := range c.AllowedCIDRs {
+                if _, n, err := net.ParseCIDR(strings.TrimSpace(s)); err == nil {
+                        out = append(out, n)
+                }
+        }
+        return out
 }
 
 func defaultServerConfig() *ServerConfig {
@@ -111,6 +126,43 @@ func (c *ServerConfig) bindAddr() string {
                 listen = "127.0.0.1"
         }
         return net.JoinHostPort(listen, strconv.Itoa(c.Port))
+}
+
+/*
+clientAllowed — (مأموریت ۹) دیوار واقعیِ شبکهٔ محلی، بر مبنای IP کلاینت (نه Host Header):
+
+  - شبکه خاموش → همه‌چیز از Loopback است (شنود فقط 127.0.0.1)
+  - شبکه روشن + AllowedCIDRs خالی → فقط Loopback + محدوده‌های خصوصی
+    (RFC1918 برای IPv4 و ULA fc00::/7 برای IPv6)
+  - شبکه روشن + AllowedCIDRs تنظیم → فقط Loopback + همان CIDRها
+  - IP عمومی/اینترنت هرگز پذیرفته نمی‌شود؛ «داخلی بودن» فقط از IP می‌آید.
+*/
+func (a *App) clientAllowed(r *http.Request) bool {
+        if !a.ServerMode || a.Server == nil {
+                return true
+        }
+        cfg := a.Server
+        if !cfg.Enabled || cfg.Listen == "127.0.0.1" || cfg.Listen == "localhost" {
+                return true /* شنود فقط Loopback است */
+        }
+        ipStr, _ := clientMeta(r)
+        ip := net.ParseIP(ipStr)
+        if ip == nil {
+                return false
+        }
+        if ip.IsLoopback() {
+                return true
+        }
+        if nets := cfg.parseAllowedCIDRs(); len(nets) > 0 {
+                for _, n := range nets {
+                        if n.Contains(ip) {
+                                return true
+                        }
+                }
+                return false
+        }
+        /* پیش‌فرض امن: فقط محدوده‌های خصوصی (RFC1918 + IPv6 ULA) */
+        return ip.IsPrivate()
 }
 
 /* ---------- اجرای حالت سرور ---------- */
