@@ -142,6 +142,13 @@ jobs:
           New-Item -ItemType Directory -Force $root | Out-Null
           $env:LOCALAPPDATA = $root
           Start-Process -FilePath "$PWD\dist\Setup.exe" -ArgumentList '--silent' -Wait
+          # Data واقعی: یک اجرای کوتاه سرور (نصب تازه بدون اجرا، Data ندارد)
+          $srv = Start-Process -FilePath "$root\ListGheimat\ListGheimat\ListGheimat.exe" -ArgumentList '--server' -PassThru -WindowStyle Hidden
+          Start-Sleep -Seconds 5
+          if (-not $srv.HasExited) { Stop-Process -Id $srv.Id -Force }
+          Start-Sleep -Seconds 1
+          if (-not (Test-Path "$root\ListGheimat\Data\database\list-gheimat.db")) { throw 'legacy setup: no real data' }
+
           # رجیستری قدیمی v1.5/v1.6 با «/uninstall» صدا می‌زد — برنامه باید بپذیرد
           # (EXE گرافیکی با «&» Async برمی‌گردد و $LASTEXITCODE نمی‌دهد — Start-Process -Wait)
           $p = Start-Process -FilePath "$root\ListGheimat\Uninstall.exe" -ArgumentList '/uninstall','/silent' -Wait -PassThru
