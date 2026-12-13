@@ -48,6 +48,9 @@ type ServerConfig struct {
 (مأموریت ۹) تحلیل CIDRهای مجاز — خطا در بارگذاری = لیست نادیده گرفته
 می‌شود (پیش‌فرض امن: فقط IP خصوصی) تا تنظیم خراب، دیوار را کامل باز نکند.
 */
+/* parseAllowedCIDRStrings — رشته‌های خام CIDR (برای عملیات فایروال) */
+func (c *ServerConfig) parseAllowedCIDRStrings() []string { return c.AllowedCIDRs }
+
 func (c *ServerConfig) parseAllowedCIDRs() []*net.IPNet {
         var out []*net.IPNet
         for _, s := range c.AllowedCIDRs {
@@ -195,6 +198,11 @@ runServerCore — هستهٔ اجرای سرور (هم حالت عادی، هم 
 
 extraStop: در حالت سرویس، کانال «درخواست Stop از SCM» است؛ در حالت عادی nil.
 
+(مأموریت GUI ۲.۳) حالت Server-GUI: پس از آماده‌شدن Listener، ترِی ویندوز
+فعال می‌شود (باز کردن داشبورد / خروج از سرور) و مرورگر خودکار روی
+آدرس سرور باز می‌شود (مگر با --autostarted/--no-browser)؛ در اولین اجرا
+(راه‌اندازی ناتمام) همان صفحهٔ Wizard بالا می‌آید.
+
 اصلاحات مأموریت ۳.۵ و ۸.۱:
   - قفل انحصاری Data (acquireDataGuard) — دومین سرور روی همان Data، حتی با
     پورت متفاوت، رد می‌شود. قفل با مرگ فرایند خودکار آزاد می‌شود (بازیابی
@@ -246,6 +254,9 @@ func runServerCore(app *App, root string, portFlag int, extraStop <-chan struct{
                 return 3
         }
         app.Port = cfg.Port
+        /* (مأموریت GUI ۲.۱) تصویر لحظهٔ اتصال Listener — مرجع restartNeeded */
+        app.boundEnabled, app.boundListen, app.boundPort = cfg.Enabled, cfg.Listen, cfg.Port
+        app.boundTLSCert, app.boundTLSKey = cfg.TLSCertFile, cfg.TLSKeyFile
         app.token = newToken()
         lock := LockInfo{
                 Port: app.Port, PID: os.Getpid(),
@@ -274,6 +285,19 @@ func runServerCore(app *App, root string, portFlag int, extraStop <-chan struct{
         app.Logf("== ListGheimat Server %s | data=%s | listen=%s (%s) | tls=%v",
                 EngineVersion, root, cfg.bindAddr(), mode, cfg.TLSEnabled())
         fmt.Printf("READY {\"port\":%d,\"mode\":\"server\",\"tls\":%v}\n", app.Port, cfg.TLSEnabled())
+
+        /* (مأموریت GUI ۲.۳) حالت Server-GUI: ترِی + بازکردن خودکار مرورگر.
+           در اولین راه‌اندازی (setupPending) مرورگر مستقیم روی Wizard باز می‌شود. */
+        if app.ServerGUI {
+                target := fmt.Sprintf("http://127.0.0.1:%d/", app.Port)
+                if n, _ := store.countActiveSuperAdmins(); n == 0 {
+                        target = fmt.Sprintf("http://127.0.0.1:%d/#wizard", app.Port)
+                }
+                startServerTray(app, target)
+                if !app.noBrowserFlag && !autostartBootFlag {
+                        openBrowser(target, app.logg)
+                }
+        }
 
         /* پاک‌سازی دوره‌ای نشست‌های منقضی + بازبینی Idle (بخش ۴.۴) */
         go app.sessionJanitor()
@@ -335,8 +359,27 @@ func runServerCore(app *App, root string, portFlag int, extraStop <-chan struct{
         }
         /* منتظر گوروتین Serve بمان تا listener واقعاً آزاد شود */
         <-serveErr
+
+        /* (مأموریت GUI ۲.۳) درخواست Restart از UI: نمونهٔ جدید با همان
+           تنظیمات (یا مسیر Data تازه از Wizard) بالا آمده است؛ کد خروج 0 */
+        if wanted, newRoot := restartPending(); wanted {
+                clearRestart()
+                app.Logf("راه‌اندازی مجدد سرور (درخواست UI)%s", map[bool]string{true: " — مسیر داده: " + newRoot, false: ""}[newRoot != ""])
+        }
         app.Logf("سرور بسته شد (کد %d).", exitCode)
         return exitCode
+}
+
+/* startServerTray — ترِی حالت سرور: باز کردن داشبورد / خروج تمیز از سرور */
+func startServerTray(app *App, dashboardURL string) {
+        startTray(
+                func() string { return dashboardURL },
+                func() { openBrowser(dashboardURL, app.logg) },
+                func() {
+                        app.markShutdownRequested()
+                        app.requestExit()
+                },
+                app.logg)
 }
 
 func (a *App) sessionJanitor() {

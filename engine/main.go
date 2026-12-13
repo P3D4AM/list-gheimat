@@ -69,6 +69,10 @@ const (
         AutostartName = "ListGheimat"
 )
 
+// (مأموریت GUI) آیا این اجرا با ورود به ویندوز (کلید Run) شروع شده است؟
+// در آن حالت مرورگر خودکار باز نمی‌شود تا ورود کاربر به دسکتاپ تمام شود.
+var autostartBootFlag = false
+
 // App نگه‌دارندهٔ اشیای به‌اشتراک‌گذاشته‌شدهٔ هندلرهاست.
 type App struct {
         Store   *Store
@@ -77,9 +81,19 @@ type App struct {
         LogFile *os.File
         logg    *log.Logger
 
-        ServerMode   bool          /* حالت Server / Client (بخش ۳) */
-        Server       *ServerConfig /* پیکربندی سرور — فقط در ServerMode */
-        loginLimiter *loginLimiter /* محدودسازی تلاش ورود (بخش ۴.۵) */
+        ServerMode    bool          /* حالت Server / Client (بخش ۳) */
+        Server        *ServerConfig /* پیکربندی سرور — فقط در ServerMode */
+        ServerGUI     bool          /* (مأموریت GUI) حالت سرور همراه ترِی/مرورگر */
+        noBrowserFlag bool          /* --no-browser پاس‌شده به این نمونه */
+
+        /* (مأموریت GUI ۲.۱) پیکربندی «زمان راه‌اندازی» که Listener با آن بسته شد —
+           برای تشخیص صادقانهٔ «تنظیم ذخیره شده اما هنوز اعمال نشده» (restartNeeded) */
+        boundEnabled bool
+        boundListen  string
+        boundPort    int
+        boundTLSCert string
+        boundTLSKey  string
+        loginLimiter  *loginLimiter /* محدودسازی تلاش ورود (بخش ۴.۵) */
 
         beatMu      sync.Mutex
         lastBeat    time.Time
@@ -203,10 +217,14 @@ func main() {
                 yesFlg       = flag.Bool("yes", false, "تأیید صریح برای عمل‌های مخرب (مثل --purge-data)")
                 verifyFlg    = flag.Bool("verify-data", false, "صحت‌سنجی دیتابیس Data با PRAGMA integrity_check و خروج (بدون UI)")
                 serverFlg    = flag.Bool("server", false, "اجرای سرور چندکاربره: Headless، بدون ترِی/مرورگر، با ورود اجباری")
+                serverGuiFlg = flag.Bool("server-gui", false, "اجرای سرور همراه با ترِی و بازکردن مرورگر (مسیر اصلی کاربر — مأموریت GUI)")
                 setupFlg     = flag.Bool("setup-server", false, "تولید توکن یک‌بارمصرف ساخت اولین مدیر کل (فقط تا وقتی مدیر کلی وجود ندارد)")
                 servePortFlg = flag.Int("server-port", 0, "بازنویسی پورت سرور (درونی/تست)")
+                serviceOpFlg = flag.String("service-op", "", "درونی/Elevated: عملیات سرویس ویندوز (install|remove|start|stop|restart|repair)")
+                fwOpFlg      = flag.String("firewall-op", "", "درونی/Elevated: عملیات قاعدهٔ فایروال ویندوز (add|remove)")
         )
         flag.Parse()
+        autostartBootFlag = *autostarted
 
         if *showVer {
                 fmt.Printf("ListGheimat Engine %s (app %s, api %d, go %s)\n", EngineVersion, AppVersion, APIVersion, runtime.Version())
@@ -222,19 +240,50 @@ func main() {
                 fatalStartup(fmt.Errorf("ساخت پوشه‌های Data ناموفق: %w\n(پوشهٔ برنامه باید قابل‌نوشتن باشد؛ از Program Files استفاده نکنید)", err))
         }
 
-        app := &App{Root: root, shutdown: make(chan struct{}), startedAt: time.Now(), restarts: *restartsFlg}
+        app := &App{Root: root, shutdown: make(chan struct{}), startedAt: time.Now(), restarts: *restartsFlg,
+                noBrowserFlag: *noBrowser}
         if err := app.setupLog(); err != nil {
                 fatalStartup(err)
         }
         app.Logf("== ListGheimat Engine %s | data=%s | pid=%d", EngineVersion, root, os.Getpid())
+
+        /* (مأموریت GUI ۲.۲) عملیات Elevated فایروال — پیش از هر حالت اجرا */
+        if *fwOpFlg != "" {
+                cfg, err := loadServerConfig(root)
+                if err != nil {
+                        fmt.Fprintln(os.Stderr, "خواندن تنظیمات سرور ناموفق:", err)
+                        os.Exit(3)
+                }
+                err = performFirewallOp(*fwOpFlg, cfg.Port, cfg.parseAllowedCIDRStrings())
+                writeServiceOpResult(root, "firewall-"+*fwOpFlg, err)
+                if err != nil {
+                        fmt.Fprintln(os.Stderr, "عملیات فایروال ناموفق:", err)
+                        os.Exit(1)
+                }
+                fmt.Println("عملیات فایروال انجام شد:", *fwOpFlg)
+                return
+        }
+
+        /* (مأموریت GUI ۲.۳) عملیات Elevated سرویس ویندوز از UI */
+        if *serviceOpFlg != "" {
+                err := performServiceOp(*serviceOpFlg, root)
+                writeServiceOpResult(root, *serviceOpFlg, err)
+                if err != nil {
+                        fmt.Fprintln(os.Stderr, "عملیات سرویس ناموفق:", err)
+                        os.Exit(1)
+                }
+                fmt.Println("عملیات سرویس انجام شد:", *serviceOpFlg)
+                return
+        }
 
         /* حالت تولید توکن راه‌اندازی سرور (بخش ۴.۲) */
         if *setupFlg {
                 os.Exit(cliSetupServer(root, app.logg))
         }
 
-        /* حالت اجرای سرور چندکاربره (بخش ۳ مأموریت) */
-        if *serverFlg {
+        /* حالت اجرای سرور چندکاربره (بخش ۳ مأموریت) — GUI (ترِی+مرورگر) یا Headless */
+        if *serverGuiFlg || *serverFlg {
+                app.ServerGUI = *serverGuiFlg
                 os.Exit(runServer(app, root, *servePortFlg))
         }
 

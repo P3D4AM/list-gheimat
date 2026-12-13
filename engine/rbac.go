@@ -241,3 +241,12 @@ func (s *Store) audit(userID, username, action, entity, entityID, ip, result, de
                 userID, username, action, entity, entityID,
                 time.Now().UTC().Format(time.RFC3339), ip, result, details)
 }
+
+/* (مأموریت GUI ۲.۱) شمار نشست‌های فعال — برای نمایش وضعیت سرور */
+func (s *Store) activeSessionCount() (int, error) {
+	var n int
+	err := s.db.QueryRow(`SELECT COUNT(*) FROM sessions
+		WHERE revoked_at IS NULL AND expires_at > ?`,
+		time.Now().UTC().Format(time.RFC3339)).Scan(&n)
+	return n, err
+}

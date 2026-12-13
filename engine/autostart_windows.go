@@ -88,21 +88,43 @@ func containsFold(haystack, needle string) bool {
 	return false
 }
 
-func equalFold(a, b string) bool {
-	if len(a) != len(b) {
-		return false
+
+/*
+setAutostartArgs — مانند setAutostart اما با آرگومان‌های دلخواه حالت
+(بازاجرای سرور GUI: --server-gui --data <root> --autostarted).
+مأموریت GUI (بخش ۲.۳): کاربر از UI، اجرای خودکارِ سرور با ورود به ویندوز را
+روشن/خاموش می‌کند — بدون رجیستری دستی.
+*/
+func setAutostartArgs(enable bool, modeArgs string, dataRootArg string) error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
 	}
-	for i := 0; i < len(a); i++ {
-		ca, cb := a[i], b[i]
-		if 'A' <= ca && ca <= 'Z' {
-			ca += 'a' - 'A'
-		}
-		if 'A' <= cb && cb <= 'Z' {
-			cb += 'a' - 'A'
-		}
-		if ca != cb {
-			return false
-		}
+	k, err := registry.OpenKey(registry.CURRENT_USER, runKeyPath, registry.SET_VALUE)
+	if err != nil {
+		return err
 	}
-	return true
+	defer k.Close()
+	if !enable {
+		return k.DeleteValue(AutostartName)
+	}
+	val := `"` + exe + `" --autostarted ` + modeArgs
+	if dataRootArg != "" {
+		val += ` --data "` + dataRootArg + `"`
+	}
+	return k.SetStringValue(AutostartName, val)
+}
+
+/* autostartValue — مقدار فعلی کلید Run (برای تشخیص حالت) */
+func autostartValue() string {
+	k, err := registry.OpenKey(registry.CURRENT_USER, runKeyPath, registry.QUERY_VALUE)
+	if err != nil {
+		return ""
+	}
+	defer k.Close()
+	v, _, err := k.GetStringValue(AutostartName)
+	if err != nil {
+		return ""
+	}
+	return v
 }

@@ -33,9 +33,11 @@ func (a *App) adminListUsers(w http.ResponseWriter, r *http.Request, u *SessionU
         q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
         roleF := r.URL.Query().Get("role")
         statusF := r.URL.Query().Get("status")
+        /* (مأموریت GUI ۳.۱) آخرین فعالیت هر کاربر از گزارش فعالیت + مجوزهای اختصاصی */
         rows, err := a.Store.db.Query(`SELECT u.id,u.username,u.display_name,u.role_id,r.name,u.is_active,
                 u.must_change_password,u.created_at,u.last_login_at,
-                (SELECT COUNT(*) FROM sessions s WHERE s.user_id=u.id AND s.revoked_at IS NULL AND s.expires_at>?) AS live_sessions
+                (SELECT COUNT(*) FROM sessions s WHERE s.user_id=u.id AND s.revoked_at IS NULL AND s.expires_at>?) AS live_sessions,
+                (SELECT MAX(a.at) FROM audit_logs a WHERE a.user_id=u.id) AS last_activity
                 FROM users u JOIN roles r ON r.id=u.role_id ORDER BY u.username`, time.Now().UTC().Format(time.RFC3339))
         if err != nil {
                 writeErr(w, 500, "خطای دیتابیس")
@@ -47,13 +49,14 @@ func (a *App) adminListUsers(w http.ResponseWriter, r *http.Request, u *SessionU
                 Active, MustChange                          bool
                 CreatedAt, LastLogin                        string
                 LiveSessions                                int
+                LastActivity                                sqlN
         }
         list := []map[string]interface{}{}
         for rows.Next() {
                 var x userRow
                 var last sqlN
                 if err := rows.Scan(&x.ID, &x.Username, &x.DisplayName, &x.RoleID, &x.RoleName, &x.Active,
-                        &x.MustChange, &x.CreatedAt, &last, &x.LiveSessions); err != nil {
+                        &x.MustChange, &x.CreatedAt, &last, &x.LiveSessions, &x.LastActivity); err != nil {
                         continue
                 }
                 if q != "" && !strings.Contains(strings.ToLower(x.Username+" "+x.DisplayName), q) {
@@ -70,7 +73,27 @@ func (a *App) adminListUsers(w http.ResponseWriter, r *http.Request, u *SessionU
                         "roleId": x.RoleID, "roleName": x.RoleName, "active": x.Active,
                         "mustChangePassword": x.MustChange, "createdAt": x.CreatedAt,
                         "lastLoginAt": last.s(), "activeSessions": x.LiveSessions,
+                        "lastActivityAt": x.LastActivity.s(),
                 })
+        }
+        /* مجوزهای اختصاصی هر کاربر (Override) — برای دیالوگ جزئیات (بخش ۳.۲) */
+        orows, err := a.Store.db.Query(`SELECT user_id,permission,allowed FROM user_permission_overrides`)
+        if err == nil {
+                for orows.Next() {
+                    var uid, perm string
+                    var allowed bool
+                    if orows.Scan(&uid, &perm, &allowed) == nil {
+                        for _, it := range list {
+                            if it["id"] == uid {
+                                if it["overrides"] == nil {
+                                    it["overrides"] = map[string]bool{}
+                                }
+                                it["overrides"].(map[string]bool)[perm] = allowed
+                            }
+                        }
+                    }
+                }
+                orows.Close()
         }
         writeJSON(w, 200, map[string]interface{}{"users": list})
 }
@@ -83,6 +106,8 @@ func (a *App) adminCreateUser(w http.ResponseWriter, r *http.Request, u *Session
                 Password    string `json:"password"`
                 Role        string `json:"role"`
                 Active      *bool  `json:"active"`
+                /* (مأموریت GUI ۳.۲) الزام تغییر رمز در اولین ورود — پیش‌فرض روشن */
+                MustChangePassword *bool `json:"mustChangePassword"`
         }
         if json.Unmarshal(body, &p) != nil {
                 writeErr(w, 400, "درخواست نامعتبر")
@@ -120,15 +145,19 @@ func (a *App) adminCreateUser(w http.ResponseWriter, r *http.Request, u *Session
         if p.Active != nil {
                 active = *p.Active
         }
+        mustChange := true
+        if p.MustChangePassword != nil {
+                mustChange = *p.MustChangePassword
+        }
         ip, _ := clientMeta(r)
         if _, err := a.Store.db.Exec(`INSERT INTO users(id,username,display_name,password_hash,role_id,
-                is_active,must_change_password,created_at,updated_at,created_by) VALUES(?,?,?,?,?,?,1,?,?,?)`,
-                id, username, p.DisplayName, hash, role, active, now, now, u.Username); err != nil {
+                is_active,must_change_password,created_at,updated_at,created_by) VALUES(?,?,?,?,?,?,?,?,?,?)`,
+                id, username, p.DisplayName, hash, role, boolToInt(active), boolToInt(mustChange), now, now, u.Username); err != nil {
                 writeErr(w, 400, "ایجاد کاربر ناموفق (نام کاربری تکراری؟)")
                 return
         }
         a.Store.audit(u.ID, u.Username, "user.create", "user", id, ip, "ok", "username="+username+" role="+role)
-        writeJSON(w, 200, map[string]interface{}{"ok": true, "id": id, "mustChangePassword": true})
+        writeJSON(w, 200, map[string]interface{}{"ok": true, "id": id, "mustChangePassword": mustChange})
 }
 
 func (a *App) handleAdminUserItem(w http.ResponseWriter, r *http.Request) {
@@ -157,6 +186,8 @@ func (a *App) adminUpdateUser(id string) func(w http.ResponseWriter, r *http.Req
                         Role        *string          `json:"role"`
                         Active      *bool            `json:"active"`
                         Permissions map[string]bool `json:"permissions"`
+                        /* (مأموریت GUI ۳.۳) الزام تغییر رمز در ورود بعدی */
+                        MustChangePassword *bool `json:"mustChangePassword"`
                 }
                 if json.Unmarshal(body, &p) != nil {
                         writeErr(w, 400, "درخواست نامعتبر")
@@ -260,6 +291,15 @@ func (a *App) adminUpdateUser(id string) func(w http.ResponseWriter, r *http.Req
                                 return
                         }
                         changes = append(changes, "permissions")
+                }
+                if p.MustChangePassword != nil {
+                        if _, err := tx.Exec("UPDATE users SET must_change_password=?, updated_at=? WHERE id=?",
+                                boolToInt(*p.MustChangePassword), now, id); err != nil {
+                                a.Store.audit(u.ID, u.Username, "user.update", "user", id, ip, "failed", "mustChange: "+err.Error())
+                                writeErr(w, 500, "به‌روزرسانی وضعیت رمز ناموفق")
+                                return
+                        }
+                        changes = append(changes, fmt.Sprintf("mustChange=%v", *p.MustChangePassword))
                 }
                 if err := tx.Commit(); err != nil {
                         a.Store.audit(u.ID, u.Username, "user.update", "user", id, ip, "failed", "commit: "+err.Error())
@@ -662,6 +702,24 @@ func (a *App) adminDeleteRole(id string) func(w http.ResponseWriter, r *http.Req
 /* ---------- نشست‌ها (نمای مدیر) ---------- */
 
 func (a *App) handleAdminSessions(w http.ResponseWriter, r *http.Request) {
+        /* (مأموریت GUI ۵) ابطال همهٔ نشست‌ها با تأیید ویژهٔ UI — sessions.revoke */
+        if r.Method == http.MethodDelete {
+                a.requirePerm("sessions.revoke", func(w http.ResponseWriter, r *http.Request, u *SessionUser) {
+                        res, err := a.Store.db.Exec("UPDATE sessions SET revoked_at=? WHERE revoked_at IS NULL",
+                                time.Now().UTC().Format(time.RFC3339))
+                        if err != nil {
+                                writeErr(w, 500, "ابطال نشست‌ها ناموفق")
+                                return
+                        }
+                        n, _ := res.RowsAffected()
+                        ip, _ := clientMeta(r)
+                        a.Store.audit(u.ID, u.Username, "session.revoke_all", "session", "", ip, "ok",
+                                fmt.Sprintf("count=%d", n))
+                        /* نشست خود مدیر هم باطل می‌شود — UI باید پیش از فراخوانی هشدار دهد */
+                        writeJSON(w, 200, map[string]interface{}{"ok": true, "revoked": n})
+                }).ServeHTTP(w, r)
+                return
+        }
         if r.Method != http.MethodGet {
                 http.Error(w, "method", http.StatusMethodNotAllowed)
                 return
@@ -736,6 +794,11 @@ func (a *App) handleAdminAudit(w http.ResponseWriter, r *http.Request) {
                         where += " AND action LIKE ?"
                         args = append(args, v+"%")
                 }
+                /* (مأموریت GUI ۵) فیلتر نتیجه (ok/failed/denied) */
+                if v := q.Get("result"); v != "" {
+                        where += " AND result=?"
+                        args = append(args, v)
+                }
                 if v := q.Get("from"); v != "" {
                         where += " AND at >= ?"
                         args = append(args, v)
@@ -763,6 +826,25 @@ func (a *App) handleAdminAudit(w http.ResponseWriter, r *http.Request) {
                                 })
                         }
                 }
+                /* (مأموریت GUI ۵) خروجی CSV برای مدیر مجاز — با BOM برای اکسل فارسی */
+                if q.Get("format") == "csv" {
+                        var b strings.Builder
+                        b.WriteString("\ufeffزمان,کاربر,عملیات,بخش,شناسه,نتیجه,IP,جزئیات\r\n")
+                        for _, l := range list {
+                                b.WriteString(csvField(fmt.Sprint(l["at"])) + "," +
+                                        csvField(str(l["username"])) + "," +
+                                        csvField(str(l["action"])) + "," +
+                                        csvField(str(l["entity"])) + "," +
+                                        csvField(str(l["entityId"])) + "," +
+                                        csvField(str(l["result"])) + "," +
+                                        csvField(str(l["ip"])) + "," +
+                                        csvField(str(l["details"])) + "\r\n")
+                        }
+                        w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+                        w.Header().Set("Content-Disposition", `attachment; filename="listgheimat-audit.csv"`)
+                        _, _ = w.Write([]byte(b.String()))
+                        return
+                }
                 writeJSON(w, 200, map[string]interface{}{"logs": list})
         }).ServeHTTP(w, r)
 }
@@ -773,17 +855,24 @@ func (a *App) handleAdminServer(w http.ResponseWriter, r *http.Request) {
         switch r.Method {
         case http.MethodGet:
                 a.requirePerm("server.status", func(w http.ResponseWriter, r *http.Request, u *SessionUser) {
-                        writeJSON(w, 200, map[string]interface{}{
+                        base := map[string]interface{}{
                                 "version": EngineVersion, "port": a.Port,
                                 "listen": a.Server.Listen, "enabled": a.Server.Enabled,
-                                "tls":                a.Server.TLSEnabled(),
-                                "publicHost":         a.Server.PublicHost,
-                                "allowedHosts":       a.Server.AllowedHosts,
-                                "sessionIdleMinutes": a.Server.SessionIdleMinutes,
-                                "sessionMaxHours":    a.Server.SessionMaxHours,
-                                "uptimeSec":          int(time.Since(a.startedAt).Seconds()),
-                                "dataDir":            a.Root,
-                        })
+                                "tls":                   a.Server.TLSEnabled(),
+                                "publicHost":            a.Server.PublicHost,
+                                "allowedHosts":          a.Server.AllowedHosts,
+                                "allowedCidrs":          a.Server.AllowedCIDRs,
+                                "sessionIdleMinutes":    a.Server.SessionIdleMinutes,
+                                "sessionMaxHours":       a.Server.SessionMaxHours,
+                                "uptimeSec":             int(time.Since(a.startedAt).Seconds()),
+                                "dataDir":               a.Root,
+                        }
+                        /* (مأموریت GUI ۲.۱) گسترش وضعیت: IPهای محلی، آدرس کلاینت‌ها،
+                           نشست‌های فعال، سرویس، اجرای خودکار، فایروال، نیاز به Restart */
+                        for k, v := range a.serverStatusExtras() {
+                                base[k] = v
+                        }
+                        writeJSON(w, 200, base)
                 }).ServeHTTP(w, r)
         case http.MethodPatch:
                 a.requirePerm("network.manage", a.adminUpdateServer).ServeHTTP(w, r)
@@ -926,4 +1015,23 @@ func intQuery(s string) int {
                 n = n*10 + int(c-'0')
         }
         return n
+}
+
+
+/* (مأموریت GUI ۵) ابزار CSV — گیومه‌گذاری امن فیلدها (RFC 4180) */
+func csvField(s string) string {
+        if strings.ContainsAny(s, ",\"\r\n") {
+                return "\"" + strings.ReplaceAll(s, "\"", "\"\"") + "\""
+        }
+        return s
+}
+
+func str(v interface{}) string {
+        if v == nil {
+                return ""
+        }
+        if s, ok := v.(string); ok {
+                return s
+        }
+        return fmt.Sprint(v)
 }

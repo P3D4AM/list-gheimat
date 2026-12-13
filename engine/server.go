@@ -89,6 +89,18 @@ func (a *App) buildServerHandler() http.Handler {
         authed.HandleFunc("/api/admin/audit", a.handleAdminAudit)
         authed.HandleFunc("/api/admin/server", a.adminMutationGate(a.handleAdminServer))
         authed.HandleFunc("/api/admin/permissions", a.handleAdminPermissions)
+        /* (مأموریت GUI ۲.۱–۲.۳) مدیریت چرخهٔ حیات و شبکه از UI */
+        authed.HandleFunc("/api/admin/server/restart", a.adminMutationGate(a.handleAdminServerRestart))
+        authed.HandleFunc("/api/admin/server/stop", a.adminMutationGate(a.handleAdminServerStop))
+        authed.HandleFunc("/api/admin/server/autostart", a.adminMutationGate(a.handleAdminAutostart))
+        authed.HandleFunc("/api/admin/server/service", a.adminMutationGate(a.handleAdminServiceOp))
+        authed.HandleFunc("/api/admin/server/service-op", a.handleAdminServiceOpResult)
+        authed.HandleFunc("/api/admin/network/interfaces", a.handleNetworkInterfaces)
+        authed.HandleFunc("/api/admin/network/test", a.handleNetworkTest)
+        /* (مأموریت GUI ۲.۴) Wizard راه‌اندازی اولیه */
+        mux.HandleFunc("/api/setup/status", a.handleSetupStatus)
+        mux.HandleFunc("/api/setup/token", a.handleSetupToken)
+        mux.HandleFunc("/api/setup/data-folder", a.handleSetupDataFolder)
 
         mux.Handle("/api/", a.authz(authed))
         mux.Handle("/files/", a.authz(authed))
