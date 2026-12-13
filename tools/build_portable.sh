@@ -24,11 +24,15 @@ step() { echo; echo "════════ $1 ════════"; }
 command -v "$GO_BIN" >/dev/null 2>&1 || { echo "خطا: Go پیدا نشد. GO_BIN را ست کنید." >&2; exit 1; }
 "$GO_BIN" version
 
+# پایتون: در ویندوز/Git Bash فقط python وجود دارد
+PY_BIN="${PY_BIN:-$(command -v python3 2>/dev/null || command -v python 2>/dev/null || true)}"
+[ -n "$PY_BIN" ] || { echo "خطا: python پیدا نشد." >&2; exit 1; }
+
 step '۱) ساخت UI موتور (HTML تک‌فایل حالت engine — درون باینری)'
-python3 tools/build_app.py --mode engine "$ENGINE/ui_embed/app.html"
+"$PY_BIN" tools/build_app.py --mode engine "$ENGINE/ui_embed/app.html"
 
 step '۲) ساخت محصول تک‌فایلی مستقل (حالت LocalStorage)'
-python3 tools/build_app.py "$DIST/vistora.html"
+"$PY_BIN" tools/build_app.py "$DIST/vistora.html"
 
 step '۳) منابع ویندوزی EXE (آیکون VISTORA + VersionInfo + Manifest)'
 GO_BIN="$GO_BIN" tools/make_syso.sh "$APPVER"
@@ -100,10 +104,16 @@ EOF
 cp "$DIST/VISTORA-Portable-win64/VISTORA/README.txt" \
    "$DIST/VISTORA-Portable-linux64/VISTORA/README.txt"
 
-step '۷) بسته‌بندی ZIP'
+step '۷) بسته‌بندی ZIP (با پایتون — سازگار با ویندوز/Git Bash بدون zip)'
 for plat in win64 linux64; do
-  (cd "$DIST/VISTORA-Portable-$plat" && rm -f "../VISTORA-Portable-$plat-v$APPVER.zip" \
-    && zip -qr "../VISTORA-Portable-$plat-v$APPVER.zip" .)
+  "$PY_BIN" - "$DIST/VISTORA-Portable-$plat" "$DIST/VISTORA-Portable-$plat-v$APPVER.zip" <<'PYEOF'
+import sys, zipfile, pathlib
+src, out = pathlib.Path(sys.argv[1]), sys.argv[2]
+with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
+    for p in sorted(src.rglob('*')):
+        z.write(p, p.relative_to(src.parent).as_posix())
+print('OK —', out)
+PYEOF
 done
 
 step '۸) گزارش حجم'

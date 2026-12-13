@@ -1,0 +1,249 @@
+# vistora-setup.yml — ساخت و تست واقعی VISTORA-Setup (Inno Setup) روی ویندوز
+#
+# فاز ۲ VISTORA — تنها فایل عمومی محصول. این جریان روی Runner واقعی ویندوز:
+#   ۱) VISTORA.exe با آیکون/VersionInfo برند + کامپایل اسکریپت Inno → VISTORA-Setup.exe
+#   ۲) E2E-A: نصب Silent ← فایل‌ها/marker ← میان‌بر دسکتاپ+استارت (Target/Arguments/
+#      WorkingDir واقعی) ← رجیستری Uninstall ← اجرای موتور (Data واقعی) ← verify-data
+#   ۳) E2E-B: ارتقا (نصب دوباره) Data دست‌نخورده ← حذف Silent: Data حفظ ← نصب مجدد:
+#      داده هنوز هست ← Purge با موتور ← حذف: همه چیز تمیز
+#   ۴) E2E-C: مهاجرت واقعی ListGheimat v1.7 → VISTORA (نصب قدیم + Data واقعی + کاناری
+#      ← نصب VISTORA ← داده کپی‌شده + کاناری + حذف کامل قدیم + کلید رجیستری قدیم)
+name: VISTORA Setup (Inno)
+
+on:
+  push:
+    branches: [develop/professional-foundation]
+    paths:
+      - 'installer-inno/**'
+      - 'tools/build_inno.sh'
+      - 'tools/build_portable.sh'
+      - 'tools/make_syso.sh'
+      - 'engine/**'
+      - 'src/**'
+      - '.github/workflows/vistora-setup.yml'
+  workflow_dispatch:
+
+env:
+  PYTHONUTF8: '1'
+  PYTHONIOENCODING: utf-8
+  APPVER: '2.0.0'
+  APPID_IS1: '{8A3F5E21-9C47-4B6A-8E2D-1F0A5C93B7D4}_is1'
+
+jobs:
+  build-and-e2e:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Pillow + Inno Setup 6
+        run: |
+          pip install Pillow
+          choco install innosetup -y --no-progress
+      - name: Build VISTORA.exe + VISTORA-Setup.exe
+        shell: bash
+        run: |
+          set -e
+          GOBIN_DIR="$(go env GOPATH)/bin"
+          go install github.com/tc-hib/go-winres@v0.3.3
+          # فقط بیلد ویندوزی لازم است — لینوکس را برای سرعت رد می‌کنیم
+          python tools/build_app.py --mode engine engine/ui_embed/app.html
+          GO_BIN="$(command -v go)" tools/make_syso.sh "$APPVER"
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build \
+            -C engine -tags embed_ui -trimpath \
+            -ldflags "-s -w -H=windowsgui -X main.EngineVersion=$APPVER" \
+            -o ../dist/VISTORA-Portable-win64/VISTORA/VISTORA.exe .
+          ISCC_BIN="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
+          ISCC_BIN="$ISCC_BIN" LG_APPVER="$APPVER" bash tools/build_inno.sh
+      - name: Verify Setup.exe metadata
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = "$PWD\dist\VISTORA-Setup-win64-v$env:APPVER.exe"
+          if (-not (Test-Path $setup)) { throw "setup exe missing: $setup" }
+          $vi = (Get-Item $setup).VersionInfo
+          if ($vi.ProductName -ne 'VISTORA') { throw "ProductName wrong: $($vi.ProductName)" }
+          if ($vi.FileVersion -ne "$($env:APPVER).0") { throw "FileVersion wrong: $($vi.FileVersion)" }
+          if ((Get-Item $setup).Length -lt 3MB) { throw 'setup suspiciously small' }
+          Write-Host "PASS Setup.exe metadata: VISTORA $($vi.FileVersion), $([math]::Round((Get-Item $setup).Length/1MB,1)) MB"
+          exit 0
+
+      # ── E2E-A: نصب Silent + میان‌برها + رجیستری + اجرای موتور ───────────
+      - name: 'E2E-A: silent install + shortcuts + registry + engine smoke'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP 'vsA'
+          $setup = "$PWD\dist\VISTORA-Setup-win64-v$env:APPVER.exe"
+          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "setup exited $($p.ExitCode)" }
+          $app = Join-Path $dir 'VISTORA\VISTORA.exe'
+          if (-not (Test-Path $app)) { throw 'install: EXE missing' }
+          if (-not (Test-Path (Join-Path $dir 'VISTORA\VISTORA\install.marker'))) { throw 'install: install.marker missing' }
+          Write-Host 'PASS install silent (files + marker)'
+
+          # میان‌برها — مسیر واقعی دسکتاپ/استارت کاربر (شامل Redirected/OneDrive)
+          $sh = New-Object -ComObject WScript.Shell
+          $lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'ویستورا VISTORA.lnk'
+          if (-not (Test-Path $lnk)) { throw "desktop shortcut missing: $lnk" }
+          $s = $sh.CreateShortcut($lnk)
+          if ($s.TargetPath -ne $app) { throw "shortcut TargetPath wrong: $($s.TargetPath)" }
+          if (-not $s.WorkingDirectory) { throw 'shortcut WorkingDirectory empty' }
+          if ($s.Arguments -notmatch '--data') { throw "shortcut Arguments missing --data: $($s.Arguments)" }
+          if ($s.IconLocation -notmatch 'VISTORA\.exe') { throw "shortcut IconLocation wrong: $($s.IconLocation)" }
+          $sm = Join-Path ([Environment]::GetFolderPath('Programs')) 'VISTORA\ویستورا VISTORA.lnk'
+          if (-not (Test-Path $sm)) { throw "start menu shortcut missing: $sm" }
+          Write-Host 'PASS shortcuts (desktop + start menu; target/args/icon verified)'
+
+          $reg = reg query "HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\$env:APPID_IS1" /v DisplayName
+          if ($LASTEXITCODE -ne 0 -or (($reg | Out-String) -notmatch 'VISTORA')) { throw 'registry: uninstall entry missing/wrong' }
+          $regd = reg query "HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\$env:APPID_IS1" /v UninstallString
+          if (($regd | Out-String) -notmatch 'unins000\.exe') { throw 'registry: UninstallString wrong' }
+          Write-Host 'PASS registry (DisplayName=VISTORA, standard uninstaller)'
+
+          $data = Join-Path $dir 'Data'
+          $srv = Start-Process -FilePath $app -ArgumentList "--server --data `"$data`"" -PassThru -WindowStyle Hidden
+          Start-Sleep -Seconds 6
+          if (-not $srv.HasExited) { Stop-Process -Id $srv.Id -Force }
+          Start-Sleep -Seconds 1
+          if (-not (Test-Path (Join-Path $data 'database\list-gheimat.db'))) { throw 'engine smoke: no real data created' }
+          $v = Start-Process -FilePath $app -ArgumentList "--verify-data --data `"$data`"" -Wait -PassThru -NoNewWindow -RedirectStandardOutput "$env:RUNNER_TEMP\vsA.txt"
+          if ($v.ExitCode -ne 0) { throw "verify-data failed: $(Get-Content "$env:RUNNER_TEMP\vsA.txt")" }
+          Write-Host 'PASS engine smoke (server run + real Data + verify-data)'
+
+          # پاک‌سازی پایان تست: حذف Silent باید Data را حفظ کند
+          $un = Join-Path $dir 'unins000.exe'
+          if (-not (Test-Path $un)) { throw 'uninstaller missing' }
+          Start-Process -FilePath $un -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
+          Start-Sleep -Seconds 3
+          if (Test-Path (Join-Path $dir 'VISTORA\VISTORA')) { throw 'uninstall: program dir still exists' }
+          if (-not (Test-Path (Join-Path $data 'database\list-gheimat.db'))) { throw 'uninstall: DATA was not kept' }
+          if (Test-Path $lnk) { throw 'uninstall: desktop shortcut not removed' }
+          Write-Host 'PASS silent uninstall keeps Data + removes shortcuts'
+          exit 0
+
+      # ── E2E-B: ارتقا حفظ‌کنندهٔ Data + حذف با حفظ + Purge ────────────────
+      - name: 'E2E-B: upgrade keeps Data, uninstall keeps Data, purge explicit'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP 'vsB'
+          $setup = "$PWD\dist\VISTORA-Setup-win64-v$env:APPVER.exe"
+          $app = Join-Path $dir 'VISTORA\VISTORA.exe'
+          $data = Join-Path $dir 'Data'
+
+          Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"" -Wait
+          $srv = Start-Process -FilePath $app -ArgumentList "--server --data `"$data`"" -PassThru -WindowStyle Hidden
+          Start-Sleep -Seconds 6
+          if (-not $srv.HasExited) { Stop-Process -Id $srv.Id -Force }
+          Start-Sleep -Seconds 1
+          Set-Content -Path (Join-Path $data 'KEEP-ME.txt') -Value 'upgrade-canary' -Encoding UTF8
+          Write-Host 'PASS B.1 installed + real data + canary'
+
+          # ارتقا: نصب دوباره روی نسخهٔ موجود
+          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "upgrade exited $($p.ExitCode)" }
+          if (-not (Test-Path $app)) { throw 'upgrade: EXE missing' }
+          if (-not (Test-Path (Join-Path $data 'KEEP-ME.txt'))) { throw 'upgrade: Data canary lost!' }
+          if (-not (Test-Path (Join-Path $data 'database\list-gheimat.db'))) { throw 'upgrade: DB lost!' }
+          Write-Host 'PASS B.2 upgrade keeps Data (canary + db)'
+
+          # حذف عادی Silent → حفظ Data
+          Start-Process -FilePath (Join-Path $dir 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
+          Start-Sleep -Seconds 3
+          if (Test-Path (Join-Path $dir 'VISTORA\VISTORA')) { throw 'B.3: program dir still exists' }
+          if (-not (Test-Path (Join-Path $data 'KEEP-ME.txt'))) { throw 'B.3: Data not kept on uninstall' }
+          Write-Host 'PASS B.3 uninstall keeps Data'
+
+          # نصب مجدد → دادهٔ قبلی سر جایش است (حذف Data نداشتیم)
+          Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"" -Wait
+          if (-not (Test-Path (Join-Path $data 'KEEP-ME.txt'))) { throw 'B.4: reinstall lost old Data' }
+          Write-Host 'PASS B.4 reinstall recognizes old Data'
+
+          # Purge صریح با موتور (قرارداد مستقل) ← حذف نهایی: همه چیز تمیز
+          $q = Start-Process -FilePath $app -ArgumentList "--exit --purge-data --yes --data `"$data`"" -Wait -PassThru -NoNewWindow -RedirectStandardOutput "$env:RUNNER_TEMP\vsB.txt"
+          if ($q.ExitCode -ne 0) { throw "engine purge exited $($q.ExitCode)" }
+          if (Test-Path $data) { throw 'B.5: purge did not remove Data' }
+          Start-Process -FilePath (Join-Path $dir 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
+          Start-Sleep -Seconds 3
+          if (Test-Path $dir) { throw 'B.5: install dir still exists' }
+          Write-Host 'PASS B.5 explicit purge (engine contract) + clean uninstall'
+          exit 0
+
+      # ── E2E-C: مهاجرت واقعی ListGheimat v1.x → VISTORA ──────────────────
+      - name: 'Build legacy v1.x Setup (compat provider)'
+        shell: bash
+        run: |
+          set -e
+          mkdir -p dist/legacy/ListGheimat
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build \
+            -C engine -tags embed_ui -trimpath \
+            -ldflags "-s -w -H=windowsgui -X main.EngineVersion=1.7.0" \
+            -o ../dist/legacy/ListGheimat/ListGheimat.exe .
+          python - <<'PYEOF'
+          import zipfile
+          z = zipfile.ZipFile('dist/ListGheimat-Portable-win64-v1.x.zip', 'w', zipfile.ZIP_DEFLATED)
+          z.write('dist/legacy/ListGheimat/ListGheimat.exe', 'ListGheimat/ListGheimat.exe')
+          z.writestr('ListGheimat/README.txt', 'ListGheimat legacy v1.7.0\n')
+          z.close()
+          PYEOF
+          cp dist/ListGheimat-Portable-win64-v1.x.zip installer/payload/portable-win64.zip
+          go build -C installer -trimpath -ldflags "-s -w -H=windowsgui -X main.AppVersion=1.7.0" -o ../dist/legacy-Setup.exe .
+
+      - name: 'E2E-C: legacy ListGheimat install → VISTORA migration'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # محیط مجزا برای نصب قدیمی (نصاب Go قدیمی از env می‌خواند)
+          $legacyRoot = Join-Path $env:RUNNER_TEMP 'vsC'
+          New-Item -ItemType Directory -Force $legacyRoot | Out-Null
+          $env:LOCALAPPDATA = $legacyRoot
+
+          # ۱) نصب قدیمی v1.7.0 + دادهٔ واقعی + کاناری
+          Start-Process -FilePath "$PWD\dist\legacy-Setup.exe" -ArgumentList '--silent' -Wait
+          $lgExe = Join-Path $legacyRoot 'ListGheimat\ListGheimat\ListGheimat.exe'
+          if (-not (Test-Path $lgExe)) { throw 'legacy: install failed' }
+          $lgData = Join-Path $legacyRoot 'ListGheimat\Data'
+          $srv = Start-Process -FilePath $lgExe -ArgumentList "--server --data `"$lgData`"" -PassThru -WindowStyle Hidden
+          Start-Sleep -Seconds 6
+          if (-not $srv.HasExited) { Stop-Process -Id $srv.Id -Force }
+          Start-Sleep -Seconds 1
+          if (-not (Test-Path (Join-Path $lgData 'database\list-gheimat.db'))) { throw 'legacy: no real data' }
+          Set-Content -Path (Join-Path $lgData 'MIGRATION-CANARY.txt') -Value 'migrated!' -Encoding UTF8
+          Write-Host 'PASS C.1 legacy v1.x installed with real Data + canary'
+
+          # ۲) نصب VISTORA — پیلود همان /DIR داخل همان ریشهٔ آزمایشی
+          $vsDir = Join-Path $legacyRoot 'VISTORA'
+          $setup = "$PWD\dist\VISTORA-Setup-win64-v$env:APPVER.exe"
+          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$vsDir`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "VISTORA setup exited $($p.ExitCode)" }
+          $vsApp = Join-Path $vsDir 'VISTORA\VISTORA.exe'
+          $vsData = Join-Path $vsDir 'Data'
+          if (-not (Test-Path $vsApp)) { throw 'C.2: VISTORA EXE missing' }
+          if (-not (Test-Path (Join-Path $vsData 'database\list-gheimat.db'))) { throw 'C.2: Data NOT migrated!' }
+          if (-not (Test-Path (Join-Path $vsData 'MIGRATION-CANARY.txt'))) { throw 'C.2: canary NOT migrated!' }
+          Write-Host 'PASS C.2 Data migrated (db + canary)'
+
+          # ۳) حذف کامل قدیمی توسط خود مهاجرت (Uninstall.exe قدیمی با purge)
+          Start-Sleep -Seconds 3
+          if (Test-Path (Join-Path $legacyRoot 'ListGheimat\ListGheimat')) { throw 'C.3: legacy app dir still exists' }
+          if (Test-Path $lgData) { throw 'C.3: legacy Data still exists (should be purged after verified copy)' }
+          $oldKey = reg query 'HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\ListGheimat' 2>&1
+          if ($LASTEXITCODE -eq 0) { throw 'C.3: legacy registry key still exists' }
+          Write-Host 'PASS C.3 legacy install fully removed (files + Data + registry)'
+
+          # ۴) دادهٔ منتقل‌شده با EXE جدید سالم است
+          $v = Start-Process -FilePath $vsApp -ArgumentList "--verify-data --data `"$vsData`"" -Wait -PassThru -NoNewWindow -RedirectStandardOutput "$env:RUNNER_TEMP\vsC.txt"
+          if ($v.ExitCode -ne 0) { throw "C.4 verify-data failed: $(Get-Content "$env:RUNNER_TEMP\vsC.txt")" }
+          Write-Host 'PASS C.4 migrated data verified with new engine'
+
+          # ۵) پاک‌سازی: حذف VISTORA (Data حفظ) — میزبان Runner تمیز بماند
+          Start-Process -FilePath (Join-Path $vsDir 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
+          Start-Sleep -Seconds 3
+          if (-not (Test-Path (Join-Path $vsData 'database\list-gheimat.db'))) { throw 'C.5 cleanup uninstall lost Data' }
+          Write-Host 'PASS C.5 final uninstall keeps migrated Data'
+          exit 0

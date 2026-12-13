@@ -12,3 +12,5 @@ __pycache__/
 installer/installer
 installer/installer.exe
 installer/payload/*.zip
+installer-inno/payload/*.exe
+installer-inno/payload/*.txt
