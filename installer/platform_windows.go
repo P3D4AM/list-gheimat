@@ -91,8 +91,13 @@ func writeUninstallEntry(dir, version string) error {
 	return nil
 }
 
+/* deleteUninstallEntry — کلید نبود = پاک‌سازی از قبل انجام شده (خطا نیست؛
+گزارش ناقصِ پاک‌سازی نباید به‌خاطر چیزی که هست، صادر شود). */
 func deleteUninstallEntry() error {
-	return registry.DeleteKey(registry.CURRENT_USER, RegUninstall)
+	if err := registry.DeleteKey(registry.CURRENT_USER, RegUninstall); err != nil && err != registry.ErrNotExist {
+		return err
+	}
+	return nil
 }
 
 /* ---------- میان‌برها با PowerShell/WScript.Shell (بدون COM در Go) ---------- */
@@ -250,10 +255,17 @@ var _ = unsafe.Pointer(nil)
 
 /* ---------- (بخش ۷ مأموریت Uninstaller) ---------- */
 
-/* confirm — پرس‌وجوی بله/خیر تعاملی (پنجرهٔ گرافیکی ویندوز) */
+/* confirm — پرس‌وجوی بله/خیر تعاملی (پنجرهٔ گرافیکی ویندوز).
+LG_TEST_CONFIRM=no در تست‌های خودکار مسیر «لغو» را شبیه‌سازی می‌کند —
+بدون آن، پنجرهٔ مودال روی Runner بی‌صفحه تا ابد می‌ماند. */
 func confirm(silent bool, title, text string) bool {
 	if silent {
 		return true /* حالت Silent: مسیر اتوماسیون — تأیید از پرچم --yes می‌آید */
+	}
+	if v := os.Getenv("LG_TEST_CONFIRM"); v == "no" {
+		return false
+	} else if v == "yes" {
+		return true
 	}
 	t, _ := windows.UTF16PtrFromString(text)
 	c, _ := windows.UTF16PtrFromString(title)
