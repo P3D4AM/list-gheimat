@@ -226,10 +226,14 @@ def main():
             "products": [{"id": f"p{i}", "name": f"محصول {i}", "price": float(i) * 1000,
                           "unit": "عدد"} for i in range(20)],
         }
+        # (بخش ۲.۱ مأموریت) اولین ذخیرهٔ State = ایجاد فضای کاری مشترک؛ فقط مدیر کل
         e0 = HTTP(base)
         e0.req("POST", "/api/auth/login", {"username": "editor0", "password": "editor-newpass-000-x"})
         st, j = e0.req("PUT", "/api/state", {"state": state})
-        ok(st == 200, "راه‌اندازی فضای کاری مشترک (ذخیرهٔ اول)")
+        ok(st == 403 and "workspace.initialize" in str(j.get("error", "")),
+           "مدیر عادی نمی‌تواند اولین فضای کاری مشترک را بسازد (403 + نام مجوز)")
+        st, j = boss.req("PUT", "/api/state", {"state": state})
+        ok(st == 200, "راه‌اندازی فضای کاری مشترک توسط مدیر کل")
         rev = j.get("revision", 0)
         ok(isinstance(rev, int) and rev >= 1, f"revision برمی‌گردد ({rev})")
 
@@ -332,6 +336,107 @@ def main():
         ok(st == 200, "مدیر کل می‌تواند شبکه را فعال کند (تنظیم ذخیره شد)")
         st, j = boss.req("PATCH", "/api/admin/server", {"listen": "203.0.113.99"})
         ok(st == 400, "IP متعلق به این ماشین رد می‌شود (400)")
+
+        # ---------- ۸.۵) ماتریس مجوزها (بخش ۱۲.۱ مأموریت) ----------
+        print("\n== ۸.۵) ماتریس مجوزها — نقش‌های متفاوت، درخواست مستقیم API ==")
+        # نقش‌های سفارشی با مجوزهای محدود
+        matrix_roles = {
+            "viewonly": ["products.view"],
+            "prodedit": ["products.view", "products.update"],
+            "viewexp":  ["products.view", "exports.pdf"],
+            "limited":  ["categories.view", "products.view"],
+        }
+        matrix_ids = {}
+        for rname, perms in matrix_roles.items():
+            st, _ = boss.req("POST", "/api/admin/roles",
+                             {"name": f"نقش {rname}", "description": "تست ماتریس", "permissions": perms})
+            ok(st == 200, f"نقش {rname} ساخته شد")
+        st, j = boss.req("GET", "/api/admin/roles")
+        for x in j.get("roles", []):
+            for rname in matrix_roles:
+                if x.get("Name") == f"نقش {rname}":
+                    matrix_ids[rname] = x.get("ID")
+
+        def mk_matrix_user(uname, role_key):
+            pw = f"{uname}-pw-123456"
+            st, j = boss.req("POST", "/api/admin/users",
+                             {"username": uname, "password": pw, "role": matrix_ids[role_key], "active": True})
+            if st != 200:
+                return None
+            c = HTTP(base)
+            c.req("POST", "/api/auth/login", {"username": uname, "password": pw})
+            c.req("POST", "/api/auth/password", {"current": pw, "next": pw + "9"})
+            c2 = HTTP(base)
+            st2, _ = c2.req("POST", "/api/auth/login", {"username": uname, "password": pw + "9"})
+            return c2 if st2 == 200 else None
+
+        viewonly = mk_matrix_user("mxview", "viewonly")
+        prodedit = mk_matrix_user("mxprod", "prodedit")
+        viewexp = mk_matrix_user("mxexp", "viewexp")
+        limited = mk_matrix_user("mxlim", "limited")
+        ok(all(c is not None for c in (viewonly, prodedit, viewexp, limited)),
+           "هر ۴ کاربر ماتریس ساخته و وارد شدند")
+
+        # state تازه برای ادیت‌های ماتریس
+        _, j = boss.req("GET", "/api/state")
+        cur_rev = j.get("revision", 0)
+        base_state = j.get("state")
+
+        def with_edit(mut):
+            s2 = json.loads(json.dumps(base_state))
+            mut(s2)
+            return s2
+
+        # فقط-مشاهده: نوشتن محصول → 403
+        st, _ = viewonly.req("PUT", "/api/state", {"state": with_edit(
+            lambda s: s["products"][0].update(price=1)), "revision": cur_rev})
+        ok(st == 403, "فقط-مشاهده: نوشتن محصول = 403")
+        # فقط-مشاهده: گرفتن state = 200
+        st, _ = viewonly.req("GET", "/api/state")
+        ok(st == 200, "فقط-مشاهده: خواندن state = 200")
+        # فقط-مشاهده: دانلود فایل محصول = 200؛ فایل شرکت = 403 (بخش ۲.۳)
+        st, _ = viewonly.req("GET", "/files/images/company/logo.png")
+        ok(st == 403, "فایل شرکت بدون company.view = 403 (حتی بدون وجود فایل — مجوز اول بررسی می‌شود)")
+        st, _ = viewonly.req("GET", "/files/images/products/none.jpg")
+        ok(st == 404, "فایل محصول موجود نیست = 404 (مجوز products.view بود، پس از خود فایل)")
+
+        # فقط-ویرایش محصول: تغییر قیمت = 200؛ تغییر شرکت = 403
+        st, j = prodedit.req("PUT", "/api/state", {"state": with_edit(
+            lambda s: s["products"][0].update(price=123456)), "revision": cur_rev})
+        ok(st == 200, "فقط-ویرایش محصول: تغییر قیمت = 200")
+        cur_rev = j.get("revision", cur_rev)
+        st, j2 = prodedit.req("PUT", "/api/state", {"state": with_edit(
+            lambda s: s["company"].update(name="شرکت هکر")), "revision": cur_rev})
+        ok(st == 403 and "company.update" in str(j2.get("error", "")),
+           "فقط-ویرایش محصول: تغییر شرکت = 403 (نام مجوز در پیام)")
+
+        # فقط-مشاهده+خروجی: تغییر محصول = 403 (خروجی PDF در UI است؛ اینجا مجوز API)
+        st, _ = viewexp.req("PUT", "/api/state", {"state": with_edit(
+            lambda s: s["products"][0].update(price=1)), "revision": cur_rev})
+        ok(st == 403, "مشاهده+خروجی: نوشتن محصول = 403")
+
+        # نقش محدود: فایل محصول = 200 (products.view)؛ تغییر تنظیمات = 403
+        st, _ = limited.req("PUT", "/api/state", {"state": with_edit(
+            lambda s: s["settings"].update(currency="usd")), "revision": cur_rev})
+        ok(st == 403, "نقش محدود: تغییر تنظیمات = 403")
+
+        # کاربر عادی: ساخت مدیر کل = 403 (بخش ۱۲.۱)
+        st, _ = limited.req("POST", "/api/admin/users",
+                            {"username": "mini-super", "password": "mini-pass-123456", "role": "role-superadmin"})
+        ok(st == 403, "کاربر عادی: ایجاد مدیر کل = 403")
+        # بیننده: Backup/Restore = 403 (بدون مجوز backup.*)
+        st, _ = viewonly.req("POST", "/api/backup", {})
+        ok(st == 403, "کاربر بدون مجوز: ساخت Backup = 403")
+
+        # ---------- ۸.۶) دومین سرور روی همان Data (بخش ۱۲.۳) ----------
+        print("\n== ۸.۶) دو سرور روی یک Data ==")
+        port2 = free_port()
+        r2 = subprocess.run([ENGINE_BIN, "--data", data, "--server", "--server-port", str(port2)],
+                            capture_output=True, text=True, timeout=60)
+        ok(r2.returncode != 0 and r2.returncode != 0,
+           f"سرور دوم روی همان Data رد شد (exit={r2.returncode})")
+        st, _ = HTTP(base).req("GET", "/api/health")
+        ok(st == 200, "سرور اول پس از تلاش نمونهٔ دوم سالم است")
 
         # ---------- ۹) سلامت نهایی دیتابیس ----------
         print("\n== ۹) سلامت نهایی ==")

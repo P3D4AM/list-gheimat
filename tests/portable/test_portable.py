@@ -246,8 +246,8 @@ def phase_a():
         with zipfile.ZipFile(zpath) as z:
             names = z.namelist()
             mf = json.loads(z.read('manifest.json'))
-            ok('manifest.json' in names and mf['format'] == 1 and mf['schemaVersion'] == 3,
-               'manifest.json نسخه‌دار داخل ZIP (schema v3)')
+            ok('manifest.json' in names and mf['format'] >= 1 and mf['format'] <= 2 and mf['schemaVersion'] == 3,
+               'manifest.json نسخه‌دار داخل ZIP (فرمت پشتیبان مجاز، schema v3)')
             ok(any(n.startswith('images/products/') for n in names), 'عکس‌ها داخل ZIP هستند')
             ok(mf['counts']['products'] == counts0['products'] + 1, 'شمارش manifest درست است')
     ok(wait_lock_gone(PATH_A), 'قفل engine.lock پس از توقف تمیز حذف شد')

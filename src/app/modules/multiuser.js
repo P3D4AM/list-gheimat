@@ -244,7 +244,6 @@ var LG_AUTH = (function () {
         /* هر دو تغییر داده‌اند */
         conflicts.push({ section: label, id: id, name: (m.name || t.name || id) });
         out.push(null); /* جای‌نگهدار — با انتخاب کاربر پر می‌شود */
-        seen[id] = '__CONFLICT__' + (conflicts.length - 1);
         return;
       }
       if (m && !t) {
