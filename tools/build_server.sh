@@ -56,18 +56,31 @@ EOF
 write_win_service() {
 cat > "$1" <<'EOF'
 @echo off
-REM نصب List Gheimat به‌عنوان سرویس ویندوز (اجرای دائمی پس از ری‌استارت)
-REM مسیر نصب را اگر لازم است تغییر دهید:
+REM نصب List Gheimat به‌عنوان «سرویس واقعی ویندوز»
+REM (مأموریت ۸ — v1.6.0: موتور پروتکل Service Control Manager را پیاده می‌کند؛
+REM  یعنی پاسخ صحیح به Start/Stop/Shutdown، خاموشی Graceful و Recovery پس از خرابی.
+REM  این فایل را به‌صورت Administrator اجرا کنید.)
 set SRVDIR=%~dp0
 set EXE=%SRVDIR%ListGheimat.exe
 
 sc create ListGheimat binPath= "%EXE% --server --data %SRVDIR%Data" start= auto DisplayName= "List Gheimat Server"
-sc description ListGheimat "List Gheimat Server - local network price list"
+sc description ListGheimat "List Gheimat Server - local network price list (real Windows service)"
+REM بازیابی خودکار پس از خرابی: ۶۰ ثانیه بعد از Stop غیرعادی، دوباره بالا بیا
 sc failure ListGheimat reset= 86400 actions= restart/60000/restart/60000/restart/60000
+
 echo.
 echo سرویس ساخته شد. شروع:
 sc start ListGheimat
-echo برای حذف:  sc stop ListGheimat ^&^& sc delete ListGheimat
+echo.
+echo مدیریت سرویس:
+echo   توقف/شروع:   sc stop ListGheimat    ^|^|    sc start ListGheimat
+echo   وضعیت:       sc query ListGheimat
+echo   حذف سرویس:   sc stop ListGheimat ^&^& sc delete ListGheimat
+echo.
+echo لاگ سرویس: Event Viewer (Application) + %SRVDIR%Data\logs\engine.log
+echo نکته: حساب سرویس پیش‌فرض LocalSystem است. برای محدودکردن، از
+echo       «سرویس‌ها → ListGheimat → Log On» یک حساب اختصاصی با دسترسی
+echo       نوشتن فقط روی %SRVDIR%Data بدهید.
 pause
 EOF
 }
