@@ -61,8 +61,13 @@ cp "$VEXE" "$PAYLOAD/VISTORA.exe"
 cp "$VREADME" "$PAYLOAD/README.txt"
 
 step "۲) کامپایل اسکریپت Inno (نسخهٔ $APPVER)"
-# MSYS_NO_PATHCONV: جلوی تبدیل مسیرِ پارامتر /D در Git Bash ویندوز را می‌گیرد
-MSYS_NO_PATHCONV=1 "$ISCC_BIN" "/DVistoraVer=$APPVER" "$ISS"
+# در Git Bash ویندوز، MSYS پیشوند «/» را به مسیر تبدیل می‌کند؛ نوشتن //D
+# به /D تبدیل می‌شود و مسیر اسکریپت همچنان خودکار به مسیر ویندوزی برمی‌گردد.
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*) DEF_FLAG="//DVistoraVer=$APPVER" ;;
+  *)                    DEF_FLAG="/DVistoraVer=$APPVER" ;;
+esac
+"$ISCC_BIN" "$DEF_FLAG" "$ISS"
 
 step "۳) گزارش"
 ls -la "$OUT" | awk '{print $5" bytes  "$9}'
