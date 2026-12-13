@@ -25,6 +25,7 @@ python3 tools/build_app.py "$REPO/list-gheimat.html" "$WEBROOT/app.html" || FAIL
 
 step '۲) تست واحد (Node — بدون مرورگر)'
 node tests/unit/test_units.js || FAIL=1
+node tests/unit/test_merge.js || FAIL=1
 
 step '۲.۵) تست واحد موتور محلی (Go + race detector — SQLite/فایل/مهاجرت/بکاپ/سرور)'
 GO_BIN="${GO_BIN:-go}"

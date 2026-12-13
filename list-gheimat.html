@@ -814,16 +814,17 @@ body.printonly .print-hint{position:fixed;bottom:14px;left:50%;transform:transla
     <span>داده‌های شما محفوظ است؛ تغییرات ذخیره‌شده بعد از برقراری اتصال خودکار ارسال می‌شود. نیازی به بازکردن دوبارهٔ EXE نیست.</span>
   </div>
 
-  <!-- چندکاربره (حالت سرور): تعارض ویرایش (بخش ۱۰.۴) -->
+  <!-- چندکاربره (حالت سرور): تعارض ویرایش — ادغام سه‌طرفه (مأموریت ۳.۱) -->
   <div class="backdrop" id="conflictBack" hidden>
     <div class="modal" style="width:470px">
       <div class="modal-head"><h3 class="m-title">تغییرات دیگری ذخیره شده است</h3></div>
       <div class="modal-body"><p class="m-msg" style="font-size:13.5px;line-height:2.1;color:#374151">
         داده‌های مشترک روی سرور توسط کاربر دیگری تازه‌تر ذخیره شده است. برای جلوگیری از حذف ناخواستهٔ تغییرات او، ذخیرهٔ شما متوقف شد.
+        «ادغام و ذخیرهٔ دوباره» تغییرات هر دو طرف را با هم ترکیب می‌کند؛ مواردی که هر دو تغییر داده‌اید جدا فهرست و انتخابی می‌شوند.
       </p></div>
       <div class="modal-foot">
         <button class="btn btn-primary" id="conflictTake">بارگذاری آخرین نسخه</button>
-        <button class="btn btn-outline" id="conflictRetry">ذخیرهٔ دوبارهٔ من</button>
+        <button class="btn btn-outline" id="conflictRetry">ادغام و ذخیرهٔ دوباره</button>
         <button class="btn btn-ghost" id="conflictKeep">بعداً</button>
       </div>
     </div>
@@ -2733,15 +2734,23 @@ var LGStore = (function (g) {
   };
 
   /* ---------- خواندن state ---------- */
-  /* خروجی: state تاییدشده یا null (بدون دادهٔ قبلی) — نسخهٔ هم‌زمانی در st.stateRevision */
+  /* خروجی: state تاییدشده یا null (بدون دادهٔ قبلی) — نسخهٔ هم‌زمانی در st.stateRevision
+     (مأموریت ۳.۱) st.baseState = نمای مرجع «آخرین نسخهٔ مورد توافق» برای ادغام سه‌طرفه
+     هنگام تعارض: تغییرات من و دیگری نسبت به همین پایه محاسبه می‌شود. */
   st.stateRevision = -1;
+  st.baseState = null;
+  st.cloneState = function (s) {
+    try { return JSON.parse(JSON.stringify(s)); } catch (e) { return null; }
+  };
   st.load = function () {
     if (st.mode === 'engine') {
       return api('GET', 'api/state').then(function (res) {
         if (typeof res.revision === 'number') st.stateRevision = res.revision;
-        if (!res || !res.state) return null;
+        if (!res || !res.state) { st.baseState = null; return null; }
         var out = VAL.validateState(res.state);
-        return out.ok ? out.state : null;   /* دفاع در عمق: موتور هم اعتبارسنجی کرده */
+        if (!out.ok) return null;   /* دفاع در عمق: موتور هم اعتبارسنجی کرده */
+        st.baseState = st.cloneState(out.state);
+        return out.state;
       });
     }
     /* حالت محلی — منطق دقیقاً همان نسخهٔ قبل */
@@ -2774,6 +2783,8 @@ var LGStore = (function (g) {
       }
       return api('PUT', 'api/state', body).then(function (res) {
         if (res && typeof res.revision === 'number') st.stateRevision = res.revision;
+        /* (مأموریت ۳.۱) ذخیرهٔ موفق = توافق جدید؛ نمای مرجع ادغام تازه شود */
+        st.baseState = st.cloneState(s);
         return true;
       });
     }
@@ -4500,8 +4511,10 @@ var LG_AUTH = (function () {
     var chip = document.createElement('div');
     chip.className = 'account';
     chip.id = 'accountChip';
+    /* (مأموریت ۵ — XSS) نام نمایشی و نام کاربری از دیتابیس/درخواست می‌آیند؛
+       هرگز HTML قابل اعتماد نیستند — Escape کامل */
     chip.innerHTML =
-      '<button class="acc-btn" id="accBtn">' + (st.user.displayName || st.user.username) +
+      '<button class="acc-btn" id="accBtn">' + escA(st.user.displayName || st.user.username) +
       ' <span class="acc-role">' + escA(st.user.roleName) + '</span> ▾</button>' +
       '<div class="acc-menu" id="accMenu" hidden>' +
       '<div class="acc-me">' + escA(st.user.username) + ' — نقش: ' + escA(st.user.roleName) + '</div>' +
@@ -4595,37 +4608,240 @@ var LG_AUTH = (function () {
     });
   }
 
-  /* ---------------- تعارض ویرایش (بخش ۱۰.۴) ---------------- */
+  /* ---------------- تعارض ویرایش — ادغام سه‌طرفه (مأموریت ۳.۱) ----------------
+   *
+   * «ذخیرهٔ دوبارهٔ من» دیگر نسخهٔ قدیمی را کورکورانه روی دادهٔ دیگران نمی‌نویسد.
+   *
+   * الگوریتم: base = آخرین نسخهٔ مورد توافق (LGStore.baseState)، mine = state
+   * جاری این صفحه، theirs = آخرین state سرور. برای هر رکورد/فیلد:
+   *   - فقط یکی تغییر داده → همان تغییر برنده (ادغام خودکار)
+   *   - هیچ‌کدام تغییر نداده → مقدار base
+   *   - هر دو تغییر داده → تعارض واقعی؛ کاربر بخش‌های درگیر را می‌بیند و برای
+   *     هر بخش «نسخهٔ من» یا «نسخهٔ همکار» را انتخاب می‌کند (ادغام کنترل‌شده).
+   * هیچ دادهٔ ذخیره‌شده‌ای بدون هشدار روشن حذف نمی‌شود. */
+
+  function sameJSON(a, b) {
+    try { return JSON.stringify(a) === JSON.stringify(b); } catch (e) { return false; }
+  }
+
+  /* ادغام دو مجموعه رکورد (products/categories) بر پایهٔ base */
+  function mergeRecords(baseList, myList, theirList, key, label, conflicts, auto) {
+    var out = [], seen = {};
+    var baseMap = {}, myMap = {}, theirMap = {};
+    (baseList || []).forEach(function (r) { baseMap[r[key]] = r; });
+    (myList || []).forEach(function (r) { myMap[r[key]] = r; });
+    (theirList || []).forEach(function (r) { theirMap[r[key]] = r; });
+    var ids = {};
+    Object.keys(baseMap).concat(Object.keys(myMap), Object.keys(theirMap)).forEach(function (id) { ids[id] = true; });
+    Object.keys(ids).forEach(function (id) {
+      var b = baseMap[id], m = myMap[id], t = theirMap[id];
+      if (m && t) {
+        if (sameJSON(m, t)) { out.push(m); seen[id] = true; return; }
+        if (sameJSON(b, m)) { out.push(t); seen[id] = true; auto.push(label + ' «' + (t.name || id) + '» توسط همکار'); return; }
+        if (sameJSON(b, t)) { out.push(m); seen[id] = true; auto.push(label + ' «' + (m.name || id) + '» توسط شما'); return; }
+        /* هر دو تغییر داده‌اند */
+        conflicts.push({ section: label, id: id, name: (m.name || t.name || id) });
+        out.push(null); /* جای‌نگهدار — با انتخاب کاربر پر می‌شود */
+        return;
+      }
+      if (m && !t) {
+        if (b && sameJSON(b, m)) return; /* من دست نزده‌ام و او حذف کرده → حذف */
+        out.push(m); seen[id] = true; auto.push(label + ' «' + (m.name || id) + '» (جدید/ویرایش شما)'); return;
+      }
+      if (t && !m) {
+        if (b && sameJSON(b, t)) return; /* او دست نزده و من حذف کرده‌ام → حذف */
+        out.push(t); seen[id] = true; auto.push(label + ' «' + (t.name || id) + '» (جدید/ویرایش همکار)'); return;
+      }
+      /* هر دو حذف کرده‌اند → حذف */
+    });
+    return { out: out, seen: seen };
+  }
+
+  /* ادغام فیلد به فیلد یک شیء (company/settings) */
+  function mergeFields(baseO, myO, theirO, label, conflicts, auto) {
+    var out = {}, keys = {};
+    Object.keys(baseO || {}).concat(Object.keys(myO || {}), Object.keys(theirO || {})).forEach(function (k) { keys[k] = true; });
+    Object.keys(keys).forEach(function (k) {
+      var b = (baseO || {})[k], m = (myO || {})[k], t = (theirO || {})[k];
+      if (sameJSON(m, t)) { out[k] = m; return; }
+      if (sameJSON(b, m)) { if (t !== undefined) auto.push(label + ': ' + k + ' توسط همکار'); out[k] = t; return; }
+      if (sameJSON(b, t)) { if (m !== undefined) auto.push(label + ': ' + k + ' توسط شما'); out[k] = m; return; }
+      conflicts.push({ section: label, id: k, name: k });
+      out[k] = undefined; /* با انتخاب کاربر پر می‌شود */
+    });
+    return out;
+  }
+
+  /* ساخت state ادغام‌شده با انتخاب‌های کاربر برای بخش‌های درگیر */
+  function buildMergedState(base, mine, theirs, choices) {
+    var conflicts = [], auto = [];
+    var merged = {
+      v: Math.max(mine.v || 1, theirs.v || 1),
+      company: {}, settings: {}, categories: [], products: [],
+      meta: mine.meta || theirs.meta || {},
+    };
+    /* محصولات و دسته‌ها */
+    var cats = mergeRecords(base.categories, mine.categories, theirs.categories, 'id', 'دسته‌بندی', conflicts, auto);
+    var prods = mergeRecords(base.products, mine.products, theirs.products, 'id', 'محصول', conflicts, auto);
+    merged.categories = cats.out.filter(function (r) { return r; });
+    merged.products = prods.out.filter(function (r) { return r; });
+    /* شرکت و تنظیمات */
+    merged.company = mergeFields(base.company || {}, mine.company || {}, theirs.company || {}, 'اطلاعات شرکت', conflicts, auto);
+    merged.settings = mergeFields(base.settings || {}, mine.settings || {}, theirs.settings || {}, 'تنظیمات/قالب', conflicts, auto);
+
+    /* اعمال انتخاب کاربر روی بخش‌های درگیر */
+    conflicts.forEach(function (c) {
+      var pick = choices[c.section] || 'mine';
+      if (c.section === 'محصول') {
+        var src = pick === 'mine' ? mine.products : theirs.products;
+        var rec = (src || []).filter(function (r) { return r.id === c.id; })[0];
+        if (rec) merged.products.push(rec);
+      } else if (c.section === 'دسته‌بندی') {
+        var src = pick === 'mine' ? mine.categories : theirs.categories;
+        var rec = (src || []).filter(function (r) { return r.id === c.id; })[0];
+        if (rec) merged.categories.push(rec);
+      } else {
+        var src = pick === 'mine' ? (mine[c.section === 'اطلاعات شرکت' ? 'company' : 'settings'])
+                                 : (theirs[c.section === 'اطلاعات شرکت' ? 'company' : 'settings']);
+        if (src && src[c.id] !== undefined) {
+          if (c.section === 'اطلاعات شرکت') merged.company[c.id] = src[c.id];
+          else merged.settings[c.id] = src[c.id];
+        }
+      }
+    });
+    return { merged: merged, conflicts: conflicts, auto: auto };
+  }
+
   function handleConflict(latestRevision) {
     var back = document.getElementById('conflictBack');
     if (!back) return;
     back.hidden = false;
+
     document.getElementById('conflictTake').onclick = function () {
       back.hidden = true;
       location.reload(); /* آخرین نسخه از سرور + شروع تمیز */
     };
+
+    /* «ادغام و ذخیرهٔ دوباره» (مأموریت ۳.۱): تغییرات هر دو طرف با هم ادغام می‌شود؛
+       پذیرفتن Revision جدید به‌تنهایی مجوز بازنویسی اطلاعات قدیمی نیست. */
     document.getElementById('conflictRetry').onclick = function () {
-      back.hidden = true;
-      if (window.LGStore && typeof latestRevision === 'number') {
-        window.LGStore.stateRevision = latestRevision; /* نسخهٔ جدید را بپذیر و دوباره ذخیره کن */
-      }
-      if (window.persist) window.persist();
+      api('GET', 'api/state').then(function (res) {
+        back.hidden = true;
+        var S = window.LGStore;
+        if (!res || !res.state || !S || !S.baseState || !window.state) {
+          /* پایه‌ای برای ادغام نیست (مثلاً اولین بار) → انتخاب صریح و هشدار روشن */
+          showNoBaseWarning(latestRevision);
+          return;
+        }
+        var base = S.baseState;
+        var mine = window.state;
+        var theirsRaw = res.state;
+        var vres = window.PriceValidate.validateState(theirsRaw);
+        if (!vres.ok) { location.reload(); return; }
+        var theirs = vres.state;
+        var build = function (choices) { return buildMergedState(base, mine, theirs, choices); };
+        var first = build({});
+        if (first.conflicts.length === 0) {
+          applyMerged(first, latestRevision);
+          return;
+        }
+        /* تعارض واقعی → نمایش رکوردهایی که هر دو تغییر داده‌اند + انتخاب کنترل‌شده */
+        showConflictResolution(first, build, latestRevision);
+      }).catch(function () { /* سرور در دسترس نیست → همان دیالوگ بماند */ back.hidden = false; });
     };
     document.getElementById('conflictKeep').onclick = function () { back.hidden = true; };
   }
 
-  /* ---------------- بنر دادهٔ مشترک (بخش ۱۰.۳ — Polling سبک) ---------------- */
+  /* اعمال state ادغام‌شده و ذخیره با Revision جدید */
+  function applyMerged(build, latestRevision) {
+    var S = window.LGStore;
+    if (typeof latestRevision === 'number') S.stateRevision = latestRevision;
+    window.state = build.merged;
+    if (window.renderAll) renderAll();
+    if (build.auto && build.auto.length && window.toast) {
+      toast('ادغام شد: ' + build.auto.slice(0, 3).join('، ') + (build.auto.length > 3 ? '…' : ''), 'ok', 4500);
+    }
+    if (window.persist) window.persist();
+  }
+
+  /* دیالوگ تعارض واقعی: بخش‌های درگیر + انتخاب نسخه در هر بخش (مأموریت ۳.۱) */
+  function showConflictResolution(build, buildWith, latestRevision) {
+    var bySection = {};
+    build.conflicts.forEach(function (c) {
+      (bySection[c.section] = bySection[c.section] || []).push(c.name);
+    });
+    var rows = Object.keys(bySection).map(function (sec) {
+      var names = bySection[sec].slice(0, 6).join('، ') + (bySection[sec].length > 6 ? '…' : '');
+      return '<tr><td>' + escA(sec) + '</td><td>' + escA(names) + '</td>' +
+        '<td class="cf-choice" data-section="' + escA(sec) + '">' +
+        '<label><input type="radio" name="cf-' + escA(sec) + '" value="mine" checked> نسخهٔ من</label> ' +
+        '<label><input type="radio" name="cf-' + escA(sec) + '" value="theirs"> نسخهٔ همکار</label></td></tr>';
+    }).join('');
+    var autoNote = build.auto.length
+      ? '<p class="m-msg" style="font-size:12.5px;color:#059669">ادغام خودکار: ' + escA(build.auto.slice(0, 4).join('؛ ')) + (build.auto.length > 4 ? '…' : '') + '</p>'
+      : '';
+    dlg('تعارض واقعی — تعیین تکلیف بخش‌های درگیر',
+      autoNote +
+      '<p class="m-msg" style="font-size:13px">هر دو شما این موارد را تغییر داده‌اید. برای هر بخش انتخاب کنید کدام نسخه نگه داشته شود — بقیهٔ تغییراتِ بدون تعارض، خودکار ادغام شده‌اند:</p>' +
+      '<table class="admin-tbl"><thead><tr><th>بخش</th><th>موارد درگیر</th><th>انتخاب</th></tr></thead><tbody>' + rows + '</tbody></table>',
+      function (root) {
+        /* دکمهٔ ذخیره داخل همین ریشه ساخته و بسته می‌شود تا ترتیب ساخت تضمین شود */
+        var acts = document.createElement('div');
+        acts.className = 'dlg-actions';
+        acts.innerHTML = '<button class="btn btn-primary" id="cfSave">ادغام و ذخیره</button>';
+        root.querySelector('.modal-body').appendChild(acts);
+        acts.querySelector('#cfSave').addEventListener('click', function () {
+          var choices = {};
+          root.querySelectorAll('.cf-choice').forEach(function (td) {
+            var sec = td.dataset.section;
+            var sel = td.querySelector('input:checked');
+            if (sel) choices[sec] = sel.value;
+          });
+          var final = buildWith(choices);
+          root.remove();
+          applyMerged(final, latestRevision);
+        });
+      });
+  }
+
+  /* بدون پایهٔ ادغام: بازنویسی فقط با هشدار روشن و تصمیم صریح (مأموریت ۳.۱) */
+  function showNoBaseWarning(latestRevision) {
+    dlg('بازنویسی داده‌های همکار',
+      '<p class="m-msg" style="color:#b91c1c">ادغام خودکار برای این وضعیت ممکن نیست (پایهٔ مقایسه در این نشست موجود نیست).</p>' +
+      '<p class="m-msg" style="font-size:13px">اگر ادامه دهید، تغییرات ذخیره‌شدهٔ همکار شما روی سرور <b>جایگزین</b> می‌شود و قابل بازگشت نیست. پیشنهاد: «بارگذاری آخرین نسخه» و اعمال دوبارهٔ تغییرات.</p>' +
+      '<div class="dlg-actions"><button class="btn btn-ghost" id="nbCancel">انصراف</button>' +
+      '<button class="btn btn-danger" id="nbForce">بازنویسی با مسئولیت خودم</button></div>',
+      function (root) {
+        root.querySelector('#nbCancel').addEventListener('click', function () { root.remove(); });
+        root.querySelector('#nbForce').addEventListener('click', function () {
+          root.remove();
+          var S = window.LGStore;
+          if (typeof latestRevision === 'number') S.stateRevision = latestRevision;
+          if (window.persist) window.persist();
+        });
+      });
+  }
+
+  /* ---------------- بنر دادهٔ مشترک بر پایهٔ Revision (مأموریت ۳.۴) ----------------
+   * تشخیص تغییرات دیگران از روی «شمارهٔ نسخهٔ سرور» است، نه تعداد رکوردها؛
+   * تغییر قیمت/توضیحات/تنظیمات/شرکت هم دیده می‌شود. Polling اضافه‌ای لازم نیست:
+   * همان نبض /api/health موجود (هر ۴ ثانیه) Revision را هم می‌آورد. */
   function watchSharedData() {
     var S = window.LGStore;
     if (!S || !S.watchEngine) return;
-    var knownProducts = null;
+    var knownRevision = null;
     var check = function (info) {
-      if (!info || !info.counts || !window.state) return;
-      if (knownProducts === null) { knownProducts = info.counts.products; return; }
-      if (info.counts.products !== knownProducts && info.counts.products !== window.state.products.length) {
-        knownProducts = info.counts.products;
-        var b = document.getElementById('sharedBar');
-        if (b) b.hidden = false;
+      if (!info || typeof info.revision !== 'number') return;
+      if (knownRevision === null) { knownRevision = info.revision; return; }
+      if (info.revision !== knownRevision) {
+        var mine = (typeof S.stateRevision === 'number') ? S.stateRevision : -2;
+        knownRevision = info.revision;
+        /* نسخهٔ سرور از نسخهٔ محلی ما جلو زده → کسی دیگر ذخیره کرده است.
+           اگر خودمان همین الان ذخیره کردیم، stateRevision هم تازه شده و بنری نمایش داده نمی‌شود. */
+        if (info.revision !== mine) {
+          var b = document.getElementById('sharedBar');
+          if (b) b.hidden = false;
+        }
       }
     };
     S.watchEngine(function (status, info) { if (status === 'connected') check(info); });
