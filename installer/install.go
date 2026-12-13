@@ -220,24 +220,56 @@ func runInstall(silent bool) int {
                 }
         }
 
-        /* ۱۰) Uninstall.exe = خودِ نصاب (برای «افزودن/حذف برنامه‌ها») */
+        /* ۱۰) (مأموریت ۷.۲) Uninstall.exe = خودِ نصاب (برای «افزودن/حذف
+           برنامه‌ها»). شکست کپی = نصب ناقص: کاربر بعداً نمی‌تواند برنامه را
+           از مسیر استاندارد حذف کند → نصب ادامه نمی‌یابد و Rollback می‌شود. */
         if self, err := os.Executable(); err == nil {
                 dst := filepath.Join(root, "Uninstall.exe")
-                if err := copyFile(self, dst, 0o755); err != nil {
-                        logf("کپی Uninstall.exe ناموفق: %v", err)
+                var err error
+                if failUninstallerCopy != nil {
+                        err = failUninstallerCopy()
                 } else {
-                        logf("Uninstall.exe نوشته شد")
+                        err = copyFile(self, dst, 0o755)
                 }
+                if err != nil {
+                        logf("== توقف نصب: کپی Uninstall.exe ناموفق: %v", err)
+                        rollbackInstall(app, rollbackDir, hadOld)
+                        notify(silent, "نصب ناقص متوقف شد",
+                                "کپی فایل حذفِ برنامه (Uninstall.exe) ناموفق بود؛ برای جلوگیری از نصبِ " +
+                                        "ناقص، نصب متوقف شد و فایل‌های قبلی بازگردانده شدند.\n" +
+                                        "داده‌های شما دست‌نخورده است.\nجزئیات:\n"+err.Error(), false)
+                        return 10
+                }
+                logf("Uninstall.exe نوشته شد")
         }
 
-        /* ۱۱) رجیستری (HKCU — بدون دسترسی مدیر) */
-        if err := writeUninstallEntry(root, AppVersion); err != nil {
-                logf("هشدار: ثبت رجیستری ناموفق: %v", err)
+        /* ۱۱) (مأموریت ۷.۲) ثبت رجیستری — شکست ثبت یعنی برنامه در
+           «افزودن/حذف برنامه‌های ویندوز» دیده نمی‌شود؛ بی‌صدا رد کردن ممنوع. */
+        var regErr error
+        if failRegistryEntry != nil {
+                regErr = failRegistryEntry()
+        } else {
+                regErr = writeUninstallEntry(root, AppVersion)
+        }
+        if regErr != nil {
+                err := regErr
+                logf("== توقف نصب: ثبت رجیستری ناموفق: %v", err)
+                _ = deleteUninstallEntry() /* نصفه‌نیمه نماند */
+                rollbackInstall(app, rollbackDir, hadOld)
+                notify(silent, "نصب ناقص متوقف شد",
+                        "ثبت برنامه در ویندوز (رجیستری Uninstall) ناموفق بود؛ برای جلوگیری از " +
+                                "نصب ناقص، نصب متوقف شد و فایل‌های قبلی بازگردانده شدند.\n" +
+                                "داده‌های شما دست‌نخورده است.\nجزئیات:\n"+err.Error()+"\n\n"+
+                                "راه حذف جایگزین در صورت تکرار: پوشهٔ برنامه را دستی حذف کنید:\n"+root, false)
+                return 10
         }
 
-        /* ۱۲) میان‌برها — با آرگومان --data صریح مسیر مرجع */
-        if err := createShortcuts(root); err != nil {
-                logf("هشدار: ساخت میان‌برها ناموفق: %v", err)
+        /* ۱۲) میان‌برها — با آرگومان --data صریح مسیر مرجع (در محیط تست/لینوکس
+           مخصوص ویندوز است و «غیرقابل‌اعمال» تلقی می‌شود — نه شکست) */
+        if !shortcutsStubbed {
+                if err := createShortcuts(root); err != nil {
+                        logf("هشدار: ساخت میان‌برها ناموفق: %v", err)
+                }
         }
 
         logf("%s کامل شد — %s", mode, root)
@@ -266,6 +298,32 @@ func runInstall(silent bool) int {
         }
         return 0
 }
+
+/* rollbackInstall — (مأموریت ۷.۲) بازگرداندن نسخهٔ قبلی پس از شکست
+مرحلهٔ حذف/رجیستری؛ Data مرجع بیرون از پوشهٔ برنامه است و دست نمی‌خورد. */
+func rollbackInstall(app, rollbackDir string, hadOld bool) {
+        if !hadOld {
+                _ = os.RemoveAll(app) /* نصب تازه: فقط فایل‌های نیمه‌نصب حذف می‌شوند */
+                return
+        }
+        if err := os.RemoveAll(app); err != nil {
+                logf("هشدار: حذف فایل‌های نیمه‌نصب: %v", err)
+        }
+        if err := copyTreeFull(rollbackDir, app); err != nil {
+                logf("بازگردانی نسخهٔ قبلی ناموفق: %v", err)
+        } else {
+                logf("نسخهٔ قبلی برنامه بازگردانده شد")
+        }
+}
+
+/* (مأموریت ۷.۲) نقاط تزریق شکست تست: کپی Uninstall.exe و ثبت رجیستری
++ نشانهٔ محیط تست (میان‌بر = مخصوص ویندوز) */
+var (
+        failUninstallerCopy func() error /* شبیه‌سازی شکست کپی Uninstall.exe */
+        failRegistryEntry   func() error /* شبیه‌سازی شکست ثبت رجیستری */
+        shortcutsStubbed     bool        /* تست: مرحلهٔ میان‌برها رد شد */
+        cleanupHelperStubbed bool       /* تست: Helper پاک‌سازی واقعی اجرا نشود */
+)
 
 /* markerFailed — (مأموریت ۱۰.۲/۱۰.۳) نشانهٔ مسیر نوشته نشد:
 نسخهٔ قبلی برنامه بازگردانده می‌شود و نصب متوقف؛ نصبِ ناقصِ بدون

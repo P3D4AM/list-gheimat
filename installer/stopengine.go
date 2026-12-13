@@ -6,7 +6,10 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"time"
 )
 
@@ -64,11 +67,48 @@ func engineAlive(dataPath string) bool {
 
 	تصویر نام (taskkill /IM) هرگز استفاده نمی‌شود تا نسخه‌های پرتابلِ
 	در حال اجرای کاربر آسیب نبینند.
+
+(بخش ۷.۴ مأموریت Uninstaller) پیش از پایان اجباری، «مالکیت» فرایند بررسی
+می‌شود: قفل کهنه می‌تواند به PID بازیافت‌شدهٔ فرایندی دیگر اشاره کند —
+چنین فرایندی هرگز Kill نمی‌شود.
 */
 func killEngineFromLock(dataPath string) error {
 	l, err := readLock(dataPath)
 	if err != nil {
 		return err
 	}
+	if !pidBelongsToInstall(l.PID) {
+		return fmt.Errorf("PID %d به موتور این نصب تعلق ندارد (قفل کهنه؟) — پایان اجباری انجام نشد", l.PID)
+	}
 	return killPID(l.PID)
+}
+
+/* pidBelongsToInstall — آیا این PID واقعاً ListGheimatِ همین نصب است؟
+(در ویندوز مسیر تصویر فرایند بررسی می‌شود؛ در محیط تست/لینوکس TRUE تا
+تست‌های تزریق، مسیر را عوض نکنند.) */
+func pidBelongsToInstall(pid int) bool {
+	if runtime.GOOS != "windows" {
+		return true
+	}
+	if pid <= 0 {
+		return false
+	}
+	out, err := exec.Command("powershell.exe", "-NoProfile", "-Command",
+		fmt.Sprintf("(Get-Process -Id %d -ErrorAction SilentlyContinue).Path", pid)).Output()
+	if err != nil {
+		return false /* فرایند نیست */
+	}
+	exePath := strings.TrimSpace(string(out))
+	if exePath == "" {
+		return false
+	}
+	app, err := appDir()
+	if err != nil {
+		return false
+	}
+	rel, relErr := filepath.Rel(app, exePath)
+	if relErr != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return false /* تصویر فرایند بیرون از پوشهٔ برنامهٔ همین نصب است */
+	}
+	return true
 }

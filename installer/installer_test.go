@@ -82,6 +82,17 @@ func fakeInstallRoot(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	t.Setenv("LOCALAPPDATA", dir)
+	/* در لینوکس رجیستری/میان‌بر مخصوص ویندوز است — در تست منطق فایل،
+	   این دو مرحله «غیرقابل‌اعمال» تلقی می‌شوند (مأموریت ۷.۲: تزریق تست) */
+	oldReg, oldShort := failRegistryEntry, shortcutsStubbed
+	failRegistryEntry = func() error { return nil }
+	shortcutsStubbed = true
+	cleanupHelperStubbed = true
+	t.Cleanup(func() {
+		failRegistryEntry = oldReg
+		shortcutsStubbed = oldShort
+		cleanupHelperStubbed = false
+	})
 	return filepath.Join(dir, InstallSubDir)
 }
 

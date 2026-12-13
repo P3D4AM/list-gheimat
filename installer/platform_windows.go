@@ -67,8 +67,11 @@ func writeUninstallEntry(dir, version string) error {
 		{"Publisher", "List Gheimat (github.com/P3D4AM/list-gheimat)", 0, registry.SZ},
 		{"DisplayIcon", exe, 0, registry.SZ},
 		{"InstallLocation", dir, 0, registry.SZ},
-		{"UninstallString", `"` + un + `" /uninstall`, 0, registry.SZ},
-		{"QuietUninstallString", `"` + un + `" /uninstall /silent`, 0, registry.SZ},
+		/* (بخش ۷.۱) قرارداد یکسان با flag استاندارد Go: --uninstall —
+		   UninstallString و QuietUninstallString هر دو اصلاح شدند؛ برنامه
+		   هم‌زمان شکل قدیمی /uninstall را می‌پذیرد (رجیستری‌های موجود). */
+		{"UninstallString", `"` + un + `" --uninstall`, 0, registry.SZ},
+		{"QuietUninstallString", `"` + un + `" --uninstall --silent`, 0, registry.SZ},
 		{"NoModify", "", 1, registry.DWORD},
 		{"NoRepair", "", 1, registry.DWORD},
 		{"URLInfoAbout", "https://github.com/P3D4AM/list-gheimat", 0, registry.SZ},
@@ -244,3 +247,56 @@ func notify(silent bool, title, text string, info bool) {
 }
 
 var _ = unsafe.Pointer(nil)
+
+/* ---------- (بخش ۷ مأموریت Uninstaller) ---------- */
+
+/* confirm — پرس‌وجوی بله/خیر تعاملی (پنجرهٔ گرافیکی ویندوز) */
+func confirm(silent bool, title, text string) bool {
+	if silent {
+		return true /* حالت Silent: مسیر اتوماسیون — تأیید از پرچم --yes می‌آید */
+	}
+	t, _ := windows.UTF16PtrFromString(text)
+	c, _ := windows.UTF16PtrFromString(title)
+	r, _, _ := procMessageBoxW.Call(0, uintptr(unsafe.Pointer(t)), uintptr(unsafe.Pointer(c)),
+		0x00000004 /* MB_YESNO */ |0x00000040 /* MB_ICONINFORMATION */ |0x00010000 /* MB_SETFOREGROUND */)
+	return r == 6 /* IDYES */
+}
+
+var procMessageBoxW = windows.NewLazySystemDLL("user32.dll").NewProc("MessageBoxW")
+
+/* removeShortcutsChecked — حذف میان‌برها با گزارش خطا (به‌جای بی‌صدا) */
+func removeShortcutsChecked() error {
+	desk, err1 := desktopDir()
+	start, err2 := startMenuDir()
+	if err1 != nil || err2 != nil {
+		return fmt.Errorf("مسیر میان‌بر: %v / %v", err1, err2)
+	}
+	var first error = nil
+	for _, p := range []string{
+		filepath.Join(desk, "لیست قیمت‌ساز.lnk"),
+		filepath.Join(start, "List Gheimat"),
+	} {
+		if err := os.RemoveAll(p); err != nil && !os.IsNotExist(err) && first == nil {
+			first = err
+		}
+	}
+	return first
+}
+
+/* removeServiceIfInstalled — سرویس SCM در صورت نصب: حذف (نیازمند Administrator؛
+شکست صادقانه گزارش می‌شود تا نصب ناقص جا نماند) */
+func removeServiceIfInstalled() error {
+	out, err := exec.Command("sc", "query", "ListGheimat").Output()
+	if err != nil || len(out) == 0 {
+		return nil /* نصب نیست — چیزی برای حذف نیست */
+	}
+	if err := exec.Command("sc", "stop", "ListGheimat").Run(); err != nil {
+		/* در حال اجرا نبود یا توقف ناموفق — حذف همچنان تلاش می‌شود */
+		_ = err
+	}
+	time.Sleep(1200 * time.Millisecond)
+	if err := exec.Command("sc", "delete", "ListGheimat").Run(); err != nil {
+		return fmt.Errorf("سرویس نصب است اما حذفش ناموفق بود (پنجرهٔ Administrator؟): %v", err)
+	}
+	return nil
+}

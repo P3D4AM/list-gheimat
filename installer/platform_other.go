@@ -24,7 +24,10 @@ func localAppData() (string, error) {
 func writeUninstallEntry(dir, version string) error {
 	return fmt.Errorf("رجیستری فقط در ویندوز")
 }
-func deleteUninstallEntry() error { return fmt.Errorf("رجیستری فقط در ویندوز") }
+
+/* در لینوکس چیزی برای پاک‌سازی در رجیستری نیست — «غیرقابل‌اعمال» خطا نیست
+   (مأموریت ۷.۶: گزارش ناقص فقط برای شکست واقعی) */
+func deleteUninstallEntry() error { return nil }
 
 func createShortcuts(dir string) error { return fmt.Errorf("میان‌بر فقط در ویندوز") }
 func removeShortcuts(dir string)       {}
@@ -35,8 +38,10 @@ func spawnHidden(name string, args ...string) error {
 func spawnHiddenDetached(exe string, args ...string) error { return spawnHidden(exe, args...) }
 
 /* در لینوکس PID خارجی معنا ندارد — فقط تست منطق فایل اجرا می‌شود */
-func killPID(pid int) error     { return fmt.Errorf("kill فقط در ویندوز (pid=%d)", pid) }
-func deleteAutostartRun() error { return fmt.Errorf("رجیستری فقط در ویندوز") }
+func killPID(pid int) error { return fmt.Errorf("kill فقط در ویندوز (pid=%d)", pid) }
+
+/* همان قاعدهٔ بالا: در لینوکس کلید Run وجود ندارد */
+func deleteAutostartRun() error { return nil }
 
 func launchApp() error { return fmt.Errorf("اجرا فقط در ویندوز") }
 
@@ -66,3 +71,24 @@ func notify(silent bool, title, text string, info bool) {
 }
 
 var _ = filepath.Join
+
+/* ---------- (بخش ۷ مأموریت Uninstaller) — معادل‌های لینوکس/تست ---------- */
+
+/* confirm — در محیط تست/لینوکس پنجره گرافیکی نیست؛ Silent مسیر اصلی است.
+LG_TEST_CONFIRM=no در تست‌ها مسیر «لغو» را شبیه‌سازی می‌کند (بخش ۷.۵-۳). */
+func confirm(silent bool, title, text string) bool {
+	if silent {
+		return true
+	}
+	if os.Getenv("LG_TEST_CONFIRM") == "no" {
+		fmt.Println("### (لغو در تست)", title)
+		return false
+	}
+	fmt.Println("###", title)
+	fmt.Println(text)
+	return true /* در حالت تعاملیِ بدون GUI، «ادامه» — لغو فقط در ویندوز تعاملی */
+}
+
+func removeShortcutsChecked() error { return nil /* میان‌بر فقط در ویندوز */ }
+
+func removeServiceIfInstalled() error { return nil /* سرویس SCM فقط در ویندوز */ }
