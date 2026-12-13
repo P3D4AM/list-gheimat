@@ -262,6 +262,13 @@ async function exportPPTX() {
     var cur = state.settings.currency;
     var formatKey = currentCtxFormat();
     var st2 = await stateForExport();
+    /* فاز ۴ VISTORA (§۱۲): فاصلهٔ افقی/عمودی کارت‌ها — همان مقادیر پیش‌نمایش
+       (تم×قالب‌بندی × چگالی) برای PPTX به اینچ تبدیل می‌شود (px/96) */
+    var _tcfg = LGThemeCfg.effective(state, tpl.id, formatKey) || { surface: {} };
+    var _dn = (state.settings.preview && state.settings.preview.density) || 1;
+    var _baseGap = (tpl.spacing && tpl.spacing.blockGap) || 14;
+    var cardGapHin = ((_tcfg.surface.cardGapH != null ? _tcfg.surface.cardGapH : _baseGap) * _dn) / 96;
+    var cardGapVin = ((_tcfg.surface.cardGapV != null ? _tcfg.surface.cardGapV : _baseGap) * _dn) / 96;
     var pptx = new PptxGenJS();
     PptxBuilder.build(pptx, st2, {
       template: tpl,
@@ -273,6 +280,7 @@ async function exportPPTX() {
       layout: state.settings.layout === 'table' ? 'table' : (state.settings.layout === 'editorial' ? 'editorial' : 'cards'),
       docTitle: state.settings.docTitle,
       promo: (state.settings.preview && state.settings.preview.promo) || '',
+      cardGapH: cardGapHin, cardGapV: cardGapVin,
     });
     var buf = await pptx.write({ outputType: 'arraybuffer' });
     downloadBlob(new Uint8Array(buf), 'application/vnd.openxmlformats-officedocument.presentationml.presentation', exportBaseName('pptx'));

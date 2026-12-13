@@ -34,11 +34,17 @@ function buildRenderCtx() {
   var regions = T.resolveRegions(tpl, format, cfg && cfg.region ? cfg.region : null);
   var fs = Math.max(8, 13.5 * (tpl.fonts.scale || 1) * (pv.fontScale || 1));
   var dn = (pv.density || 1);
+  /* فاز ۴ VISTORA (§۱۲): فاصلهٔ مستقل افقی/عمودی کارت‌ها — از پیکربندی مؤثر
+     تم×قالب‌بندی؛ در نبود آن همان blockGap رجیستری تم (سازگار با دادهٔ قدیمی) */
+  var _su = (cfg && cfg.surface) || {};
+  var baseGap = (tpl.spacing && tpl.spacing.blockGap) || 14;
   return {
     tpl: tpl, format: format, layout: layout, f: f, pv: pv, regions: regions, cfg: cfg,
     pageW: f.w, pageH: f.h,
     fs: fs, dn: dn,
-    gap: (tpl.spacing.blockGap || 14) * dn,
+    gap: baseGap * dn,
+    gapH: (_su.cardGapH != null ? _su.cardGapH : baseGap) * dn,
+    gapV: (_su.cardGapV != null ? _su.cardGapV : baseGap) * dn,
     palette: tpl.palette,
     cardsPerRow: (tpl.cards && tpl.cards.perRow && tpl.cards.perRow[format]) || 1,
   };
@@ -48,7 +54,7 @@ function ctxCfg(ctx) {
   if (ctx.cfg) return ctx.cfg;
   return LGThemeCfg.defaultsFor(ctx.tpl.id, ctx.format) || {
     bg: { opacity: 1, fit: 'cover', zoom: 1, x: .5, y: .5 },
-    surface: { fill: '#ffffff', fillAlpha: .45, headFill: ctx.palette.primary, headText: ctx.palette.onPrimary, line: ctx.palette.band, lineW: 1, text: ctx.palette.text, radius: 10, zebra: true, zebraFill: ctx.palette.soft, rowGap: 0, rowH: 1, padX: 1 },
+    surface: { fill: '#ffffff', fillAlpha: .45, headFill: ctx.palette.primary, headText: ctx.palette.onPrimary, line: ctx.palette.band, lineW: 1, text: ctx.palette.text, radius: 10, zebra: true, zebraFill: ctx.palette.soft, rowGap: 0, rowH: 1, padX: 1, cardGapH: 14, cardGapV: 14 },
     table: { cols: null, widths: null, alignH: 'auto', alignV: 'middle', wrap: 'wrap', price: { highlight: true, color: ctx.palette.price, showOld: true, showOff: true, separator: true } },
     fonts: { family: 'vazirmatn', lh: 1.55, title: 1, head: 1, product: 1, price: 1, desc: 1, foot: 1, colorTitle: ctx.palette.primary, colorText: ctx.palette.text, colorPrice: ctx.palette.price, align: 'auto' },
   };
@@ -262,6 +268,7 @@ function runTableLayout(groups, ctx, api) {
         var el = document.createElement('div');
         el.className = 'mrow';
         el.setAttribute('data-pid', esc(p.id));
+        el.style.marginBottom = ctx.gapV + 'px'; /* فاز ۴ VISTORA (§۱۲): فاصلهٔ عمودی ردیف‌های کارتی موبایل */
         el.innerHTML = mrowHtml(p, n, ctx);
         api.content.appendChild(el);
         if (!fits(api.content)) {
@@ -376,7 +383,9 @@ function runCardsLayout(groups, ctx, api) {
       var rowEls = g.items.slice(i, i + per);
       var row = document.createElement('div');
       row.className = 'cards';
-      row.style.gap = ctx.gap + 'px';
+      /* فاصلهٔ مستقل افقی/عمودی (§۱۲) — longhand تا با RTL همیشه درست باشد */
+      row.style.columnGap = ctx.gapH + 'px';
+      row.style.rowGap = ctx.gapV + 'px';
       row.innerHTML = rowEls.map(function (p) { return cardHtml(p, ctx); }).join('');
       api.content.appendChild(row);
       if (!fits(api.content)) {
@@ -482,7 +491,7 @@ function runEditorialLayout(groups, ctx, api) {
       el.innerHTML = html;
       /* بلوک اتمیک: اگر جا نشد، هیچ‌بخشی از آن نصف نمی‌شود */
       var kids = Array.prototype.slice.call(el.children);
-      kids.forEach(function (k) { k.style.marginBottom = ctx.gap + 'px'; api.content.appendChild(k); });
+      kids.forEach(function (k) { k.style.marginBottom = ctx.gapV + 'px'; api.content.appendChild(k); });
       if (!fits(api.content)) {
         kids.forEach(function (k) { k.remove(); });
         api.nextPage();

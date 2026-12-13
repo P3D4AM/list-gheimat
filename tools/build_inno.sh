@@ -55,6 +55,7 @@ if [ -z "$ISCC_BIN" ]; then
 fi
 
 step "۱) پیلود نصاب (VISTORA.exe + README از بیلد رسمی)"
+mkdir -p "$PAYLOAD"
 rm -f "$PAYLOAD/VISTORA.exe" "$PAYLOAD/README.txt"
 cp "$VEXE" "$PAYLOAD/VISTORA.exe"
 cp "$VREADME" "$PAYLOAD/README.txt"

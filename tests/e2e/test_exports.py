@@ -156,6 +156,45 @@ print('XLSX-OK')
         ok(has_price, 'قیمت محصول در اسلایدها هست')
         ok('[Content_Types].xml' in names and 'ppt/presentation.xml' in names, 'ساختار OOXML کامل')
 
+        # ---------- PowerPoint: فاصلهٔ مستقل H/V کارت‌ها (فاز ۴ VISTORA §۱۲) ----------
+        # cardGapH=30px, cardGapV=20px (چگالی=۱) → gH=0.3125in, gV=0.20833in
+        # هندسهٔ مورد انتظار (a4l، کارتی): CW=(10-0.52-0.3125)/2، xR=10-0.26-CW، xL=0.26
+        import re as _re
+        page.evaluate("""()=>{
+          state.settings.format='a4l'; state.settings.mobile=false; state.settings.layout='cards';
+          LGThemeCfg.setVal(state, state.settings.template, 'a4l', 'surface.cardGapH', 30);
+          LGThemeCfg.setVal(state, state.settings.template, 'a4l', 'surface.cardGapV', 20);
+          renderDoc();
+        }""")
+        page.wait_for_timeout(400)
+        with page.expect_download(timeout=120_000) as dl:
+            page.click('#btnPPT')
+        pptx_g = OUT / 'e2e-export-gaps.pptx'
+        dl.value.save_as(str(pptx_g))
+        zg = zipfile.ZipFile(pptx_g)
+        card_slides = sorted([x for x in zg.namelist() if x.startswith('ppt/slides/slide') and x.endswith('.xml')])
+        sx = zg.read(card_slides[1]).decode('utf-8', 'ignore')  # اولین اسلاید کارتی (بعد از جلد)
+        shapes = [(round(int(x) / 914400, 4), round(int(y) / 914400, 4), round(int(cx) / 914400, 4))
+                  for x, y, cx in _re.findall(r'<a:off x="(\d+)" y="(\d+)"/><a:ext cx="(\d+)" cy="\d+"/>', sx)]
+        gH, gV = 30 / 96, 20 / 96
+        expW = round((10 - 0.52 - gH) / 2, 4)
+        expH = round(((5.625 - 0.72 - 0.185) - gV) / 2, 4)
+        expXR = round(10 - 0.26 - expW, 4)
+        expY2 = round(0.72 + expH + gV, 4)
+        cards = [s for s in shapes if abs(s[2] - expW) < 0.02]
+        ok(len(cards) >= 2, f'PPTX فاصله‌محور: ≥۲ کارت با عرض (فضا − فاصلهٔ H)/۲ = {expW} (یافت {[s[2] for s in shapes][:6]}…)')
+        ok(any(abs(c[0] - expXR) < 0.02 and abs(c[1] - 0.72) < 0.02 for c in cards),
+           f'کارت اول بالا-راست: x≈{expXR}, y≈0.72 (RTL حفظ شد) — {cards[:4]}')
+        ok(any(abs(c[0] - 0.26) < 0.02 and abs(c[1] - 0.72) < 0.02 for c in cards),
+           f'کارت دوم بالا-چپ: x≈0.26 — {cards[:4]}')
+        ok(any(abs(c[1] - expY2) < 0.02 for c in cards),
+           f'ردیف دوم با فاصلهٔ V: y≈{expY2} — {cards[:4]}')
+        # بازگردانی به پیش‌فرض برای ادامهٔ تست‌ها
+        page.evaluate("""()=>{
+          LGThemeCfg.resetFormat(state, state.settings.template, 'a4l');
+          renderDoc();
+        }""")
+
         # ---------- PNG: ابعاد کامل قالب‌بندی ----------
         print('== PNG (ابعاد رندر کامل) ==')
         def png_size(path):

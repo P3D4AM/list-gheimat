@@ -584,6 +584,10 @@ function renderThemeStudio() {
   html += stRange({ path: 'surface.rowGap', label: 'فاصلهٔ بین سطرها', min: R.rowGap[0], max: R.rowGap[1], step: 0.5, fmtKey: 'px' }, su.rowGap);
   html += stRange({ path: 'surface.rowH', label: 'ارتفاع سطرها', min: R.rowH[0], max: R.rowH[1], step: 0.05, fmtKey: 'x' }, su.rowH);
   html += stRange({ path: 'surface.padX', label: 'فاصلهٔ متن از لبهٔ خانه', min: R.padX[0], max: R.padX[1], step: 0.05, fmtKey: 'x' }, su.padX);
+  /* فاز ۴ VISTORA (§۱۲): فاصلهٔ مستقل افقی/عمودی کارت‌ها — فقط چیدمان کارتی/مجله‌ای */
+  html += stRange({ path: 'surface.cardGapH', label: 'فاصلهٔ افقی کارت‌ها', min: R.cardGapH[0], max: R.cardGapH[1], step: 1, fmtKey: 'px' }, su.cardGapH);
+  html += stRange({ path: 'surface.cardGapV', label: 'فاصلهٔ عمودی کارت‌ها', min: R.cardGapV[0], max: R.cardGapV[1], step: 1, fmtKey: 'px' }, su.cardGapV);
+  html += '<div class="st-hint">فاصلهٔ افقی/عمودی کارت‌ها مستقل از هم تنظیم می‌شود؛ «چگالی عناصر» (تنظیمات محتوا) همچنان به‌صورت ضریب روی هر دو اعمال می‌شود. این فاصله‌ها در چیدمان جدولی اثری ندارند (فاصلهٔ سطرهای جدول جدا است).</div>';
   html += '</div>';
 
   /* --- ساختار جدول --- */

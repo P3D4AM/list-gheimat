@@ -133,6 +133,7 @@ function defBase(o) {
       fill: (o && o.fill) || '#ffffff', fillAlpha: (o && o.fillAlpha != null) ? o.fillAlpha : 0.45,
       headFill: null, headText: null, line: null, lineW: 1, vlines: false,
       text: null, radius: 10, zebra: true, zebraFill: null, rowGap: 0, rowH: 1, padX: 1,
+      cardGapH: 14, cardGapV: 14,
     },
     table: {
       cols: null, widths: null, alignH: 'auto', alignV: 'middle', wrap: 'wrap',

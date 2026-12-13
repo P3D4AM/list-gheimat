@@ -392,6 +392,31 @@ ok(T.safe('occasion-yalda').id === 'yalda-night', 'safe با مهاجرت: شن�
   ok(Cfg.effective(st, 'nowruz', 'a4p').bg.opacity === 1, 'بعد از بازگردانی → پیش‌فرض تم');
 }
 
+/* فاز ۴ VISTORA (§۱۲): فاصلهٔ مستقل افقی/عمودی کارت‌ها — cardGapH/V */
+console.log('\n== ۱۰-پ) فاصلهٔ کارت‌ها (فاز ۴ VISTORA §۱۲) ==');
+{
+  const st = { settings: {} };
+  const d = Cfg.defaultsFor('nowruz', 'a4p');
+  ok(d.surface.cardGapH === 14 && d.surface.cardGapV === 14, 'پیش‌فرض فاصلهٔ کارت‌ها = ۱۴/۱۴');
+  ok(Cfg.effective(st, 'nowruz', 'a4p').surface.cardGapH === 14, 'مؤثر بدون تنظیم کاربر = پیش‌فرض');
+  ok(Cfg.setVal(st, 'nowruz', 'a4p', 'surface.cardGapH', 999) &&
+    st.settings.themeConfig.nowruz.a4p.surface.cardGapH === 40, 'cardGapH خارج از محدوده → سقف ۴۰');
+  ok(Cfg.setVal(st, 'nowruz', 'a4p', 'surface.cardGapV', -5) &&
+    st.settings.themeConfig.nowruz.a4p.surface.cardGapV === 0, 'cardGapV منفی → کف ۰');
+  ok(Cfg.setVal(st, 'nowruz', 'a4p', 'surface.cardGapH', 'junk') &&
+    st.settings.themeConfig.nowruz.a4p.surface.cardGapH === 14, 'ورودی غیرعددی → جایگزین امن (پیش‌فرض)');
+  ok(Cfg.setVal(st, 'nowruz', 'a4p', 'surface.cardGapV', 22) &&
+    Cfg.effective(st, 'nowruz', 'a4p').surface.cardGapV === 22, 'مقدار معتبر در پیکربندی مؤثر');
+  /* استقلال قالب‌بندی + استقلال تم‌ها */
+  ok(Cfg.effective(st, 'nowruz', 'a4l').surface.cardGapV === 14, 'قالب‌بندی دیگر مستقل (a4l = پیش‌فرض)');
+  Cfg.setVal(st, 'spring', 'a4p', 'surface.cardGapH', 7);
+  ok(Cfg.effective(st, 'spring', 'a4p').surface.cardGapH === 7 &&
+    Cfg.effective(st, 'nowruz', 'a4p').surface.cardGapH === 14, 'استقلال تم‌ها');
+  /* بازگردانی */
+  Cfg.resetFormat(st, 'nowruz', 'a4p');
+  ok(Cfg.effective(st, 'nowruz', 'a4p').surface.cardGapH === 14, 'بازگردانی قالب‌بندی → فاصلهٔ پیش‌فرض');
+}
+
 console.log('\n== ۱۱) ZipMini — فایل ZIP واقعی با راستی‌آزمایی پایتون ==');
 require(path.join(SRC, 'exporters', 'zip.js'));
 const Z = globalThis.ZipMini;
@@ -447,7 +472,7 @@ console.log('\n== ۱۲) اسکیمای v2 — settings قالب/قالب‌بن�
         nowruz: {
           a4p: {
             bg: { opacity: 2.5, zoom: 0.2, evil: 1 },
-            surface: { fill: 'javascript:alert(1)', fillAlpha: -2, vlines: 'yes' },
+            surface: { fill: 'javascript:alert(1)', fillAlpha: -2, vlines: 'yes', cardGapH: 18.5, cardGapV: 200 },
             table: { cols: ['zzz', 'price'], price: { showOld: 0 } },
             fonts: { family: 'hack-font', title: 99 },
             region: { x: -5, y: 9, w: 3, h: -1 },
@@ -470,6 +495,9 @@ console.log('\n== ۱۲) اسکیمای v2 — settings قالب/قالب‌بن�
   ok(slot.surface.fill === undefined, 'رنگ مخرب → حذف override');
   ok(slot.surface.fillAlpha === 0, 'شفافیت سطح منفی → ۰');
   ok(slot.surface.vlines === true, 'رشتهٔ نابولین → بولین (coerce) شد');
+  /* فاز ۴ VISTORA (§۱۲): مسیرهای جدید فاصلهٔ کارت‌ها از پاک‌سازی زنده می‌مانند + گیراندن */
+  ok(slot.surface.cardGapH === 18.5, 'cardGapH معتبر در اعتبارسنجی schema زنده ماند');
+  ok(slot.surface.cardGapV === 40, 'cardGapV خارج از محدوده در اعتبارسنجی → سقف ۴۰');
   ok(JSON.stringify(slot.table.cols) === JSON.stringify(['name', 'price']), 'ستون نامعتبر حذف شد');
   ok(slot.table.price.showOld === false, '۰ → false (نه حذف)');
   ok(slot.fonts.family === undefined, 'فونت ناشناخته ذخیره نشد');

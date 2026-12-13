@@ -55,6 +55,7 @@ var ThemeCfg = (function () {
   var R = {
     bgOpacity: [0, 1], bgZoom: [1, 3], bgPos: [0, 1],
     fillAlpha: [0, 1], lineW: [0, 4], radius: [0, 28], rowGap: [0, 8], rowH: [0.7, 1.6], padX: [0.5, 2],
+    cardGapH: [0, 40], cardGapV: [0, 40],
     scale: [0.7, 1.5], lh: [1.1, 2.2], region: [0.02, 0.98], sizeW: [0.3, 0.96], sizeH: [0.2, 0.92],
   };
   var FITS = ['cover', 'contain'];
@@ -177,6 +178,9 @@ var ThemeCfg = (function () {
     su.rowGap = r2(clamp(su.rowGap, R.rowGap[0], R.rowGap[1], 0));
     su.rowH = r2(clamp(su.rowH, R.rowH[0], R.rowH[1], 1));
     su.padX = r2(clamp(su.padX, R.padX[0], R.padX[1], 1));
+    /* فاز ۴ VISTORA (§۱۲): فاصلهٔ مستقل افقی/عمودی کارت‌ها — هر تم × هر قالب‌بندی */
+    su.cardGapH = r2(clamp(su.cardGapH, R.cardGapH[0], R.cardGapH[1], 14));
+    su.cardGapV = r2(clamp(su.cardGapV, R.cardGapV[0], R.cardGapV[1], 14));
     su.fill = hexColor(su.fill, '#ffffff');
     su.headFill = hexColor(su.headFill, '#333333');
     su.headText = hexColor(su.headText, '#ffffff');
@@ -261,6 +265,8 @@ var ThemeCfg = (function () {
       case 'surface.rowGap': node[key] = r2(clamp(value, R.rowGap[0], R.rowGap[1], 0)); break;
       case 'surface.rowH': node[key] = r2(clamp(value, R.rowH[0], R.rowH[1], 1)); break;
       case 'surface.padX': node[key] = r2(clamp(value, R.padX[0], R.padX[1], 1)); break;
+      case 'surface.cardGapH': node[key] = r2(clamp(value, R.cardGapH[0], R.cardGapH[1], 14)); break;
+      case 'surface.cardGapV': node[key] = r2(clamp(value, R.cardGapV[0], R.cardGapV[1], 14)); break;
       case 'surface.zebra': case 'surface.vlines': node[key] = !!value; break;
       case 'surface.fill': case 'surface.headFill': case 'surface.headText':
       case 'surface.line': case 'surface.text': case 'surface.zebraFill':

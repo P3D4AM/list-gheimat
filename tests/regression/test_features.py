@@ -486,20 +486,57 @@ def run():
         d = page.evaluate("()=>({u: !!state.settings.themeConfig['yalda-night'], eff: LGThemeCfg.effective(state,'yalda-night','a4p').bg.opacity})")
         ok(not d['u'] and d['eff'] == 1, 'دکمهٔ «بازگردانی کل تم» → حذف همهٔ تنظیمات کاربر', str(d))
 
+        # ---------- ۱۴-ب) فاصلهٔ مستقل افقی/عمودی کارت‌ها (فاز ۴ VISTORA §۱۲) ----------
+        page.evaluate("()=>{state.settings.format='a4p'; state.settings.layout='cards'; renderAll();}")
+        page.wait_for_timeout(300)
+        ok(page.locator('#themeStudio [data-path="surface.cardGapH"]').count() == 1 and
+           page.locator('#themeStudio [data-path="surface.cardGapV"]').count() == 1,
+           'استودیو: دو اسلایدر مستقل فاصلهٔ افقی/عمودی کارت‌ها')
+        g0 = page.evaluate("""() => {
+          const r = document.querySelector('#docRoot .cards');
+          const cs = getComputedStyle(r);
+          return { colGap: cs.columnGap, rowGap: cs.rowGap, per: r.style.getPropertyValue('--pcard-per') || (getComputedStyle(r).gridTemplateColumns.split(' ').length) };
+        }""")
+        ok(g0['colGap'] not in ('normal', '', '0px') and g0['rowGap'] not in ('normal', '', '0px'),
+           'گرید کارت‌ها فاصلهٔ واقعی دارد (پیش‌فرض)', str(g0))
+        # تغییر مستقل از UI → همان لحظه در DOM اعمال می‌شود
+        page.eval_on_selector('#themeStudio [data-path="surface.cardGapH"]',
+                              "el => { el.value = 30; el.dispatchEvent(new Event('input', {bubbles:true})); }")
+        page.eval_on_selector('#themeStudio [data-path="surface.cardGapV"]',
+                              "el => { el.value = 6; el.dispatchEvent(new Event('input', {bubbles:true})); }")
+        page.wait_for_timeout(600)
+        g1 = page.evaluate("""() => {
+          const r = document.querySelector('#docRoot .cards');
+          const cs = getComputedStyle(r);
+          return { eff: LGThemeCfg.effective(state, state.settings.template, 'a4p').surface,
+                   colGap: cs.columnGap, rowGap: cs.rowGap };
+        }""")
+        ok(abs(g1['eff']['cardGapH'] - 30) < 0.001 and abs(g1['eff']['cardGapV'] - 6) < 0.001,
+           'اسلایدرها → پیکربندی مؤثر مستقل H/V', str(g1['eff']))
+        ok(abs(float(g1['colGap'].replace('px', '')) - 30) < 0.6 and
+           abs(float(g1['rowGap'].replace('px', '')) - 6) < 0.6,
+           'فاصلهٔ مستقل H/V همان لحظه در گرید پیش‌نمایش اعمال شد', str(g1))
+        # استقلال از قالب‌بندی: a4l دست‌نخورده می‌ماند
+        d = page.evaluate("()=>LGThemeCfg.effective(state, state.settings.template, 'a4l').surface.cardGapH")
+        ok(abs(d - 14) < 0.001, 'قالب‌بندی دیگر (a4l) مستقل ماند = پیش‌فرض', str(d))
+
         # ---------- ۱۵) ماندگاری تنظیمات (persist → بارگذاری مجدد) ----------
         page.evaluate("""()=>{
           state.settings.template='winter';
           state.settings.format='a4l';
           state.settings.layout='editorial';
           LGThemeCfg.setVal(state,'winter','a4l','bg.opacity',0.55);
+          LGThemeCfg.setVal(state,'winter','a4l','surface.cardGapH',26);
+          LGThemeCfg.setVal(state,'winter','a4l','surface.cardGapV',9);
           persist();
         }""")
         page.wait_for_timeout(700)
         page.reload()
         page.wait_for_timeout(900)
-        r = page.evaluate("()=>({t: state.settings.template, f: state.settings.format, l: state.settings.layout, op: LGThemeCfg.effective(state,'winter','a4l').bg.opacity})")
-        ok(r['t'] == 'winter' and r['f'] == 'a4l' and r['l'] == 'editorial' and abs(r['op'] - 0.55) < 0.001,
-           'تنظیمات تم/قالب‌بندی/چیدمان + پیکربندی تم ذخیره و بازیابی می‌شوند', str(r))
+        r = page.evaluate("()=>({t: state.settings.template, f: state.settings.format, l: state.settings.layout, op: LGThemeCfg.effective(state,'winter','a4l').bg.opacity, gh: LGThemeCfg.effective(state,'winter','a4l').surface.cardGapH, gv: LGThemeCfg.effective(state,'winter','a4l').surface.cardGapV})")
+        ok(r['t'] == 'winter' and r['f'] == 'a4l' and r['l'] == 'editorial' and abs(r['op'] - 0.55) < 0.001
+           and abs(r['gh'] - 26) < 0.001 and abs(r['gv'] - 9) < 0.001,
+           'تنظیمات تم/قالب‌بندی/چیدمان + فاصلهٔ H/V کارت‌ها ذخیره و بازیابی می‌شوند', str(r))
 
         # مهاجرت شناسهٔ قدیمی از URL: ?template=occasion-yalda → تم واقعی yalda-night
         page.goto(URL + '&template=occasion-yalda&format=a4p&layout=table')

@@ -194,6 +194,7 @@
     ['surface', 'fill'], ['surface', 'fillAlpha'], ['surface', 'headFill'], ['surface', 'headText'],
     ['surface', 'line'], ['surface', 'lineW'], ['surface', 'text'], ['surface', 'radius'],
     ['surface', 'zebra'], ['surface', 'vlines'], ['surface', 'zebraFill'], ['surface', 'rowGap'], ['surface', 'rowH'], ['surface', 'padX'],
+    ['surface', 'cardGapH'], ['surface', 'cardGapV'],
     ['table', 'alignH'], ['table', 'alignV'], ['table', 'wrap'], ['table', 'cols'], ['table', 'widths'],
     ['table', 'price', 'highlight'], ['table', 'price', 'color'], ['table', 'price', 'showOld'],
     ['table', 'price', 'showOff'], ['table', 'price', 'separator'],

@@ -103,13 +103,16 @@
 
   function addProductCard(pptx, slide, p, cardX, cardY, ctx) {
     var C = ctx.colors, cur = ctx.currency;
-    var CW = 4.62, CH = 2.32;
+    /* فاز ۴ VISTORA (§۱۲): اندازهٔ کارت از شبکهٔ فاصله‌محور (fallback = مقادیر قدیمی) */
+    var CW = ctx.cardW != null ? ctx.cardW : 4.62;
+    var CH = ctx.cardH != null ? ctx.cardH : 2.32;
     slide.addShape(pptx.ShapeType.roundRect, {
       x: cardX, y: cardY, w: CW, h: CH, fill: { color: C.cardBg },
       line: { color: C.cardLine, width: 1 }, rectRadius: 0.05,
     });
-    /* عکس در سمت راست کارت */
-    var imX = cardX + CW - 0.14 - 1.78, imY = cardY + 0.17, imS = 1.78;
+    /* عکس در سمت راست کارت — اندازه با کارت مقیاس می‌شود */
+    var imS = Math.min(1.78, CH - 0.4, CW * 0.42);
+    var imX = cardX + CW - 0.14 - imS, imY = cardY + 0.17;
     if (p.photo) {
       slide.addImage({ data: p.photo, x: imX, y: imY, w: imS, h: imS, sizing: { type: 'cover', w: imS, h: imS } });
     } else {
@@ -560,7 +563,18 @@
           slide.background = { color: C.slideBg };
           addBand(pptx, slide, C, style, gr.name + (j > 0 ? ' (ادامه)' : ''), 'لیست قیمت — ' + ctx.seasonLabel);
           var chunk = gr.items.slice(j, j + 4);
-          var pos = [[5.12, 0.72], [0.26, 0.72], [5.12, 3.12], [0.26, 3.12]];
+          /* فاز ۴ VISTORA (§۱۲): شبکهٔ ۲×۲ فاصله‌محور — همان هندسهٔ گرید CSS:
+             عرض/ارتفاع کارت = (فضای مفید − فاصله) / ۲؛ ترتیب RTL حفظ می‌شود
+             (کارت اول بالا-راست). مقادیر پیش‌فرض = دقیقاً مختصات قدیمی. */
+          var SW = 10, SH = 5.625, M = 0.26, topY = 0.72, botRes = 0.185;
+          var gH = (ctx.cardGapH != null && isFinite(ctx.cardGapH)) ? Math.max(0, ctx.cardGapH) : 0.24;
+          var gV = (ctx.cardGapV != null && isFinite(ctx.cardGapV)) ? Math.max(0, ctx.cardGapV) : 0.08;
+          var CWc = (SW - 2 * M - gH) / 2;
+          var CHc = ((SH - topY - botRes) - gV) / 2;
+          var xR = SW - M - CWc, xL = xR - CWc - gH;
+          var y2 = topY + CHc + gV;
+          var pos = [[xR, topY], [xL, topY], [xR, y2], [xL, y2]];
+          ctx.cardW = CWc; ctx.cardH = CHc;
           chunk.forEach(function (p, k) { addProductCard(pptx, slide, p, pos[k][0], pos[k][1], ctx); });
           addFooter(pptx, slide, C, ctx.company, true);
           slide.slideNumber = { x: 9.45, y: 5.29, fontFace: FONT, fontSize: 8, color: C.footText };
