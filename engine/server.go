@@ -546,15 +546,21 @@ safeJoin: اتصال مسیر با اثبات‌پذیری اینکه نتیجه
     بنابراین «..» نمی‌تواند از محدودهٔ مجاز بیرون بزند.
 */
 func safeJoin(base string, parts ...string) (string, bool) {
+        /* (کشف CI ویندوز) مسیرهای ریشه‌دار پیش از تبدیل جداکننده رد می‌شوند —
+           روی ویندوز «/abs» بعد از FromSlash به «\abs» تبدیل می‌شود و از
+           غربال «\\» تک‌گانه می‌گذشت (عمق دفاعی). */
         for _, p := range parts {
-                p = filepath.FromSlash(p)
-                if filepath.IsAbs(p) || strings.HasPrefix(p, "/") || strings.HasPrefix(p, `\\`) {
+                if strings.HasPrefix(p, "/") || strings.HasPrefix(p, `\`) || filepath.IsAbs(p) {
                         return "", false
                 }
         }
         joined := base
         for _, p := range parts {
-                joined = filepath.Join(joined, filepath.FromSlash(p))
+                p = filepath.FromSlash(p)
+                if p != "" && os.IsPathSeparator(p[0]) {
+                        return "", false
+                }
+                joined = filepath.Join(joined, p)
         }
         allowedRoot := base
         if len(parts) > 0 {

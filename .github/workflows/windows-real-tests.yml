@@ -95,11 +95,15 @@ jobs:
           if (-not (($regq | Out-String) -match '--uninstall --silent')) { throw 'registry: QuietUninstallString not --uninstall --silent' }
           Write-Host 'PASS registry contract (--uninstall / --uninstall --silent)'
 
-          # ۳) صحت‌سنجی Data با خود موتور
+          # ۳) صحت‌سنجی Data با خود موتور — ابتدا یک اجرای کوتاه سرور، دیتابیس واقعی می‌سازد
           $data = Join-Path $root 'ListGheimat\Data'
+          $srv = Start-Process -FilePath $app -ArgumentList '--server' -PassThru -WindowStyle Hidden
+          Start-Sleep -Seconds 6
+          if (-not $srv.HasExited) { Stop-Process -Id $srv.Id -Force }
+          Start-Sleep -Seconds 1
           $p = Start-Process -FilePath $app -ArgumentList "--verify-data --data `"$data`"" -Wait -PassThru -NoNewWindow -RedirectStandardOutput "$env:RUNNER_TEMP\v.txt"
           if ($p.ExitCode -ne 0) { throw "verify-data failed: $(Get-Content "$env:RUNNER_TEMP\v.txt")" }
-          Write-Host 'PASS verify-data'
+          Write-Host 'PASS verify-data (real DB created by engine)'
 
           # ۴) حذف عادی Silent — Data باید حفظ شود
           Start-Process -FilePath "$root\ListGheimat\Uninstall.exe" -ArgumentList '--uninstall --silent' -Wait
