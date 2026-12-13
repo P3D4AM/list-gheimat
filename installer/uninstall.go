@@ -137,6 +137,9 @@ func runUninstall(purge, yes, silent bool) int {
 	cleanup.step("حذف اجرای خودکار از رجیستری", deleteAutostartRun)
 	cleanup.step("حذف سرویس ویندوز ListGheimat در صورت وجود", removeWindowsServiceIfAny)
 	cleanup.step("پاک‌سازی پوشه‌های موقت نصب (.staging/.rollback)", func() error {
+		if failTempCleanup != nil {
+			return failTempCleanup() /* تزریق تست */
+		}
 		return removeTempDirs(root)
 	})
 
@@ -150,8 +153,8 @@ func runUninstall(purge, yes, silent bool) int {
 			notify(silent, "خطا", "حذف کامل ناموفق:\n"+err.Error(), false)
 			return 1
 		}
-		/* (۷.۳) حذف خود EXE + پوشهٔ ریشه پس از خروج — Helper مستقل */
-		spawnCleanupHelper(root, silent)
+		/* (۷.۳) حذف خود EXE + کل ریشه (Data هم حذف شده) — Helper مستقل */
+		spawnCleanupHelper(root, silent, true)
 		notify(silent, "حذف کامل انجام شد",
 			"برنامه و همهٔ داده‌های آن کاملاً حذف شد.\n\n"+
 				"خلاصهٔ محتوای حذف‌شده:\n"+summary+"\n"+
@@ -163,8 +166,8 @@ func runUninstall(purge, yes, silent bool) int {
 		return 0
 	}
 
-	/* حذف عادی: داده‌ها دست‌نخورده */
-	spawnCleanupHelper(root, silent)
+	/* حذف عادی: داده‌ها دست‌نخورده — Helper فقط باقی‌مانده‌های برنامه را پاک می‌کند */
+	spawnCleanupHelper(root, silent, false)
 
 	remaining := remainingEntries(root)
 	dataKept := canonical
@@ -266,41 +269,68 @@ runCleanupHelper — «Uninstall.exe --cleanup <root> [--silent]»
   ۳) حذف واقعی را بررسی می‌کند (موفقیت کاذب ممنوع)؛
   ۴) نتیجه در فایل لاگ کنار موقت‌ها ثبت و در صورت شکک به کاربر گزارش می‌شود.
 */
-func runCleanupHelper(root string, silent bool) int {
+/*
+runCleanupHelper — «Uninstall.exe --cleanup <root> [--purge] [--silent]»
+
+full=false (حذف عادی): فقط باقی‌مانده‌های برنامه (خود EXE، پوشه‌های موقت)
+پاک می‌شود؛ **Data هرگز لمس نمی‌شود** و ریشه فقط اگر خالی شد حذف می‌شود.
+
+full=true (حذف کامل): کل ریشه (شامل Data) پاک می‌شود.
+
+پس از پایان فرایند اصلی (Uninstaller در حال اجراست و خودش حذف‌شدنی نیست):
+  ۱) چند ثانیه برای خروج کامل فرایند والد صبر می‌کند؛
+  ۲) حذف را با Retry محدود و کنترل‌شده انجام می‌دهد؛
+  ۳) حذف واقعی را بررسی می‌کند (موفقیت کاذب ممنوع)؛
+  ۴) نتیجه در فایل لاگ ثبت و در صورت شکک به کاربر گزارش می‌شود.
+*/
+func runCleanupHelper(root string, silent, full bool) int {
 	logPath := filepath.Join(os.TempDir(), "ListGheimat-uninstall-cleanup.log")
 	var logb strings.Builder
-	fmt.Fprintf(&logb, "== ListGheimat cleanup helper ==\nroot=%s\nat=%s\n",
-		root, time.Now().Format(time.RFC3339))
+	fmt.Fprintf(&logb, "== ListGheimat cleanup helper (full=%v) ==\nroot=%s\nat=%s\n",
+		full, root, time.Now().Format(time.RFC3339))
 
 	/* ۱) فرصت خروج فرایند والد (این خودِ EXE حذف‌شده است) */
 	time.Sleep(2 * time.Second)
 
-	/* ۲) Retry محدود و کنترل‌شده */
+	/* ۲) Retry محدود و کنترل‌شده: حداکثر ۸ تلاش با فاصلهٔ ثابت */
 	var lastErr error
 	removed := false
-	/* Retry محدود و کنترل‌شده: حداکثر ۸ تلاش با فاصلهٔ ثابت (مجموعاً ~۸ ثانیه) */
+	target := root
+	if !full {
+		/* حذف عادی: فهرست دقیق باقی‌مانده‌های برنامه — نه Data */
+		target = filepath.Join(root, "Uninstall.exe")
+	}
 	for try := 1; try <= 8; try++ {
-		if err := os.RemoveAll(root); err != nil {
+		if err := os.RemoveAll(target); err != nil {
 			lastErr = err
 			fmt.Fprintf(&logb, "تلاش %d ناموفق: %v\n", try, err)
 			time.Sleep(800 * time.Millisecond)
 			continue
 		}
-		if _, err := os.Stat(root); os.IsNotExist(err) {
+		if _, err := os.Stat(target); os.IsNotExist(err) {
 			removed = true
 			break
 		}
 		/* RemoveAll موفق اما چیزی مانده — دوباره */
 		time.Sleep(800 * time.Millisecond)
 	}
-
-	/* ۳) تأیید نهایی واقعی */
-	if _, statErr := os.Stat(root); statErr == nil || !os.IsNotExist(statErr) {
-		removed = false
+	if !removed {
+		if _, statErr := os.Stat(target); statErr != nil && os.IsNotExist(statErr) {
+			removed = true
+		}
+	}
+	if removed && !full {
+		/* ریشه فقط در صورت خالی‌بودن حذف می‌شود (Data = خالی نیست = می‌ماند) */
+		if err := os.Remove(root); err == nil {
+			fmt.Fprintf(&logb, "OK: ریشهٔ خالی هم حذف شد\n")
+		} else {
+			fmt.Fprintf(&logb, "OK: باقی‌مانده‌های برنامه پاک شد (ریشه به‌خاطر Data می‌ماند)\n")
+		}
 	}
 
+	/* ۳) تأیید نهایی واقعی */
 	if removed {
-		fmt.Fprintf(&logb, "OK: پاک‌سازی کامل انجام شد\n")
+		fmt.Fprintf(&logb, "OK: پاک‌سازی انجام شد\n")
 		_ = os.WriteFile(logPath, []byte(logb.String()), 0o644)
 		return 0
 	}
@@ -316,10 +346,11 @@ func runCleanupHelper(root string, silent bool) int {
 }
 
 /* spawnCleanupHelper — اجرای Helper مستقل (خودِ EXE با پرچم --cleanup).
+full=true فقط در مسیر حذف کامل است؛ در حذف عادی Data دست نمی‌خورد.
 در محیط تست، اجرای واقعی فرایند پشتی (با Retryهای طولانی) لازم نیست. */
-func spawnCleanupHelper(root string, silent bool) {
+func spawnCleanupHelper(root string, silent, full bool) {
 	if cleanupHelperStubbed {
-		logf("(تست) Helper پاک‌سازی شبیه‌سازی شد: root=%s", root)
+		logf("(تست) Helper پاک‌سازی شبیه‌سازی شد: root=%s full=%v", root, full)
 		return
 	}
 	self, err := os.Executable()
@@ -328,6 +359,9 @@ func spawnCleanupHelper(root string, silent bool) {
 		return
 	}
 	args := []string{"--cleanup", root}
+	if full {
+		args = append(args, "--purge")
+	}
 	if silent {
 		args = append(args, "--silent")
 	}

@@ -88,7 +88,7 @@ func main() {
 	/* (۷.۳) Helper مستقل: پس از پایان Uninstaller، خودِ EXE و پوشهٔ ریشه را
 	   با Retry و تأیید واقعی پاک می‌کند — موفقیت کاذب گزارش نمی‌شود. */
 	if *cleanup != "" {
-		code := runCleanupHelper(*cleanup, *silent)
+		code := runCleanupHelper(*cleanup, *silent, *purgeData)
 		logClose()
 		os.Exit(code)
 	}

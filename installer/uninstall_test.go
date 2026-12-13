@@ -227,11 +227,40 @@ func TestCleanupHelperRemovesRoot(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "Uninstall.exe"), []byte("U"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if code := runCleanupHelper(root, true); code != 0 {
+	if code := runCleanupHelper(root, true, true); code != 0 {
 		t.Fatalf("Helper باید موفق باشد: %d", code)
 	}
 	if _, err := os.Stat(root); !os.IsNotExist(err) {
 		t.Fatal("ریشهٔ نصب باید واقعاً حذف شده باشد")
+	}
+}
+
+/* (کشف CI ویندوز — رگرسیون) Helper در حالت عادی باید Data را نگه دارد:
+روی لینوکس Helper در تست‌ها stub می‌شود؛ این تست مستقیماً منطق را می‌سنجد. */
+func TestCleanupHelperKeepsDataInNormalMode(t *testing.T) {
+	dir := t.TempDir()
+	root := filepath.Join(dir, "ListGheimat")
+	if err := os.MkdirAll(filepath.Join(root, "Data", "database"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "Data", "database", "list-gheimat.db"), []byte("DB"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "Uninstall.exe"), []byte("U"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if code := runCleanupHelper(root, true, false); code != 0 {
+		t.Fatalf("Helper عادی باید موفق باشد: %d", code)
+	}
+	if _, err := os.Stat(filepath.Join(root, "Data", "database", "list-gheimat.db")); err != nil {
+		t.Fatal("BUG بحرانی: Helper حذف عادی، Data را پاک کرد!")
+	}
+	if _, err := os.Stat(filepath.Join(root, "Uninstall.exe")); !os.IsNotExist(err) {
+		t.Fatal("Uninstall.exe باید توسط Helper پاک شود")
+	}
+	/* ریشه به‌خاطر Data زنده است */
+	if _, err := os.Stat(root); err != nil {
+		t.Fatal("ریشه باید تا وقتی Data هست بماند")
 	}
 }
 
@@ -247,7 +276,7 @@ func TestCleanupHelperReportsFailureHonestly(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(filepath.Join(dir, "ro"), 0o755) })
 
-	if code := runCleanupHelper(root, true); code == 0 {
+	if code := runCleanupHelper(root, true, true); code == 0 {
 		t.Fatal("شکست پاک‌سازی نباید موفق گزارش شود")
 	}
 	if _, err := os.Stat(root); err != nil {
@@ -271,15 +300,10 @@ func TestUninstallReportsIncompleteCleanup(t *testing.T) {
 	if code := runInstall(true); code != 0 {
 		t.Fatalf("نصب: %d", code)
 	}
-	/* پوشهٔ موقت staging با والدِ فقط‌خواندنی → مرحلهٔ پاک‌سازی موقت شکست می‌خورد */
-	touchDir := filepath.Join(root, ".staging-20260101-120000")
-	if err := os.MkdirAll(filepath.Join(touchDir, "x"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chmod(touchDir, 0o555); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(touchDir, 0o755) })
+	/* شکست مرحلهٔ پاک‌سازی موقت‌ها با تزریق قطعی (chmod روی ویندوز بی‌اثر است) */
+	oldFail := failTempCleanup
+	failTempCleanup = func() error { return os.ErrPermission }
+	t.Cleanup(func() { failTempCleanup = oldFail })
 
 	code := runUninstall(false, false, true)
 	if code != 2 {

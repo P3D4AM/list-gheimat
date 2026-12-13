@@ -323,6 +323,7 @@ var (
         failRegistryEntry   func() error /* شبیه‌سازی شکست ثبت رجیستری */
         shortcutsStubbed     bool        /* تست: مرحلهٔ میان‌برها رد شد */
         cleanupHelperStubbed bool       /* تست: Helper پاک‌سازی واقعی اجرا نشود */
+        failTempCleanup      func() error /* تست: شبیه‌سازی شکست پاک‌سازی موقت‌ها */
 )
 
 /* markerFailed — (مأموریت ۱۰.۲/۱۰.۳) نشانهٔ مسیر نوشته نشد:
