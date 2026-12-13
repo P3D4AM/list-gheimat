@@ -23,7 +23,20 @@ OUT="$REPO/dist/VISTORA-Setup-win64-v$APPVER.exe"
 step() { echo; echo "════════ $1 ════════"; }
 
 [ -f "$VEXE" ] || { echo "خطا: $VEXE پیدا نشد — ابتدا tools/build_portable.sh" >&2; exit 1; }
-[ -f "$VREADME" ] || { echo "خطا: $VREADME پیدا نشد — ابتدا tools/build_portable.sh" >&2; exit 1; }
+
+# README پکیج: اگر بیلد کامل پرتابل اجرا شده از همان؛ وگرنی نسخهٔ خلاصهٔ معتبر
+if [ ! -f "$VREADME" ]; then
+  cat > "$VREADME" <<EOF
+ویستورا (VISTORA) — استودیوی محصول و کاتالوگ | نسخهٔ $APPVER
+
+نصب رسمی: VISTORA-Setup.exe (همین بسته). این EXE همان موتور کامل برنامه است:
+حالت تک‌کاربره با دوبار کلیک؛ حالت سرور چندکاربرهٔ شبکهٔ محلی از داخل برنامه
+(«شرکت و تنظیمات ← سرور و شبکه») یا با پرچم --server-gui.
+
+— ویستورا VISTORA (github.com/P3D4AM/list-gheimat)
+EOF
+  echo "هشدار: README بیلد پرتابل نبود — نسخهٔ خلاصه ساخته شد"
+fi
 
 # ── ISCC (Inno Setup Compiler) ──
 ISCC_BIN="${ISCC_BIN:-}"
