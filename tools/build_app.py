@@ -54,7 +54,7 @@ JS_PARTS = [
     'modules/templates.js', 'modules/storage.js', 'modules/demo-assets.js', 'modules/core.js',
     'modules/demo.js',
     'exporters/xlsx.js', 'exporters/pdf.js', 'exporters/pptx.js', 'exporters/zip.js',
-    'modules/multiuser.js', 'modules/render.js', 'modules/export.js',
+    'modules/multiuser.js', 'modules/adminui.js', 'modules/render.js', 'modules/export.js',
     'generated:help-shots', 'modules/help.js', 'modules/ui.js',
 ]
 

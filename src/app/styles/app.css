@@ -776,3 +776,88 @@ body.printonly .print-hint{position:fixed;bottom:14px;left:50%;transform:transla
 
 /* چندکاربره: ویژگی hidden باید همیشه برنده شود (کلاس‌های display:flex/grid آن را می‌بلعند) */
 [hidden]{display:none !important}
+
+/* ============ مأموریت GUI: مدیریت سرور و شبکه + Wizard ============ */
+
+/* زیرمنوی بخش مدیریت (مدیریت ← سرور و شبکه / کاربران / نقش‌ها / نشست‌ها / گزارش) */
+.admin-subnav{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px;border-bottom:1px solid var(--line,#e5e7eb);padding-bottom:10px;max-width:1080px}
+.admin-subnav button{font:inherit;font-size:12.5px;padding:7px 14px;border:1px solid var(--line,#d1d5db);border-radius:99px;background:var(--bg-card,#fff);color:#6b7280;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.admin-subnav button:hover{border-color:var(--accent,#0ea5e9);color:var(--accent,#0ea5e9)}
+.admin-subnav button.active{background:var(--accent,#0ea5e9);border-color:var(--accent,#0ea5e9);color:#fff}
+.admin-section{display:none}
+.admin-section.active{display:block}
+
+/* پیام‌های وضعیت */
+.notice{display:flex;gap:8px;align-items:flex-start;border-radius:10px;padding:10px 12px;font-size:12.5px;line-height:2;margin:10px 0}
+.notice.warn{background:#fffbeb;color:#92400e;border:1px solid #fde68a}
+.notice.ok{background:#f0fdf4;color:#166534;border:1px solid #bbf7d0}
+.notice.err{background:#fef2f2;color:#991b1b;border:1px solid #fecaca}
+body.dark .notice.warn{background:#3a2c10;color:#fde68a;border-color:#5b4a1a}
+body.dark .notice.ok{background:#0f2e1a;color:#bbf7d0;border-color:#1e4a2e}
+body.dark .notice.err{background:#3b1519;color:#fca5a5;border-color:#5b2026}
+
+/* جزئیات فنی خطا (بدون سردرگمی کاربر عادی) */
+.err-detail{margin-top:6px}
+.err-detail summary{cursor:pointer;color:#9ca3af;font-size:11.5px}
+.err-detail pre{direction:ltr;text-align:left;background:var(--tint,#f3f4f6);border-radius:8px;padding:8px 10px;font-size:11px;overflow:auto;max-width:100%;white-space:pre-wrap}
+
+/* نشانهٔ چرخش دکمه هنگام عملیات */
+.spin{display:inline-block;width:13px;height:13px;border-radius:50%;border:2px solid rgba(255,255,255,.45);border-top-color:#fff;animation:spin .7s linear infinite;vertical-align:-2px;margin-inline-end:5px}
+.btn-outline .spin{border-color:rgba(0,0,0,.2);border-top-color:currentColor}
+
+/* نشانی کلاینت + دکمهٔ کپی */
+.client-url{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px dashed var(--line,#d1d5db);border-radius:10px;margin:6px 0;flex-wrap:wrap}
+.client-url code{font-size:13px;background:var(--accent-tint,#f0f9ff);padding:4px 10px;border-radius:8px}
+
+/* CIDR: ردیف‌ها + افزودن */
+.cidr-row{display:flex;align-items:center;gap:10px;padding:6px 10px;border:1px solid var(--line,#e5e7eb);border-radius:10px;margin:4px 0;font-size:12.5px;flex-wrap:wrap}
+.cidr-row code{background:var(--tint,#f3f4f6);border-radius:6px;padding:2px 8px}
+.cidr-desc{color:#6b7280}
+.cidr-add{display:flex;gap:8px;margin-top:8px}
+.cidr-add input{font:inherit;font-size:12.5px;padding:7px 10px;border:1px solid var(--line,#d1d5db);border-radius:8px;background:var(--bg-card,#fff);color:inherit;min-width:220px;direction:ltr}
+.sn-sub{margin:22px 0 10px;font-size:13.5px;border-top:1px dashed var(--line,#e5e7eb);padding-top:14px}
+.sn-form{display:flex;flex-direction:column;gap:12px}
+.sn-actions{display:flex;gap:8px;flex-wrap:wrap}
+.sn-test-result{border:1px solid var(--line,#e5e7eb);border-radius:12px;padding:12px 14px;margin-top:14px}
+.sn-test-result h4{margin:0 0 8px;font-size:13px}
+
+/* Wizard راه‌اندازی اولیه */
+.wz-back{z-index:120}
+.wz-modal{width:min(680px,94vw);max-height:92vh;display:flex;flex-direction:column}
+.wz-head{display:flex;gap:14px;align-items:center;padding:18px 22px 8px}
+.wz-logo{width:46px;height:46px;border-radius:14px;background:var(--accent-tint,#f0f9ff);color:var(--accent,#0ea5e9);display:flex;align-items:center;justify-content:center}
+.wz-steps{display:flex;gap:4px;flex-wrap:wrap;padding:10px 22px 4px;border-bottom:1px solid var(--line,#e5e7eb)}
+.wz-step{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:#9ca3af;padding:4px 8px;border-radius:8px}
+.wz-step .wz-dot{width:20px;height:20px;border-radius:50%;border:1.5px solid currentColor;display:inline-flex;align-items:center;justify-content:center;font-size:10.5px}
+.wz-step.cur{color:var(--accent,#0ea5e9);font-weight:700}
+.wz-step.done{color:#16a34a}
+.wz-body{flex:1;overflow:auto;padding:16px 22px}
+.wz-loading{display:flex;align-items:center;gap:10px;color:#6b7280;font-size:13px;padding:18px 4px}
+.wz-loading .spin{border-color:rgba(14,165,233,.3);border-top-color:var(--accent,#0ea5e9)}
+.wz-intro h4{margin:2px 0 12px;font-size:14.5px}
+.wz-intro .srv-grid{margin:8px 0}
+.wz-done{text-align:center;padding:22px 6px}
+.wz-done svg{color:#16a34a;margin-bottom:8px}
+.wz-done h4{margin:6px 0;font-size:15px}
+.wz-done p{color:#6b7280;font-size:13px;line-height:2.2;margin:6px 0}
+.wz-body h4{margin:2px 0 10px;font-size:14px}
+.wz-body .field{margin-bottom:10px}
+.wz-body input,.wz-body select{font:inherit;font-size:13px;padding:9px 11px;border:1px solid var(--line,#d1d5db);border-radius:8px;background:var(--bg-card,#fff);color:inherit;width:100%}
+.wz-body .switch{margin-inline-end:10px}
+
+/* جدول‌های مدیریتی در موبایل */
+@media (max-width:720px){
+  .admin-wrap,.admin-subnav{padding:0 4px}
+  .admin-subnav button{font-size:11.5px;padding:6px 10px}
+  .admin-tbl{font-size:11.5px}
+  .wz-steps{gap:2px}
+  .wz-step{padding:3px 5px}
+  .client-url{font-size:11.5px}
+}
+
+/* دکمهٔ متنی داخل جدول/نقش + پیش‌نمایش جزئیات گزارش */
+.link-btn{background:none;border:none;padding:0;font:inherit;cursor:pointer;color:inherit}
+.err-detail-pre{background:var(--tint,#f3f4f6);border-radius:8px;padding:10px;font-size:12px;white-space:pre-wrap;direction:rtl;text-align:right}
+.perm-ovr{max-height:220px;overflow:auto;border:1px solid var(--line,#e5e7eb);border-radius:10px;padding:8px;margin-top:6px}
+.perm-ovr select{font:inherit;font-size:11.5px;padding:2px 6px;border:1px solid var(--line,#d1d5db);border-radius:6px;background:var(--bg-card,#fff);color:inherit}
+.user-history table{margin-top:4px}

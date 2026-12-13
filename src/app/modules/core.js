@@ -51,6 +51,8 @@ var ICON_PATHS = {
   sparkle: '<path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/><circle cx="12" cy="12" r="3.2"/>',
   gem: '<path d="M6 3h12l4 6-10 13L2 9z"/><path d="M11 3 8 9l4 13 4-13-3-6M2 9h20"/>',
   moon: '<path d="M12 3a6 6 0 0 0 9 9 9 7 0 1 1-9-9z"/>',
+  play: '<path d="m6 3 14 9-14 9z"/>',
+  power: '<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>',
 };
 function icon(name, size) {
   var s = size || 16;
