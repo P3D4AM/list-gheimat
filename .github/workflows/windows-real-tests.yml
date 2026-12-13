@@ -1,11 +1,14 @@
-# windows-real-tests.yml — تست واقعی روی ویندوز (مأموریت GUI — بخش ۸ و ۱۰)
+# windows-real-tests.yml — تست واقعی روی ویندوز (مأموریت GUI — بخش ۸ و ۱۰ + VISTORA)
 #
 # هدف: آنچه در لینوکس قابل تست نیست، روی ویندوز واقعی (GitHub Actions
 # windows-latest) اجرا و تأیید شود:
 #   ۱) تست‌های Go موتور و نصاب روی ویندوز
-#   ۲) E2E واقعی نصاب/حذف‌کننده: نصب Silent ← رجیستری (قرارداد --uninstall) ←
-#      صحت‌سنجی ← حذف عادی (حفظ Data) ← حذف کامل (Purge) ← سازگاری رجیستری قدیمی (/uninstall)
-#   ۳) سرویس واقعی ویندوز (SCM): نصب ← شروع ← Health روی 47700 ← توقف ← حذف
+#   ۲) E2E «سازگاری v1.x»: نصاب قدیمی Go با پیلود ساختار قدیم ← رجیستری
+#      (قرارداد --uninstall) ← صحت‌سنجی ← حذف عادی (حفظ Data) ← حذف کامل
+#      (Purge) ← سازگاری رجیستری قدیمی (/uninstall) — قراردادی که روی
+#      سیستم کاربران v1.5–v1.7 حین مهاجرت VISTORA اجرا می‌شود.
+#   ۳) سرویس واقعی ویندوز (SCM) با نام VISTORA: نصب ← شروع ← Health روی
+#      47700 ← توقف ← حذف + ساخت EXE با آیکون/VersionInfoٔ برند.
 name: Windows (real)
 
 on:
@@ -43,7 +46,8 @@ jobs:
         run: go test -count=1 ./...
         working-directory: installer
 
-  uninstaller-e2e:
+  # ── سازگاری v1.x: قرارداد حذفِ روی دیسک کاربران قدیمی ──────────────────
+  legacy-uninstaller-e2e:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -55,23 +59,24 @@ jobs:
           python-version: '3.12'
       - name: Install Pillow
         run: pip install Pillow
-      - name: Build engine EXE + portable ZIP + Setup EXE
+      - name: Build engine EXE (VISTORA) + legacy-layout payload + legacy Setup EXE
         shell: bash
         run: |
           set -e
           python tools/build_app.py --mode engine engine/ui_embed/app.html
+          # موتور فعلی (کد VISTORA) — با نام قدیمی داخل پیلود ساختار v1.x
           mkdir -p dist/pkg/ListGheimat
-          go build -C engine -tags embed_ui -trimpath -ldflags "-s -w -H=windowsgui -X main.EngineVersion=1.7.0" -o ../dist/pkg/ListGheimat/ListGheimat.exe .
+          go build -C engine -tags embed_ui -trimpath -ldflags "-s -w -H=windowsgui -X main.EngineVersion=2.0.0" -o ../dist/pkg/ListGheimat/ListGheimat.exe .
           cp dist/pkg/ListGheimat/ListGheimat.exe dist/ListGheimat.exe
           # ZIP با جداساز «/» (سازگار با استخراج Go archive/zip نصاب)
           python - << 'PYEOF'
           import zipfile
-          z = zipfile.ZipFile('dist/ListGheimat-Portable-win64-v1.7.0.zip', 'w', zipfile.ZIP_DEFLATED)
+          z = zipfile.ZipFile('dist/ListGheimat-Portable-win64-v1.x.zip', 'w', zipfile.ZIP_DEFLATED)
           z.write('dist/pkg/ListGheimat/ListGheimat.exe', 'ListGheimat/ListGheimat.exe')
           z.write('tools/build_installer.sh', 'ListGheimat/README.txt')  # placeholder فایل متنی داخل بسته
           z.close()
           PYEOF
-          cp dist/ListGheimat-Portable-win64-v1.7.0.zip installer/payload/portable-win64.zip
+          cp dist/ListGheimat-Portable-win64-v1.x.zip installer/payload/portable-win64.zip
           go build -C installer -trimpath -ldflags "-s -w -H=windowsgui -X main.AppVersion=1.7.0" -o ../dist/Setup.exe .
       - name: 'E2E: install silent -> registry contract -> verify -> uninstall (keep data)'
         shell: pwsh
@@ -171,25 +176,32 @@ jobs:
           python-version: '3.12'
       - name: Install Pillow
         run: pip install Pillow
-      - name: Build engine EXE
+      - name: Build VISTORA.exe (icon + version info via go-winres)
         shell: bash
         run: |
           set -e
           python tools/build_app.py --mode engine engine/ui_embed/app.html
-          go build -C engine -tags embed_ui -trimpath -ldflags "-s -w -H=windowsgui -X main.EngineVersion=1.7.0" -o ../dist/ListGheimat.exe .
-      - name: 'SCM: install service (real, not sc create)'
+          go install github.com/tc-hib/go-winres@v0.3.3
+          GO_BIN="$(go env GOPATH)/bin/go" tools/make_syso.sh 2.0.0
+          go build -C engine -tags embed_ui -trimpath -ldflags "-s -w -H=windowsgui -X main.EngineVersion=2.0.0" -o ../dist/VISTORA.exe .
+          # تأیید: آیکون و متادیتای برند واقعاً داخل EXE هستند
+          "$(go env GOPATH)/bin/go-winres" extract --dir "$RUNNER_TEMP/winres" dist/VISTORA.exe
+          grep -q '"ProductName": "VISTORA"' "$RUNNER_TEMP/winres/winres.json"
+          test -s "$RUNNER_TEMP/winres/APP_0000.ico"
+          echo 'PASS VISTORA.exe has brand icon + ProductName'
+      - name: 'SCM: install service VISTORA (real, not sc create)'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $data = Join-Path $env:RUNNER_TEMP 'lgsvcdata'
+          $data = Join-Path $env:RUNNER_TEMP 'vistoradata'
           New-Item -ItemType Directory -Force $data | Out-Null
           # فرایند نصب Elevated نتیجه را در service-op.json می‌نویسد
-          $exe = "$PWD\dist\ListGheimat.exe"
+          $exe = "$PWD\dist\VISTORA.exe"
           Start-Process -FilePath $exe -ArgumentList "--service-op","install","--data","$data" -Wait
           $op = Get-Content (Join-Path $data 'settings\service-op.json') | ConvertFrom-Json
           if (-not $op.ok) { throw "service install failed: $($op.error)" }
           Write-Host 'PASS service installed (SCM)'
-          sc.exe query ListGheimat
+          sc.exe query VISTORA
           if ($LASTEXITCODE -ne 0) { throw 'sc query: service missing' }
           exit 0
 
@@ -197,8 +209,8 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $data = Join-Path $env:RUNNER_TEMP 'lgsvcdata'
-          Start-Process -FilePath "$PWD\dist\ListGheimat.exe" -ArgumentList "--service-op","start","--data","$data" -Wait
+          $data = Join-Path $env:RUNNER_TEMP 'vistoradata'
+          Start-Process -FilePath "$PWD\dist\VISTORA.exe" -ArgumentList "--service-op","start","--data","$data" -Wait
           Start-Sleep -Seconds 2
           $ok = $false
           foreach ($i in 1..20) {
@@ -215,14 +227,14 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $data = Join-Path $env:RUNNER_TEMP 'lgsvcdata'
-          Start-Process -FilePath "$PWD\dist\ListGheimat.exe" -ArgumentList "--service-op","stop","--data","$data" -Wait
+          $data = Join-Path $env:RUNNER_TEMP 'vistoradata'
+          Start-Process -FilePath "$PWD\dist\VISTORA.exe" -ArgumentList "--service-op","stop","--data","$data" -Wait
           Start-Sleep -Seconds 2
-          sc.exe query ListGheimat
+          sc.exe query VISTORA
           if (-not $?) { throw 'service state unexpected' }
-          Start-Process -FilePath "$PWD\dist\ListGheimat.exe" -ArgumentList "--service-op","remove","--data","$data" -Wait
+          Start-Process -FilePath "$PWD\dist\VISTORA.exe" -ArgumentList "--service-op","remove","--data","$data" -Wait
           Start-Sleep -Seconds 3
-          sc.exe query ListGheimat 2>&1 | Out-Null
+          sc.exe query VISTORA 2>&1 | Out-Null
           if ($LASTEXITCODE -eq 0) { throw 'service still exists after remove' }
           Write-Host 'PASS service stopped and removed'
           exit 0

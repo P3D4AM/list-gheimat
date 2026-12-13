@@ -1,6 +1,6 @@
 // importdata.go — واردکردن دادهٔ نسخهٔ Portable به نسخهٔ نصب‌شده (بخش ۳ مأموریت)
 //
-// رابطهٔ CLI:  ListGheimat.exe --import-data "C:\Tools\ListGheimat\Data"
+// رابطهٔ CLI:  VISTORA.exe --import-data "C:\Tools\Portable\Data"
 //
 // قواعد (مطابق بخش ۳):
 //   - فقط داخل Data «خالی» (بدون دیتابیس) وارد می‌شود → هرگز بدون اجازه چیزی

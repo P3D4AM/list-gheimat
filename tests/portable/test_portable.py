@@ -4,7 +4,7 @@
 اجرا (پیش‌نیاز: tools/build_portable.sh اجرا شده باشد):
     python3 tests/portable/test_portable.py
 
-سناریو (روی باینری لینوکسی — همان کد Go که به ListGheimat.exe ویندوزی کامپایل می‌شود):
+سناریو (روی باینری لینوکسی — همان کد Go که به VISTORA.exe ویندوزی کامپایل می‌شود):
   الف) نصب در «مسیر A» → اجرا → دادهٔ نمونه + افزودن محصول با عکس از UI واقعی
       → پشتیبان ZIP → توقف تمیز → ساختار Data بررسی می‌شود.
   ب) جابه‌جایی «کل پوشه» به «مسیر B» (متفاوت: عمق/نام/یونیکد) → اجرا از B
@@ -37,12 +37,12 @@ from playwright.sync_api import sync_playwright
 
 REPO = Path(__file__).resolve().parents[2]
 BIN = Path(os.environ.get('LG_PORTABLE_BIN',
-                          REPO / 'dist' / 'ListGheimat-Portable-linux64' / 'ListGheimat' / 'ListGheimat'))
+                          REPO / 'dist' / 'VISTORA-Portable-linux64' / 'VISTORA' / 'VISTORA'))
 FIX = REPO / 'tests' / 'fixtures'
 BASE = Path(os.environ.get('LG_PORTABLE_TEST_BASE', '/tmp/lg-portable-test'))
-PATH_A = BASE / 'فروشگاه نمونه — نسخهٔ اصلی' / 'ListGheimat'
-PATH_B = BASE / 'درایو دیگر' / 'پروژهٔ انتقال‌یافته' / 'ListGheimat'
-PATH_C = BASE / 'مسیر سوم — مهاجرت' / 'ListGheimat'
+PATH_A = BASE / 'فروشگاه نمونه — نسخهٔ اصلی' / 'VISTORA'
+PATH_B = BASE / 'درایو دیگر' / 'پروژهٔ انتقال‌یافته' / 'VISTORA'
+PATH_C = BASE / 'مسیر سوم — مهاجرت' / 'VISTORA'
 
 PNG_1PX = ('data:image/png;base64,'
            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==')
@@ -82,7 +82,7 @@ def api_raw(port, path):
 def bin_in(folder):
     """باینری داخل پوشهٔ کپی‌شده — تست باید از همان اجرا کند (نه از dist).
     این همان چیزی است که کاربر با جابه‌جایی پوشه تجربه می‌کند."""
-    return str(Path(folder) / 'ListGheimat')
+    return str(Path(folder) / 'VISTORA')
 
 
 class Engine:
@@ -190,7 +190,7 @@ def wait_health(port, want_products, timeout=25):
 def phase_a():
     print('\n== الف) نصب در مسیر A + دادهٔ واقعی از UI ==')
     fresh_folder(PATH_A)
-    ok((PATH_A / 'ListGheimat').exists(), 'باینری در مسیر A کپی شد')
+    ok((PATH_A / 'VISTORA').exists(), 'باینری در مسیر A کپی شد')
     with Engine(PATH_A) as eng:
         st, h = api(eng.port, 'GET', '/api/health')
         ok(st == 200 and h.get('mode') == 'engine' and h.get('schemaVersion') == 3,
@@ -261,7 +261,7 @@ def phase_b(expected_products):
         shutil.rmtree(PATH_B.parent, ignore_errors=True)
     PATH_B.parent.mkdir(parents=True, exist_ok=True)
     shutil.move(str(PATH_A), str(PATH_B))
-    ok(not PATH_A.exists() and (PATH_B / 'ListGheimat').exists(), 'کل پوشه به مسیر B منتقل شد')
+    ok(not PATH_A.exists() and (PATH_B / 'VISTORA').exists(), 'کل پوشه به مسیر B منتقل شد')
 
     with Engine(PATH_B) as eng:
         st, h = api(eng.port, 'GET', '/api/health')
@@ -416,7 +416,7 @@ def phase_d(expected_products):
 # ───────────────────── ز) v1.4.0: فصلی/9:19.5/استقلال — ماندگاری واقعی SQLite ─────────────────────
 def phase_v14():
     print('\n== ز) v1.4.0: تم فصلی لیست جدید + فرمت 9:19.5 + ماندگاری تنظیمات در SQLite ==')
-    folder = fresh_folder(BASE / 'پوشه تست v1.4.0' / 'ListGheimat')
+    folder = fresh_folder(BASE / 'پوشه تست v1.4.0' / 'VISTORA')
     with Engine(folder) as eng:
         with sync_playwright() as p:
             browser = p.chromium.launch()
@@ -477,7 +477,7 @@ def phase_v14():
 # ───────────────────── هـ) خروج خودکار پس از قطع نبض ─────────────────────
 def phase_e():
     print('\n== هـ) نبض UI و خروج تمیز ==')
-    folder = fresh_folder(BASE / 'مسیر تست نبض' / 'ListGheimat')
+    folder = fresh_folder(BASE / 'مسیر تست نبض' / 'VISTORA')
     proc = subprocess.Popen([bin_in(folder), '--no-browser', '--idle-timeout', '5'],
                             cwd=str(folder), stdout=subprocess.PIPE, text=True)
     line = proc.stdout.readline()

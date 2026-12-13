@@ -4,7 +4,7 @@
 اجرا (پیش‌نیاز: بستهٔ linux64 ساخته شده باشد):
     python3 tests/portable/test_lifecycle.py
 
-سناریوها (همه روی همان کد Go که به ListGheimat.exe ویندوزی کامپایل می‌شود):
+سناریوها (همه روی همان کد Go که به VISTORA.exe ویندوزی کامپایل می‌شود):
   ۱) بی‌کاری: بدون هیچ نبضی (حتی یک‌بار هم UI باز نشود) موتور ≥ ۵۰ ثانیه زنده می‌ماند
      — دقیقاً همان موقعیتی که قبلاً با مهلت ۴۵ ثانیه خودش را می‌بست.
   ۲) نبض شروع و بعد قطع (شبیه تب پس‌زمینه/خواب سیستم) — موتور زنده می‌ماند.
@@ -31,7 +31,7 @@ from playwright.sync_api import sync_playwright
 
 REPO = Path(__file__).resolve().parents[2]
 BIN = Path(os.environ.get('LG_PORTABLE_BIN',
-                          REPO / 'dist' / 'ListGheimat-Portable-linux64' / 'ListGheimat' / 'ListGheimat'))
+                          REPO / 'dist' / 'VISTORA-Portable-linux64' / 'VISTORA' / 'VISTORA'))
 BASE = Path(os.environ.get('LG_LIFECYCLE_BASE', '/tmp/lg-lifecycle-test'))
 
 passed, failed = [], []
@@ -73,7 +73,7 @@ class Engine:
 
     def __enter__(self):
         self.proc = subprocess.Popen(
-            [str(self.folder / 'ListGheimat'), '--no-browser', *self.extra],
+            [str(self.folder / 'VISTORA'), '--no-browser', *self.extra],
             cwd=str(self.folder), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             text=True, bufsize=1)
         q = Queue()
@@ -121,8 +121,8 @@ def fresh(name):
     if d.exists():
         subprocess.run(['rm', '-rf', str(d)])
     d.mkdir(parents=True)
-    (d / 'ListGheimat').write_bytes(BIN.read_bytes())
-    os.chmod(d / 'ListGheimat', 0o755)
+    (d / 'VISTORA').write_bytes(BIN.read_bytes())
+    os.chmod(d / 'VISTORA', 0o755)
     return d
 
 
@@ -213,7 +213,7 @@ def main():
             ok(st == 200, 'post-recovery save works (health ok)')
 
             # ── خروج کامل کاربر (--exit) = قطعی طولانی → نوار «در حال اتصال مجدد»
-            subprocess.run([str(d / 'ListGheimat'), '--exit', '--data', str(d / 'Data')],
+            subprocess.run([str(d / 'VISTORA'), '--exit', '--data', str(d / 'Data')],
                            capture_output=True, text=True, timeout=30)
             t0 = time.time()
             banner = False
@@ -263,7 +263,7 @@ def main():
     eng = Engine(d)
     eng.__enter__()
     port = eng.port
-    r = subprocess.run([str(d / 'ListGheimat'), '--exit', '--data', str(d / 'Data')],
+    r = subprocess.run([str(d / 'VISTORA'), '--exit', '--data', str(d / 'Data')],
                        capture_output=True, text=True, timeout=30)
     ok(r.returncode == 0, '--exit returns 0')
     deadline = time.time() + 15
@@ -291,7 +291,7 @@ def main():
     print('\n== ۶) اجرای دوم همزمان = فقط reuse ==')
     d = fresh('reuse')
     with Engine(d) as eng:
-        second = subprocess.run([str(d / 'ListGheimat'), '--no-browser'],
+        second = subprocess.run([str(d / 'VISTORA'), '--no-browser'],
                                 cwd=str(d), capture_output=True, text=True, timeout=20)
         ok(second.returncode == 0, 'second launch exits immediately (reuse)')
         ok('READY reuse' in second.stdout, f'second launch prints READY reuse: {second.stdout.strip()[:60]}')

@@ -7,7 +7,7 @@ package main
 var uiHTMLBytes []byte
 
 var uiHTMLFallback = []byte(`<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8">
-<title>ListGheimat</title></head><body style="font-family:Tahoma,sans-serif;direction:rtl;padding:40px">
+<title>VISTORA</title></head><body style="font-family:Tahoma,sans-serif;direction:rtl;padding:40px">
 <h2>رابط کاربری در این بیلد درون‌سازی نشده است</h2>
 <p>این باینری برای تست/توسعهٔ موتور است. برای ساخت نسخهٔ کامل:</p>
 <pre>python3 tools/build_app.py --mode engine engine/ui_embed/app.html
@@ -15,8 +15,8 @@ go build -tags embed_ui ./engine</pre>
 </body></html>`)
 
 func uiHTML() []byte {
-	if len(uiHTMLBytes) != 0 {
-		return uiHTMLBytes
-	}
-	return uiHTMLFallback
+        if len(uiHTMLBytes) != 0 {
+                return uiHTMLBytes
+        }
+        return uiHTMLFallback
 }

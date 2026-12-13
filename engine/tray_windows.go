@@ -34,6 +34,8 @@ var (
         procPostQuitMessage  = dllUser32.NewProc("PostQuitMessage")
         procShellNotifyIcon  = dllShell32.NewProc("Shell_NotifyIconW")
         procCreateIcon       = dllUser32.NewProc("CreateIcon")
+        procLoadImage        = dllUser32.NewProc("LoadImageW")
+        procGetSystemMetrics  = dllUser32.NewProc("GetSystemMetrics")
         procCreatePopupMenu  = dllUser32.NewProc("CreatePopupMenu")
         procAppendMenu       = dllUser32.NewProc("AppendMenuW")
         procTrackPopupMenu   = dllUser32.NewProc("TrackPopupMenu")
@@ -187,8 +189,27 @@ func nidDelete() {
         procShellNotifyIcon.Call(uintptr(nimDelete), uintptr(unsafe.Pointer(&nid)))
 }
 
-/* آیکون تک‌رنگ ۳۲×۳۲ «لیست» (سه نوار افقی) — بدون فایل بیرونی/منبع */
-func makeListIcon(hInst windows.Handle) windows.Handle {
+/* آیکون ترِی VISTORA — از منبع تعبیه‌شدهٔ خود EXE (RT_GROUP_ICON "APP" از
+ * tools/make_syso.sh) با اندازهٔ کوچک سیستم بارگذاری می‌شود؛ اگر منبع نبود
+ * (بیلد توسعه‌ای بدون syso) به آیکون تک‌رنگ ۳۲×۳۲ قدیمی برمی‌گردیم. */
+func makeTrayIcon(hInst windows.Handle) windows.Handle {
+        const imageIcon = 1
+        const smCxSmIcon, smCySmIcon = 49, 50
+        cx, _, _ := procGetSystemMetrics.Call(smCxSmIcon)
+        cy, _, _ := procGetSystemMetrics.Call(smCySmIcon)
+        name, err := windows.UTF16PtrFromString("APP")
+        if err == nil {
+            if h, _, _ := procLoadImage.Call(
+                uintptr(hInst), uintptr(unsafe.Pointer(name)), imageIcon,
+                cx, cy, 0); h != 0 {
+                return windows.Handle(h)
+            }
+        }
+        return makeListIconFallback(hInst)
+}
+
+/* آیکون تک‌رنگ ۳۲×۳۲ «لیست» (سه نوار افقی) — جایگزین وقتی منبع آیکون EXE نباشد */
+func makeListIconFallback(hInst windows.Handle) windows.Handle {
         var andMask, xorMask [32]uint16
         for row := 0; row < 32; row++ {
                 var bits uint16 = 0xFFFF /* همه سفید */
@@ -222,7 +243,7 @@ func startTray(getURL func() string, onOpen func(), onExit func(), lg *log.Logge
                 }()
 
                 hInst, _, _ := procGetModuleHandle.Call(0)
-                className := utf16Ptr("ListGheimatTrayWnd")
+                className := utf16Ptr("VISTORATrayWnd")
                 wc := wndClassEx{}
                 wc.CbSize = uint32(unsafe.Sizeof(wc))
                 wc.LpfnWndProc = syscall.NewCallback(trayWndProc)
@@ -235,7 +256,7 @@ func startTray(getURL func() string, onOpen func(), onExit func(), lg *log.Logge
                 /* پنجرهٔ سطح‌بالا و هرگز نمایان‌نشده — فقط برای پیام‌های آیکون */
                 hwnd, _, _ := procCreateWindowEx.Call(0,
                         uintptr(unsafe.Pointer(className)),
-                        uintptr(unsafe.Pointer(utf16Ptr("ListGheimat"))),
+                        uintptr(unsafe.Pointer(utf16Ptr("VISTORA"))),
                         0 /* WS_OVERLAPPED — بدون WS_VISIBLE */,
                         0, 0, 0, 0, 0, 0, uintptr(hInst), 0)
                 if hwnd == 0 {
@@ -244,7 +265,7 @@ func startTray(getURL func() string, onOpen func(), onExit func(), lg *log.Logge
                 }
                 trayState.hwnd = windows.Handle(hwnd)
 
-                icon := makeListIcon(windows.Handle(hInst))
+                icon := makeTrayIcon(windows.Handle(hInst))
                 nid := notifyIconData{}
                 nid.CbSize = uint32(unsafe.Sizeof(nid))
                 nid.HWnd = windows.Handle(hwnd)
@@ -256,7 +277,7 @@ func startTray(getURL func() string, onOpen func(), onExit func(), lg *log.Logge
                         lg.Printf("ترِی: CreateIcon ناموفق — آیکون بدون تصویر")
                 }
                 nid.UCallbackMessage = wmTrayCallback
-                if tip, err := windows.UTF16FromString("لیست قیمت‌ساز — موتور محلی فعال"); err == nil {
+                if tip, err := windows.UTF16FromString("ویستورا — موتور محلی فعال"); err == nil {
                         copy(nid.SzTip[:], tip)
                 }
                 if r, _, _ := procShellNotifyIcon.Call(uintptr(nimAdd), uintptr(unsafe.Pointer(&nid))); r == 0 {

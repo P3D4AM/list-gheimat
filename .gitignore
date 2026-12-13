@@ -5,6 +5,8 @@ engine/bin/
 engine/ui_embed/
 engine/engine
 engine/engine.exe
+engine/rsrc_windows_amd64.syso
+engine/rsrc_windows_386.syso
 dist/
 __pycache__/
 installer/installer

@@ -29,7 +29,7 @@ import urllib.error
 import urllib.request
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-ENGINE_BIN = os.environ.get("LG_ENGINE_BIN") or os.path.join(REPO, "dist", "ListGheimat-Portable-linux64", "ListGheimat", "ListGheimat")
+ENGINE_BIN = os.environ.get("LG_ENGINE_BIN") or os.path.join(REPO, "dist", "VISTORA-Portable-linux64", "VISTORA", "VISTORA")
 GO_BIN = os.environ.get("GO_BIN", "go")
 
 PASS, FAIL = 0, 0

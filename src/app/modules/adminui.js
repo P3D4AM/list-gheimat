@@ -456,12 +456,12 @@ var LG_ADMIN = (function () {
         'سرور خاموش می‌شود و این صفحه از دسترس خارج خواهد شد.<br><br>' +
         'برای روشن‌کردن دوباره:<br>' +
         '• اگر سرویس ویندوز نصب است: از «services.msc» یا دکمهٔ شروع سرویس در همین بخش (پس از اجرای دوبارهٔ برنامه)<br>' +
-        '• در غیر این صورت: فایل اجرایی ListGheimat را روی رایانهٔ سرور دوباره باز کنید',
+        '• در غیر این صورت: فایل اجرایی VISTORA را روی رایانهٔ سرور دوباره باز کنید',
         'توقف سرور', true, function () {
           api('POST', 'api/admin/server/stop').then(function () {
             document.body.innerHTML = '<div dir="rtl" style="font-family:Vazirmatn,Tahoma,sans-serif;max-width:520px;margin:80px auto;padding:26px;border:1px solid #fcd34d;border-radius:14px;background:#fffbeb;color:#78350f;line-height:2.2;font-size:14px;text-align:center">' +
               '<h2 style="font-size:17px;margin:0 0 10px">سرور متوقف شد</h2>' +
-              '<p style="margin:0">برای روشن‌کردن دوباره، فایل اجرایی ListGheimat را روی رایانهٔ سرور باز کنید یا سرویس ویندوز را شروع کنید.</p></div>';
+              '<p style="margin:0">برای روشن‌کردن دوباره، فایل اجرایی VISTORA را روی رایانهٔ سرور باز کنید یا سرویس ویندوز را شروع کنید.</p></div>';
           }).catch(function (e) { errToast(e.message); });
         });
     });
@@ -520,7 +520,7 @@ var LG_ADMIN = (function () {
     };
     confirmDlg(labels[action] || action,
       action === 'install'
-        ? 'سرویس ListGheimat به‌عنوان سرویس واقعی ویندوز (SCM) نصب می‌شود و با روشن‌شدن رایانه، بدون ورود کاربر اجرا می‌شود.<br>پنجرهٔ تأیید مدیر ویندوز (UAC) باز می‌شود — فقط همین عملیات دسترسی مدیر می‌خواهد.'
+        ? 'سرویس VISTORA به‌عنوان سرویس واقعی ویندوز (SCM) نصب می‌شود و با روشن‌شدن رایانه، بدون ورود کاربر اجرا می‌شود.<br>پنجرهٔ تأیید مدیر ویندوز (UAC) باز می‌شود — فقط همین عملیات دسترسی مدیر می‌خواهد.'
         : 'این عملیات روی سرویس ویندوز انجام می‌شود و پنجرهٔ تأیید مدیر (UAC) باز می‌شود.',
       'انجام', action === 'remove', function () {
         var out = document.getElementById('snSvcOpBox');
@@ -624,7 +624,7 @@ var LG_ADMIN = (function () {
     back.innerHTML =
       '<div class="modal wz-modal">' +
       '<div class="wz-head"><div class="wz-logo">' + icon('shield', 20) + '</div>' +
-      '<div><h3 class="m-title">راه‌اندازی سرور لیست قیمت‌ساز</h3>' +
+      '<div><h3 class="m-title">راه‌اندازی سرور ویستورا</h3>' +
       '<div class="dim">تنها چند گام تا آماده‌شدن سرور برای شبکهٔ محلی شما</div></div></div>' +
       '<div class="wz-steps" id="wzSteps"></div>' +
       '<div class="modal-body wz-body" id="wzBody"></div>' +

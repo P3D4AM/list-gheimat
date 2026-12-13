@@ -20,8 +20,8 @@ PORT="${LG_PORT:-8099}"
 FAIL=0
 step() { echo; echo "════════ $1 ════════"; }
 
-step '۱) ساخت محصول اصلی (Build — فقط List Gheimat)'
-python3 tools/build_app.py "$REPO/list-gheimat.html" "$WEBROOT/app.html" || FAIL=1
+step '۱) ساخت محصول اصلی (Build — فقط اپ اصلی)'
+python3 tools/build_app.py "$REPO/vistora.html" "$WEBROOT/app.html" || FAIL=1
 
 step '۲) تست واحد (Node — بدون مرورگر)'
 node tests/unit/test_units.js || FAIL=1
@@ -62,7 +62,7 @@ step '۸.۵) تست‌های پذیرش v1.4.0 (پنل کناری/صفحه‌ب�
 python3 tests/regression/test_v14.py || FAIL=1
 
 step '۹) تست پروتکل file:// (خروجی تک‌فایلی بدون سرور)'
-python3 tests/regression/test_file_protocol.py "$REPO/list-gheimat.html" || FAIL=1
+python3 tests/regression/test_file_protocol.py "$REPO/vistora.html" || FAIL=1
 
 if [ "${LG_SKIP_PORTABLE:-0}" != "1" ]; then
   step '۱۰) ساخت بستهٔ Portable (ویندوز + لینوکس)'
@@ -77,7 +77,10 @@ if [ "${LG_SKIP_PORTABLE:-0}" != "1" ]; then
   step '۱۱.۶) تست مرکز راهنما و گالری فصلی (بخش ۵ و ۶ v1.5.0)'
   python3 tests/e2e/sanity_help.py || FAIL=1
 
-  step '۱۲) ساخت نصاب ویندوزی ListGheimat-Setup (بخش ۳ v1.5.0)'
+  step '۱۲) ساخت نصاب قدیمی ListGheimat-Setup (سازگاری v1.x — پیلود ساختار قدیم)'
+  # مأموریت VISTORA: نصاب عمومی = VISTORA-Setup (Inno). این گام فقط نسخهٔ
+  # قدیمی را برای تست قرارداد حذفِ روی سیستم کاربران (v1.5–v1.7) می‌سازد؛
+  # پیلود عمداً همان ساختار قدیمی ListGheimat/ListGheimat.exe را دارد.
   GO_BIN="$GO_BIN" LG_APPVER="$(awk -F'"' '/^APPVER=/{print $2}' tools/build_portable.sh)" bash tools/build_installer.sh || FAIL=1
 
   step '۱۲.۵) تست منطق نصاب (Go: استخراج امن/ارتقا بدون آسیب Data/حذف با حفظ Data)'

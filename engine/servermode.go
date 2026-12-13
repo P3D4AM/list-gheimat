@@ -289,7 +289,7 @@ func runServerCore(app *App, root string, portFlag int, extraStop <-chan struct{
         if cfg.Enabled && cfg.Listen != "127.0.0.1" && cfg.Listen != "localhost" {
                 mode = "Network"
         }
-        app.Logf("== ListGheimat Server %s | data=%s | listen=%s (%s) | tls=%v",
+        app.Logf("== VISTORA Server %s | data=%s | listen=%s (%s) | tls=%v",
                 EngineVersion, root, cfg.bindAddr(), mode, cfg.TLSEnabled())
         fmt.Printf("READY {\"port\":%d,\"mode\":\"server\",\"tls\":%v}\n", app.Port, cfg.TLSEnabled())
 
@@ -441,9 +441,9 @@ func cliSetupServer(root string, lg interface{ Printf(string, ...interface{}) })
         tokenFile := filepath.Join(root, "settings", "setup-token.txt")
         _ = os.WriteFile(tokenFile, []byte("توکن راه‌اندازی (یک‌بارمصرف):\n"+raw+
                 "\nپس از ساخت مدیر کل این فایل و توکن باطل می‌شوند.\n"), 0o600)
-        fmt.Println("════════ راه‌اندازی سرور List Gheimat ════════")
+        fmt.Println("════════ راه‌اندازی سرور VISTORA ════════")
         fmt.Println()
-        fmt.Println("۱) سرور را اجرا کنید:  ListGheimat --server")
+        fmt.Println("۱) سرور را اجرا کنید:  VISTORA --server")
         fmt.Println("۲) در همان سرور/کلاینت آدرس زیر را باز کنید و توکن را وارد کنید:")
         fmt.Println()
         fmt.Println("    http://<آدرس-سرور>:" + strconv.Itoa(47700) + "/setup")

@@ -15,7 +15,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 REPO = Path(__file__).resolve().parents[2]
-BIN = REPO / 'dist' / 'ListGheimat-Portable-linux64' / 'ListGheimat' / 'ListGheimat'
+BIN = REPO / 'dist' / 'VISTORA-Portable-linux64' / 'VISTORA' / 'VISTORA'
 OUT = REPO / '.testout' / 'v15-shots'
 PORT = 47697
 DATA = '/tmp/lg-v15-visual'

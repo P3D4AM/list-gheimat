@@ -1360,7 +1360,8 @@ function refreshPortableStatus() {
     el.innerHTML = icon(el.dataset.icon, el.dataset.size ? +el.dataset.size : 15);
     el.style.display = 'inline-flex';
   });
-  $('brandMark').innerHTML = icon('sparkle', 18);
+  /* VISTORA — نشان برند: V سفید + نقطهٔ قیمت (هم‌هندسهٔ آیکون رسمی) */
+  $('brandMark').innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 7.7 L12 17 L18 7.7" fill="none" stroke="#fff" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="6.75" r="1.5" fill="#fff"/></svg>';
   $('previewNote').textContent = 'پیش‌نمایش همان خروجی واقعی است: همان تم تصویری، پس‌زمینه، فونت، جدول و صفحه‌بندی در PDF/PNG/ZIP/PowerPoint می‌رود. تنظیمات هر تم برای هر قالب‌بندی (A4 عمودی/افقی، موبایل 9:19.5 و 9:16) جداگانه ذخیره می‌شود. با دکمهٔ «تنظیمات محتوا و استودیوی تم» پنل کناری کنار همین پیش‌نمایش باز می‌شود. لیست جدید از تم فصل جاری (تقویم شمسی) شروع می‌شود و انتخاب‌های شما برای هر لیست جداگانه می‌ماند. برای PDF با متن قابل جست‌وجو از «چاپ» استفاده کنید.';
 
   /* v1.4.0: بازگرداندن وضعیت پنل کناری (تنظیم ظاهری — نه دادهٔ کاربر) */
@@ -1371,7 +1372,7 @@ function refreshPortableStatus() {
   LG_AUTH.applyPerms();
   LG_AUTH.bindPwModal();
   switchTab(canTabDefault());
-  document.title = 'لیست قیمت‌ساز';
+  document.title = 'ویستورا — استودیوی محصول و کاتالوگ';
   /* v1.5.0 (بخش ۶): مرکز راهنما + آموزش اولین اجرا */
   if (window.LGHelp) window.LGHelp.mount();
   if (Store.mode === 'engine') { applyEngineMode(); Store.startHeartbeat(); }

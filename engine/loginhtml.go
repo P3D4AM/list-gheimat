@@ -2,7 +2,7 @@
 package main
 
 import (
-	"net/http"
+        "net/http"
 )
 
 const loginHTML = `<!DOCTYPE html>
@@ -10,7 +10,7 @@ const loginHTML = `<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ورود — لیست قیمت‌ساز</title>
+<title>ورود — ویستورا</title>
 <style>
   body{font-family:Vazirmatn,Tahoma,sans-serif;background:#0f172a;color:#e2e8f0;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0}
   .card{background:#1e293b;border:1px solid #334155;border-radius:14px;padding:32px;width:min(400px,92vw);box-shadow:0 20px 60px rgba(0,0,0,.4)}
@@ -30,8 +30,8 @@ const loginHTML = `<!DOCTYPE html>
 </head>
 <body>
 <form class="card" id="f" autocomplete="on">
-  <div class="logo">List Gheimat — سرور مشترک</div>
-  <h1>ورود به لیست قیمت‌ساز</h1>
+  <div class="logo">VISTORA — سرور مشترک</div>
+  <h1>ورود به ویستورا</h1>
   <p class="sub">برای دسترسی به داده‌های مشترک، با حساب کاربری خود وارد شوید.</p>
   <label>نام کاربری</label>
   <input id="u" required autocomplete="username" spellcheck="false" autofocus>
@@ -72,11 +72,11 @@ document.getElementById('f').addEventListener('submit', function (e) {
 </html>`
 
 func (a *App) handleLoginPage(w http.ResponseWriter, r *http.Request) {
-	if n, _ := a.Store.countActiveSuperAdmins(); n == 0 {
-		http.Redirect(w, r, "/setup", http.StatusFound)
-		return
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	_, _ = w.Write([]byte(loginHTML))
+        if n, _ := a.Store.countActiveSuperAdmins(); n == 0 {
+                http.Redirect(w, r, "/setup", http.StatusFound)
+                return
+        }
+        w.Header().Set("Content-Type", "text/html; charset=utf-8")
+        w.Header().Set("Cache-Control", "no-store")
+        _, _ = w.Write([]byte(loginHTML))
 }

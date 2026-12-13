@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""سازندهٔ رسمی اپلیکیشن لیست قیمت‌ساز — خروجی تک‌فایلی HTML از منبع چندفایلی.
+"""سازندهٔ رسمی اپلیکیشن ویستورا (VISTORA) — خروجی تک‌فایلی HTML از منبع چندفایلی.
 
 استفاده:
-    python3 tools/build_app.py                # → list-gheimat.html در ریشهٔ مخزن
+    python3 tools/build_app.py                # → vistora.html در ریشهٔ مخزن
     python3 tools/build_app.py <مسیر> [مسیر…] # خروجی‌های اضافی (مثلاً webroot تست)
-    python3 tools/build_app.py --mode engine  # نسخهٔ پرتابل (موتور محلی/SQLite)
+    python3 tools/build_app.py --mode engine  # نسخهٔ موتور (موتور محلی/SQLite)
 
 ساختار منبع:
     src/app/template.html      — قالب HTML با توکن‌های جای‌نگاه
@@ -33,7 +33,8 @@ ASSETS = ROOT / 'assets'
 FONTS = ASSETS / 'fonts'
 LIBS = ASSETS / 'libs'
 BG_DIR = ROOT / 'Background'
-DEFAULT_OUT = ROOT / 'list-gheimat.html'
+DEFAULT_OUT = ROOT / 'vistora.html'
+FAVICON = ASSETS / 'brand' / 'favicon.png'
 
 CSS_TOKENS = {'__FONT_400__': 'Regular', '__FONT_500__': 'Medium', '__FONT_700__': 'Bold'}
 
@@ -213,6 +214,12 @@ def build(mode='standalone') -> str:
     html = re.sub(r'__I_([A-Z]+)__',
                   lambda m: f'<i data-icon="{m.group(1).lower()}"></i>', html)
 
+    # فاوآیکون برند (منبع تک‌: assets/brand — هم‌هندسهٔ آیکون EXE/نصاب)
+    if not FAVICON.exists():
+        raise SystemExit('فاوآیکون برند پیدا نشد: assets/brand/favicon.png (tools/make_vistora_icons.py)')
+    html = html.replace('__FAVICON__',
+                        'data:image/png;base64,' + base64.b64encode(FAVICON.read_bytes()).decode('ascii'))
+
     # CSS + فونت‌ها
     css = read(SRC / 'styles' / 'app.css')
     for token, weight in CSS_TOKENS.items():
@@ -256,8 +263,8 @@ def build(mode='standalone') -> str:
 
 
 def main():
-    ap = argparse.ArgumentParser(description='سازندهٔ اپلیکیشن لیست قیمت‌ساز')
-    ap.add_argument('outs', nargs='*', help='مسیر(های) خروجی؛ پیش‌فرض list-gheimat.html')
+    ap = argparse.ArgumentParser(description='سازندهٔ رسمی اپلیکیشن ویستورا (VISTORA)')
+    ap.add_argument('outs', nargs='*', help='مسیر(های) خروجی؛ پیش‌فرض vistora.html')
     ap.add_argument('--mode', choices=BUILD_MODES, default='standalone',
                     help='standalone: تک‌فایل مستقل (LocalStorage) | engine: نسخهٔ Portable (موتور محلی/SQLite)')
     args = ap.parse_args()

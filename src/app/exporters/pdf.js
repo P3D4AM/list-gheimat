@@ -71,7 +71,7 @@
     /* obj 3: Info */
     mark(); push('3 0 obj\n<< /Title ' + pdfTextHex(opts.title || '') +
       ' /Author ' + pdfTextHex(opts.author || '') +
-      ' /Creator ' + pdfTextHex('لیست قیمت‌ساز') + ' >>\nendobj\n');
+      ' /Creator ' + pdfTextHex('ویستورا VISTORA') + ' >>\nendobj\n');
     /* obj 4: خالی (نسخه‌گذاری) */
     mark(); push('4 0 obj\n<< /Version /1.4 >>\nendobj\n');
 

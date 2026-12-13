@@ -65,7 +65,7 @@ var LGStore = (function (g) {
     }).catch(function (e) {
       st.ready = true;
       throw new Error('موتور محلی پاسخ نمی‌دهد (' + (e && e.message ? e.message : 'خطای شبکه') + '). ' +
-        'داده‌های شما در پوشهٔ Data محفوظ است؛ فایل اجرایی ListGheimat را دوباره باز کنید.');
+        'داده‌های شما در پوشهٔ Data محفوظ است؛ فایل اجرایی VISTORA را دوباره باز کنید.');
     });
   };
 

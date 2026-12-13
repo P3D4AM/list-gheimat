@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-BIN = ROOT / 'dist' / 'ListGheimat-Portable-linux64' / 'ListGheimat' / 'ListGheimat'
+BIN = ROOT / 'dist' / 'VISTORA-Portable-linux64' / 'VISTORA' / 'VISTORA'
 DATA = '/tmp/lg-help-sanity'
 PORT = 47698
 

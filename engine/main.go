@@ -1,4 +1,4 @@
-// ListGheimat Local Engine — موتور محلی نسخهٔ Portable
+// VISTORA Local Engine (VISTORA — استودیوی محصول و کاتالوگ) — موتور محلی
 //
 // یک باینری مستقل که:
 //   - رابط کاربری (HTML تک‌فایل، حالت engine) را روی 127.0.0.1 سرو می‌کند
@@ -47,8 +47,8 @@ import (
 )
 
 const (
-        EngineVersion = "1.7.0"
-        AppVersion    = "1.7.0"
+        EngineVersion = "2.0.0"
+        AppVersion    = "2.0.0"
         APIVersion    = 1
         LockName      = "engine.lock"
         // v1.5.0: پیش‌فرض «بدون خروج خودکار» — موتور تا خروج صریح کاربر روشن می‌ماند.
@@ -66,7 +66,9 @@ const (
         // ناظر با دیدن آن بدون راه‌اندازی مجدد، خودش هم تمام می‌شود.
         ExitCodeRequested = 86
         // نام برنامه در کلید Run (اجرای خودکار با ورود به ویندوز)
-        AutostartName = "ListGheimat"
+        AutostartName = "VISTORA"
+        // نام قدیمی v1.x — فقط برای پاک‌سازی سازگار (کلید Run و سرویس قدیمی)
+        LegacyName = "ListGheimat"
 )
 
 // (مأموریت GUI) آیا این اجرا با ورود به ویندوز (کلید Run) شروع شده است؟
@@ -231,7 +233,7 @@ func main() {
         autostartBootFlag = *autostarted
 
         if *showVer {
-                fmt.Printf("ListGheimat Engine %s (app %s, api %d, go %s)\n", EngineVersion, AppVersion, APIVersion, runtime.Version())
+                fmt.Printf("VISTORA Engine %s (app %s, api %d, go %s)\n", EngineVersion, AppVersion, APIVersion, runtime.Version())
                 return
         }
 
@@ -249,7 +251,10 @@ func main() {
         if err := app.setupLog(); err != nil {
                 fatalStartup(err)
         }
-        app.Logf("== ListGheimat Engine %s | data=%s | pid=%d", EngineVersion, root, os.Getpid())
+        app.Logf("== VISTORA Engine %s | data=%s | pid=%d", EngineVersion, root, os.Getpid())
+
+        /* سازگاری نصب قدیم: کلید Run قدیمی ListGheimat اگر به EXE حذف‌شده اشاره کند */
+        autostartLegacyCleanup()
 
         /* (مأموریت GUI ۲.۲) عملیات Elevated فایروال — پیش از هر حالت اجرا */
         if *fwOpFlg != "" {
@@ -314,13 +319,13 @@ func main() {
                 res, rerr := CLIRestore(root, *restoreFlg, app.logg)
                 resultPath := filepath.Join(root, "RESTORE-RESULT.txt")
                 if rerr != nil {
-                        _ = os.WriteFile(resultPath, []byte("ListGheimat Engine "+EngineVersion+"\n\nبازیابی ناموفق:\n"+rerr.Error()+"\n"), 0o644)
+                        _ = os.WriteFile(resultPath, []byte("VISTORA Engine "+EngineVersion+"\n\nبازیابی ناموفق:\n"+rerr.Error()+"\n"), 0o644)
                         fmt.Fprintln(os.Stderr, "بازیابی ناموفق:", rerr)
                         fmt.Fprintln(os.Stderr, "(نتیجه در فایل RESTORE-RESULT.txt هم نوشته شد)")
                         os.Exit(1)
                 }
                 _ = os.WriteFile(resultPath, []byte(fmt.Sprintf(
-                        "ListGheimat Engine %s\n\nبازیابی موفق.\nمحصولات: %d — دسته‌ها: %d — فایل‌های عکس: %d\nپشتیبان پیش از بازیابی: %s\n",
+                        "VISTORA Engine %s\n\nبازیابی موفق.\nمحصولات: %d — دسته‌ها: %d — فایل‌های عکس: %d\nپشتیبان پیش از بازیابی: %s\n",
                         EngineVersion, res.Products, res.Categories, res.Files, res.PreRestore)), 0o644)
                 fmt.Println("بازیابی موفق:", res)
                 return
@@ -393,7 +398,7 @@ func runEngine(app *App, root string, portFlag int, noBrowser, autostarted bool,
                 app.Logf("خطای دیتابیس: %v", err)
                 writeStartupError(root, "پایگاه دادهٔ SQLite قابل بازکردن نیست (خرابی یا عدم دسترسی).\n"+
                         "داده‌های شما حذف نشده‌اند. بازیابی از پشتیبان:\n"+
-                        "  ListGheimat.exe --restore <فایل-پشتیبان.zip>\n"+
+                        "  VISTORA.exe --restore <فایل-پشتیبان.zip>\n"+
                         "جزئیات: "+err.Error())
                 fmt.Fprintln(os.Stderr, "پایگاه داده باز نمی‌شود؛ فایل STARTUP-ERROR.txt را ببینید.")
                 return 2
@@ -774,12 +779,12 @@ func fatalStartup(err error) {
         fmt.Fprintln(os.Stderr, "خطای راه‌اندازی:", err)
         if exe, e := os.Executable(); e == nil {
                 _ = os.WriteFile(filepath.Join(filepath.Dir(exe), "STARTUP-ERROR.txt"),
-                        []byte("ListGheimat Engine "+EngineVersion+"\n\n"+err.Error()+"\n"), 0o644)
+                        []byte("VISTORA Engine "+EngineVersion+"\n\n"+err.Error()+"\n"), 0o644)
         }
         os.Exit(3)
 }
 
 func writeStartupError(root, msg string) {
         path := filepath.Join(root, "STARTUP-ERROR.txt")
-        _ = os.WriteFile(path, []byte("ListGheimat Engine "+EngineVersion+"\n\n"+msg+"\n"), 0o644)
+        _ = os.WriteFile(path, []byte("VISTORA Engine "+EngineVersion+"\n\n"+msg+"\n"), 0o644)
 }

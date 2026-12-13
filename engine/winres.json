@@ -1,0 +1,52 @@
+{
+  "RT_GROUP_ICON": {
+    "APP": {
+      "0000": [
+        "../assets/brand/icons/256.png",
+        "../assets/brand/icons/128.png",
+        "../assets/brand/icons/64.png",
+        "../assets/brand/icons/48.png",
+        "../assets/brand/icons/32.png",
+        "../assets/brand/icons/24.png",
+        "../assets/brand/icons/16.png"
+      ]
+    }
+  },
+  "RT_VERSION": {
+    "1": {
+      "0000": {
+        "fixed": {
+          "file_version": "0.0.0.0"
+        },
+        "info": {
+          "0409": {
+            "ProductVersion": "0.0.0",
+            "CompanyName": "P3D4AM",
+            "FileDescription": "VISTORA — Product & Catalog Studio",
+            "LegalCopyright": "© 2026 P3D4AM — VISTORA",
+            "ProductName": "VISTORA",
+            "OriginalFilename": "VISTORA.exe",
+            "InternalName": "VISTORA",
+            "Comments": "Offline price-list & catalog studio — local and multi-user server modes in one app"
+          }
+        }
+      }
+    }
+  },
+  "RT_MANIFEST": {
+    "#1": {
+      "0409": {
+        "identity": {
+          "name": "P3D4AM.VISTORA",
+          "version": "0.0.0.0"
+        },
+        "description": "VISTORA — Product & Catalog Studio",
+        "minimum-os": "win7",
+        "execution-level": "as invoker",
+        "dpi-awareness": "system",
+        "long-path-aware": true,
+        "use-common-controls-v6": true
+      }
+    }
+  }
+}

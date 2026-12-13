@@ -7,10 +7,42 @@
 package main
 
 import (
-	"os"
+        "os"
+        "strings"
 
-	"golang.org/x/sys/windows/registry"
+        "golang.org/x/sys/windows/registry"
 )
+
+/* پاک‌سازی سازگار (مأموریت VISTORA): کلید Run قدیمی v1.x («ListGheimat») اگر به
+   فایل اجرایی حذف‌شده اشاره کند حذف می‌شود — تا اجرای خودکار، نصب مهاجرت‌شدهٔ
+   قدیم را زنده کند. اگر نصب قدیم هنوز سالم است، دست نمی‌خورد. */
+func autostartLegacyCleanup() {
+        k, err := registry.OpenKey(registry.CURRENT_USER, runKeyPath, registry.QUERY_VALUE)
+        if err != nil {
+                return
+        }
+        v, _, err := k.GetStringValue(LegacyName)
+        k.Close()
+        if err != nil || len(v) == 0 {
+                return
+        }
+        target := strings.Trim(strings.TrimSpace(v), `"`)
+        if i := strings.IndexByte(target, '"'); i > 0 {
+                target = target[:i]
+        }
+        if target == "" {
+                return
+        }
+        if _, serr := os.Stat(target); serr == nil {
+                return /* نصب قدیم هنوز هست — احترام می‌گذاریم */
+        }
+        k2, err := registry.OpenKey(registry.CURRENT_USER, runKeyPath, registry.SET_VALUE)
+        if err != nil {
+                return
+        }
+        defer k2.Close()
+        _ = k2.DeleteValue(LegacyName)
+}
 
 const runKeyPath = `Software\Microsoft\Windows\CurrentVersion\Run`
 
@@ -20,72 +52,72 @@ func autostartSupported() bool { return true }
 /*
 dataRootArg: آرگومان --data که با ریشهٔ فعلی این نمونه ثبت می‌شود؛
 
-	در حالت بدون نشانهٔ نصب (پرتابل) مقدار خالی → Data کنار EXE (پیش‌فرض موتور).
+        در حالت بدون نشانهٔ نصب (پرتابل) مقدار خالی → Data کنار EXE (پیش‌فرض موتور).
 */
 func setAutostart(enable bool, dataRootArg string) error {
-	exe, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	k, err := registry.OpenKey(registry.CURRENT_USER, runKeyPath, registry.SET_VALUE)
-	if err != nil {
-		return err
-	}
-	defer k.Close()
-	if enable {
-		/* مسیر داخل گیومه تا مسیرهای حاوی فاصله شکسته نشوند؛
-		   --data صریح تا اجرای خودکار همیشه از مسیر مرجع همان نصب بالا بیاید */
-		val := `"` + exe + `" --autostarted`
-		if dataRootArg != "" {
-			val += ` --data "` + dataRootArg + `"`
-		}
-		return k.SetStringValue(AutostartName, val)
-	}
-	return k.DeleteValue(AutostartName)
+        exe, err := os.Executable()
+        if err != nil {
+                return err
+        }
+        k, err := registry.OpenKey(registry.CURRENT_USER, runKeyPath, registry.SET_VALUE)
+        if err != nil {
+                return err
+        }
+        defer k.Close()
+        if enable {
+                /* مسیر داخل گیومه تا مسیرهای حاوی فاصله شکسته نشوند؛
+                   --data صریح تا اجرای خودکار همیشه از مسیر مرجع همان نصب بالا بیاید */
+                val := `"` + exe + `" --autostarted`
+                if dataRootArg != "" {
+                        val += ` --data "` + dataRootArg + `"`
+                }
+                return k.SetStringValue(AutostartName, val)
+        }
+        return k.DeleteValue(AutostartName)
 }
 
 /* فعال است فقط اگر کلید موجود باشد و به همین نصب اشاره کند */
 func getAutostart() (bool, error) {
-	exe, err := os.Executable()
-	if err != nil {
-		return false, err
-	}
-	k, err := registry.OpenKey(registry.CURRENT_USER, runKeyPath, registry.QUERY_VALUE)
-	if err != nil {
-		if err == registry.ErrNotExist {
-			return false, nil
-		}
-		return false, err
-	}
-	defer k.Close()
-	v, _, err := k.GetStringValue(AutostartName)
-	if err != nil {
-		if err == registry.ErrNotExist {
-			return false, nil
-		}
-		return false, err
-	}
-	if len(v) == 0 {
-		return false, nil
-	}
-	if !containsFold(v, exe) {
-		/* کلید به نصب دیگری اشاره می‌کند — بگذار UI صادقانه «خاموش» نشان دهد */
-		return false, nil
-	}
-	return true, nil
+        exe, err := os.Executable()
+        if err != nil {
+                return false, err
+        }
+        k, err := registry.OpenKey(registry.CURRENT_USER, runKeyPath, registry.QUERY_VALUE)
+        if err != nil {
+                if err == registry.ErrNotExist {
+                        return false, nil
+                }
+                return false, err
+        }
+        defer k.Close()
+        v, _, err := k.GetStringValue(AutostartName)
+        if err != nil {
+                if err == registry.ErrNotExist {
+                        return false, nil
+                }
+                return false, err
+        }
+        if len(v) == 0 {
+                return false, nil
+        }
+        if !containsFold(v, exe) {
+                /* کلید به نصب دیگری اشاره می‌کند — بگذار UI صادقانه «خاموش» نشان دهد */
+                return false, nil
+        }
+        return true, nil
 }
 
 func containsFold(haystack, needle string) bool {
-	h, n := len(haystack), len(needle)
-	if n == 0 || h < n {
-		return false
-	}
-	for i := 0; i+n <= h; i++ {
-		if equalFold(haystack[i:i+n], needle) {
-			return true
-		}
-	}
-	return false
+        h, n := len(haystack), len(needle)
+        if n == 0 || h < n {
+                return false
+        }
+        for i := 0; i+n <= h; i++ {
+                if equalFold(haystack[i:i+n], needle) {
+                        return true
+                }
+        }
+        return false
 }
 
 
@@ -96,35 +128,35 @@ setAutostartArgs — مانند setAutostart اما با آرگومان‌های
 روشن/خاموش می‌کند — بدون رجیستری دستی.
 */
 func setAutostartArgs(enable bool, modeArgs string, dataRootArg string) error {
-	exe, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	k, err := registry.OpenKey(registry.CURRENT_USER, runKeyPath, registry.SET_VALUE)
-	if err != nil {
-		return err
-	}
-	defer k.Close()
-	if !enable {
-		return k.DeleteValue(AutostartName)
-	}
-	val := `"` + exe + `" --autostarted ` + modeArgs
-	if dataRootArg != "" {
-		val += ` --data "` + dataRootArg + `"`
-	}
-	return k.SetStringValue(AutostartName, val)
+        exe, err := os.Executable()
+        if err != nil {
+                return err
+        }
+        k, err := registry.OpenKey(registry.CURRENT_USER, runKeyPath, registry.SET_VALUE)
+        if err != nil {
+                return err
+        }
+        defer k.Close()
+        if !enable {
+                return k.DeleteValue(AutostartName)
+        }
+        val := `"` + exe + `" --autostarted ` + modeArgs
+        if dataRootArg != "" {
+                val += ` --data "` + dataRootArg + `"`
+        }
+        return k.SetStringValue(AutostartName, val)
 }
 
 /* autostartValue — مقدار فعلی کلید Run (برای تشخیص حالت) */
 func autostartValue() string {
-	k, err := registry.OpenKey(registry.CURRENT_USER, runKeyPath, registry.QUERY_VALUE)
-	if err != nil {
-		return ""
-	}
-	defer k.Close()
-	v, _, err := k.GetStringValue(AutostartName)
-	if err != nil {
-		return ""
-	}
-	return v
+        k, err := registry.OpenKey(registry.CURRENT_USER, runKeyPath, registry.QUERY_VALUE)
+        if err != nil {
+                return ""
+        }
+        defer k.Close()
+        v, _, err := k.GetStringValue(AutostartName)
+        if err != nil {
+                return ""
+        }
+        return v
 }

@@ -6,7 +6,7 @@ const setupHTML = `<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>راه‌اندازی سرور لیست قیمت‌ساز</title>
+<title>راه‌اندازی سرور ویستورا</title>
 <style>
   body{font-family:Vazirmatn,Tahoma,sans-serif;background:#0f172a;color:#e2e8f0;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0}
   .card{background:#1e293b;border:1px solid #334155;border-radius:14px;padding:32px;width:min(420px,92vw);box-shadow:0 20px 60px rgba(0,0,0,.4)}
@@ -25,9 +25,9 @@ const setupHTML = `<!DOCTYPE html>
 </head>
 <body>
 <form class="card" id="f" autocomplete="off">
-  <h1>راه‌اندازی سرور لیست قیمت‌ساز</h1>
+  <h1>راه‌اندازی سرور ویستورا</h1>
   <p class="sub">این صفحه فقط تا زمان ساخت «اولین مدیر کل» فعال است.
-  توکن راه‌اندازی را از خروجی دستور <code class="dir">ListGheimat --setup-server</code> بگیرید.</p>
+  توکن راه‌اندازی را از خروجی دستور <code class="dir">VISTORA --setup-server</code> بگیرید.</p>
   <label>توکن راه‌اندازی (یک‌بارمصرف)</label>
   <input id="t" required autocomplete="off" spellcheck="false">
   <label>نام کاربری مدیر کل</label>
@@ -70,5 +70,5 @@ code{direction:ltr;display:block;background:#0f172a;border-radius:6px;padding:8p
 <body><div class="card"><h1>راه‌اندازی سرور ناقص است</h1>
 <p>هنوز مدیر کلی برای این سرور ساخته نشده و توکن راه‌اندازی‌ای ثبت نشده است.
 روی رایانهٔ سرور این دستور را اجرا کنید:</p>
-<code>ListGheimat --setup-server</code>
+<code>VISTORA --setup-server</code>
 <p>سپس همین صفحه را دوباره باز کنید و توکن تولیدشده را وارد کنید.</p></div></body></html>`

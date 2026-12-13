@@ -1,6 +1,6 @@
 // verify.go — صحت‌سنجی Data بدون UI (بخش ۲ مأموریت اصلاح Installer)
 //
-// کاربرد: ListGheimat.exe --verify-data [--data <مسیر>]
+// کاربرد: VISTORA.exe --verify-data [--data <مسیر>]
 //
 //        نصاب پس از مهاجرت مسیر Data و پیش از تعویض فایل‌های اجرایی، این حالت را
 //        روی Data مقصد صدا می‌زند تا صحت دیتابیس با PRAGMA integrity_check تأیید شود.

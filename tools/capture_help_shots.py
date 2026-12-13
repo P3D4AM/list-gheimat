@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'assets' / 'help-shots'
 ENGINE_HTML = ROOT / 'engine' / 'ui_embed' / 'app.html'
 PORT = int(sys.argv[2]) if len(sys.argv) > 2 else 47699
-BIN = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / 'dist' / 'ListGheimat-Portable-linux64' / 'ListGheimat' / 'ListGheimat'
+BIN = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / 'dist' / 'VISTORA-Portable-linux64' / 'VISTORA' / 'VISTORA'
 MAXW = 880
 QUALITY = 66
 

@@ -38,12 +38,16 @@ var windowsSysProcDetached = &syscall.SysProcAttr{
         HideWindow:    true,
 }
 
-const fwRuleName = "ListGheimat Server"
+const fwRuleName = "VISTORA Server"
+
+/* سرویس قدیمی v1.x — در نصب سرویس VISTORA حذف می‌شود تا دو سرویس
+ * هم‌زمان روی یک Data نداشته باشیم (مأموریت VISTORA: سازگاری نصب قدیم). */
+const legacySvcName = LegacyName
 
 /* ---------- وضعیت سرویس (بدون نیاز به Elevation) ---------- */
 
 /*
-serviceStatusInfo — وضعیت لحظه‌ای سرویس ListGheimat برای نمایش در UI.
+serviceStatusInfo — وضعیت لحظه‌ای سرویس VISTORA برای نمایش در UI.
 خواندن وضعیت با دسترسی حداقلی (SC_MANAGER_CONNECT + SERVICE_QUERY_*) انجام
 می‌شود؛ کاربر عادی هم می‌تواند وضعیت را ببیند.
 */
@@ -206,10 +210,21 @@ func serviceInstall(m *mgr.Mgr, root string) error {
                 s.Close()
                 time.Sleep(500 * time.Millisecond)
         }
+        /* سازگاری نصب قدیم: سرویس v1.x («ListGheimat») اگر مانده باشد حذف می‌شود؛
+           شکست حذف مانع نصب نمی‌شود (ممکن است در حذف نصب قدیم از قبل پاک شده باشد) */
+        if ls, err := m.OpenService(legacySvcName); err == nil {
+                if st, qerr := ls.Query(); qerr == nil && st.State != svc.Stopped {
+                        _, _ = ls.Control(svc.Stop)
+                        time.Sleep(500 * time.Millisecond)
+                }
+                _ = ls.Delete()
+                ls.Close()
+                time.Sleep(500 * time.Millisecond)
+        }
         s, err := m.CreateService(svcName, exe, mgr.Config{
                 StartType:   mgr.StartAutomatic,
-                DisplayName: "List Gheimat Server",
-                Description: "List Gheimat — سرور شبکهٔ محلی لیست قیمت (Real Windows Service with SCM protocol)",
+                DisplayName: "VISTORA Server",
+                Description: "VISTORA — سرور شبکهٔ محلی لیست قیمت و کاتالوگ (Real Windows Service with SCM protocol)",
         }, "--server", "--data", root)
         if err != nil {
                 return fmt.Errorf("ثبت سرویس ناموفق: %v", err)
@@ -327,7 +342,7 @@ func writeServiceOpResult(root, action string, opErr error) {
 
 /* ---------- فایروال (netsh — بدون Elevation برای پرس‌وجو) ---------- */
 
-/* firewallRuleStatus — آیا قاعدهٔ ListGheimat Server برای این پورت موجود است؟ */
+/* firewallRuleStatus — آیا قاعدهٔ VISTORA Server برای این پورت موجود است؟ */
 func firewallRuleStatus(port int) (map[string]interface{}, string) {
         res := map[string]interface{}{"found": false, "ruleName": fwRuleName, "port": port}
         /* Exit code 1 = قاعده پیدا نشد (عادی است؛ خطای واقعی نیست) */
