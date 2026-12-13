@@ -1,0 +1,180 @@
+# vistora-release.yml — انتشار VISTORA (فاز ۵ مأموریت — §۶)
+#
+# تنها خروجی عمومی محصول: VISTORA-Setup-win64-v<VER>.exe + CHECKSUMS-SHA256.txt
+# (Portable/Server/HTML از انتشار عمومی حذف می‌شوند — در CI/محیط توسعه می‌مانند.)
+#
+# جریان (همه روی windows-latest واقعی، پیش از انتشار):
+#   ۱) بیلد کامل: UI درون‌باینری + آیکون/VersionInfo (go-winres) + موتور
+#   ۲) کامپایل VISTORA-Setup.exe با Inno Setup
+#   ۳) E2E انتشار: نصب Silent + میان‌برها + رجیستری + اجرای سرور واقعی + verify
+#   ۴) ساخت Release با دارایی‌های مجاز + SHA-256
+#
+# راه‌اندازی: tag «vX.Y.Z» روی develop/professional-foundation → انتشار همان tag
+name: VISTORA Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'برچسب انتشار (مثلاً v2.0.0) — باید از قبل push شده باشد'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  PYTHONUTF8: '1'
+  PYTHONIOENCODING: utf-8
+
+jobs:
+  build-test-release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Resolve version from tag
+        shell: bash
+        run: |
+          REF="${{ inputs.tag || github.ref_name }}"
+          VER="${REF#refs/tags/}"
+          VER="${VER#v}"
+          if ! [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.]+)?$ ]]; then
+            echo "خطا: برچسب نامعتبر: $REF"; exit 1
+          fi
+          echo "APPVER=$VER" >> "$GITHUB_ENV"
+          echo "TAG=v$VER" >> "$GITHUB_ENV"
+          echo "نسخهٔ انتشار: $VER"
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Pillow + Inno Setup 6
+        run: |
+          pip install Pillow
+          choco install innosetup -y --no-progress
+
+      - name: Build VISTORA.exe + VISTORA-Setup.exe
+        shell: bash
+        run: |
+          set -e
+          go install github.com/tc-hib/go-winres@v0.3.3
+          python tools/build_app.py --mode engine engine/ui_embed/app.html
+          GO_BIN="$(command -v go)" tools/make_syso.sh "$APPVER"
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build \
+            -C engine -tags embed_ui -trimpath \
+            -ldflags "-s -w -H=windowsgui -X main.EngineVersion=$APPVER" \
+            -o ../dist/VISTORA-Portable-win64/VISTORA/VISTORA.exe .
+          ISCC_BIN="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
+          ISCC_BIN="$ISCC_BIN" LG_APPVER="$APPVER" bash tools/build_inno.sh
+
+      - name: 'Release E2E: silent install + shortcuts + registry + engine + uninstall keeps Data'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = "$PWD\dist\VISTORA-Setup-win64-v$env:APPVER.exe"
+          $vi = (Get-Item $setup).VersionInfo
+          if ($vi.ProductName -ne 'VISTORA') { throw "ProductName: $($vi.ProductName)" }
+          $dir = Join-Path $env:RUNNER_TEMP 'rel'
+          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "install exited $($p.ExitCode)" }
+          $app = Join-Path $dir 'VISTORA\VISTORA.exe'
+          if (-not (Test-Path $app)) { throw 'install: EXE missing' }
+          if (-not (Test-Path (Join-Path $dir 'VISTORA\VISTORA\install.marker'))) { throw 'install: marker missing' }
+          $sh = New-Object -ComObject WScript.Shell
+          $lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'ویستورا VISTORA.lnk'
+          if (-not (Test-Path $lnk)) { throw 'desktop shortcut missing' }
+          $s = $sh.CreateShortcut($lnk)
+          if ($s.TargetPath -ne $app -or $s.Arguments -notmatch '--data') { throw 'shortcut target/args wrong' }
+          $sm = Join-Path ([Environment]::GetFolderPath('Programs')) 'VISTORA\ویستورا VISTORA.lnk'
+          if (-not (Test-Path $sm)) { throw 'start menu shortcut missing' }
+          $reg = reg query "HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\{8A3F5E21-9C47-4B6A-8E2D-1F0A5C93B7D4}_is1" /v DisplayName
+          if ($LASTEXITCODE -ne 0 -or (($reg | Out-String) -notmatch 'VISTORA')) { throw 'registry entry missing' }
+          Write-Host 'PASS install + shortcuts + registry'
+          $data = Join-Path $dir 'Data'
+          $srv = Start-Process -FilePath $app -ArgumentList "--server --data `"$data`"" -PassThru -WindowStyle Hidden
+          Start-Sleep -Seconds 6
+          if (-not $srv.HasExited) { Stop-Process -Id $srv.Id -Force }
+          Start-Sleep -Seconds 1
+          if (-not (Test-Path (Join-Path $data 'database\list-gheimat.db'))) { throw 'engine: no real data' }
+          $v = Start-Process -FilePath $app -ArgumentList "--verify-data --data `"$data`"" -Wait -PassThru -NoNewWindow -RedirectStandardOutput "$env:RUNNER_TEMP\relv.txt"
+          if ($v.ExitCode -ne 0) { throw "verify-data failed" }
+          Write-Host 'PASS engine server run + verify-data'
+          Start-Process -FilePath (Join-Path $dir 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
+          Start-Sleep -Seconds 3
+          if (Test-Path (Join-Path $dir 'VISTORA\VISTORA')) { throw 'uninstall: program dir still exists' }
+          if (-not (Test-Path (Join-Path $data 'database\list-gheimat.db'))) { throw 'uninstall: DATA not kept' }
+          Write-Host 'PASS uninstall keeps Data'
+          exit 0
+
+      - name: 'Release E2E: upgrade keeps Data'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = "$PWD\dist\VISTORA-Setup-win64-v$env:APPVER.exe"
+          $dir = Join-Path $env:RUNNER_TEMP 'relup'
+          Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"" -Wait
+          $app = Join-Path $dir 'VISTORA\VISTORA.exe'
+          $data = Join-Path $dir 'Data'
+          $srv = Start-Process -FilePath $app -ArgumentList "--server --data `"$data`"" -PassThru -WindowStyle Hidden
+          Start-Sleep -Seconds 6
+          if (-not $srv.HasExited) { Stop-Process -Id $srv.Id -Force }
+          Start-Sleep -Seconds 1
+          Set-Content -Path (Join-Path $data 'KEEP.txt') -Value 'canary'
+          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "upgrade exited $($p.ExitCode)" }
+          if (-not (Test-Path (Join-Path $data 'KEEP.txt'))) { throw 'upgrade lost Data!' }
+          Write-Host 'PASS upgrade keeps Data'
+          exit 0
+
+      - name: CHECKSUMS + verify single public asset
+        shell: bash
+        run: |
+          set -e
+          cd dist
+          SETUP="VISTORA-Setup-win64-v$APPVER.exe"
+          test -s "$SETUP"
+          sha256sum "$SETUP" > CHECKSUMS-SHA256.txt
+          cat CHECKSUMS-SHA256.txt
+          ls -la "$SETUP" CHECKSUMS-SHA256.txt
+
+      - name: Create GitHub Release (only VISTORA-Setup + CHECKSUMS)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = "dist/VISTORA-Setup-win64-v$env:APPVER.exe"
+          $sums = 'dist/CHECKSUMS-SHA256.txt'
+          $sizeMB = [math]::Round((Get-Item $setup).Length / 1MB, 1)
+          $body = @"
+          ویستورا VISTORA — استودیوی محصول و کاتالوگ
+
+          تنها فایل عمومی این انتشار، نصاب رسمی محصول است: `$env:APPVER ($sizeMB MB).
+          همهٔ اجزا درون خودش است؛ بدون نیاز به اینترنت، Node، NET یا نصب دستی پیش‌نیاز —
+          نصب استاندارد ویندوز (per-user، بدون Administrator).
+
+          پس از نصب، همهٔ امکانات Local و Server از داخل همان برنامه در دسترس است:
+          کارت «سرور و شبکه» در تب شرکت و تنظیمات ← فعال‌سازی حالت چندکاربرهٔ شبکهٔ محلی
+          (کاربران/نقش‌ها/مجوزها/گزارش فعالیت) — با همان داده‌ها، بدون کپی یا دیتابیس دوم.
+
+          نصب‌های قدیمی List Gheimat (v1.5–v1.7) هنگام نصب، خودکار و با تأیید
+          صحت‌سنجی کامل داده‌ها به VISTORA مهاجرت می‌کنند.
+
+          SHA-256 در فایل CHECKSUMS-SHA256.txt.
+          "@
+          gh release create "$env:TAG" "$setup" "$sums" `
+            --title "VISTORA $env:APPVER — استودیوی محصول و کاتالوگ" `
+            --notes "$body" --target develop/professional-foundation
+          if ($LASTEXITCODE -ne 0) { throw 'gh release create failed' }
+          $assets = gh release view "$env:TAG" --json assets --jq '.assets[].name'
+          Write-Host "Release assets: $assets"
+          if (($assets -split "`n").Count -ne 2) { throw 'release must have exactly 2 assets (Setup + CHECKSUMS)' }
+          exit 0
+        env:
+          GH_TOKEN: ${{ github.token }}
