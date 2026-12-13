@@ -1226,6 +1226,53 @@ function applyEngineMode() {
   refreshPortableStatus();
   initEngineStatusUI();
   initAutostartToggle();
+  initLocalServerCard();
+}
+
+/* ---------- فاز ۳ VISTORA (§۷/§۸): کارت «سرور و شبکه» در حالت Local ---------- */
+function initLocalServerCard() {
+  var card = document.getElementById('localServerCard');
+  var btn = document.getElementById('btnActivateServer');
+  if (!card || !btn) return;
+  card.hidden = false;
+  if (btn.dataset.bound === '1') return;
+  btn.dataset.bound = '1';
+  btn.addEventListener('click', function () {
+    if (!(window.LG_ADMIN && window.LG_ADMIN.confirmDlg)) { btn.disabled = true; return; }
+    window.LG_ADMIN.confirmDlg('فعال‌سازی حالت سرور',
+      'برنامه با حالت «سرور چندکاربرهٔ شبکهٔ محلی» دوباره اجرا می‌شود:' +
+      '<ul style="text-align:right;padding-inline-start:18px;margin:8px 0">' +
+      '<li>در اولین اجرا، «ویزارد راه‌اندازی» خودکار باز می‌شود: ساخت اولین حساب مدیر کل ← تنظیم شبکه و پورت ← نمایش نشانی اتصال همکاران.</li>' +
+      '<li>داده‌ها همان‌اند و دست‌نخورده می‌مانند — نه کپی و نه دیتابیس دومی ساخته نمی‌شود.</li>' +
+      '<li>هر وقت بخواهید از «مدیریت ← سرور و شبکه ← بازگشت به حالت تک‌کاربره» برمی‌گردید.</li></ul>' +
+      'این صفحه بعد از فعال‌سازی بسته می‌شود و چند ثانیه بعد، صفحهٔ سرور در پنجرهٔ جدید باز می‌شود.',
+      'فعال‌سازی و اجرای دوباره', false, doActivateServer);
+  });
+}
+
+function doActivateServer() {
+  var btn = document.getElementById('btnActivateServer');
+  if (btn) { btn.disabled = true; btn.textContent = 'در حال فعال‌سازی…'; }
+  fetch('api/local/activate-server', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json; charset=utf-8' },
+    body: '{}'
+  }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(function (rj) {
+      var back = document.createElement('div');
+      back.className = 'backdrop open';
+      back.innerHTML = '<div class="modal" style="width:470px">' +
+        '<div class="modal-head"><h3 class="m-title">در حال راه‌اندازی سرور…</h3></div>' +
+        '<div class="modal-body"><p class="m-msg" style="font-size:13px;line-height:2.1;color:#374151">' +
+        (rj && rj.note ? String(rj.note) : '') + '</p>' +
+        '<p class="m-msg" style="font-size:12px;color:#6b7280">این پنجره را نبندید؛ چند ثانیه بعد پنجرهٔ جدید سرور خودکار باز می‌شود.</p></div></div>';
+      document.body.appendChild(back);
+      /* موتور در حالت Local خاموش می‌شود؛ نوار «اتصال مجدد» زیر همین پنجره می‌آید — طبیعی است */
+    })
+    .catch(function (e) {
+      if (btn) { btn.disabled = false; btn.textContent = 'فعال‌سازی حالت سرور…'; }
+      toast('فعال‌سازی ناموفق بود: ' + (e && e.message ? e.message : 'خطای نامشخص'), 'err', 5000);
+    });
 }
 
 /* ---------- v1.5.0 (بخش ۲ و ۴): وضعیت زندهٔ موتور + اتصال مجدد خودکار ---------- */

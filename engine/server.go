@@ -43,6 +43,9 @@ func (a *App) buildHandler() http.Handler {
         mux.HandleFunc("/api/files/orphans", a.handleOrphans)
         mux.HandleFunc("/api/files/prune", a.handlePrune)
         mux.HandleFunc("/files/", a.handleServeFile)
+        /* فاز ۳ VISTORA (§۷/§۸): فعال‌سازی حالت سرور از داخل UI — فقط Loopback */
+        mux.HandleFunc("/api/local/server-mode", a.handleLocalServerModeStatus)
+        mux.HandleFunc("/api/local/activate-server", a.handleLocalActivateServer)
 
         return a.secure(mux)
 }
@@ -92,11 +95,13 @@ func (a *App) buildServerHandler() http.Handler {
         /* (مأموریت GUI ۲.۱–۲.۳) مدیریت چرخهٔ حیات و شبکه از UI */
         authed.HandleFunc("/api/admin/server/restart", a.adminMutationGate(a.handleAdminServerRestart))
         authed.HandleFunc("/api/admin/server/stop", a.adminMutationGate(a.handleAdminServerStop))
+        authed.HandleFunc("/api/admin/server/switch-local", a.adminMutationGate(a.handleAdminSwitchLocal))
         authed.HandleFunc("/api/admin/server/autostart", a.adminMutationGate(a.handleAdminAutostart))
         authed.HandleFunc("/api/admin/server/service", a.adminMutationGate(a.handleAdminServiceOp))
         authed.HandleFunc("/api/admin/server/service-op", a.handleAdminServiceOpResult)
         authed.HandleFunc("/api/admin/network/interfaces", a.handleNetworkInterfaces)
         authed.HandleFunc("/api/admin/network/test", a.handleNetworkTest)
+        authed.HandleFunc("/api/admin/network/firewall", a.adminMutationGate(a.handleAdminFirewallOp))
         /* (مأموریت GUI ۲.۴) Wizard راه‌اندازی اولیه */
         mux.HandleFunc("/api/setup/status", a.handleSetupStatus)
         mux.HandleFunc("/api/setup/token", a.handleSetupToken)

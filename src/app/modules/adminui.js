@@ -312,6 +312,7 @@ var LG_ADMIN = (function () {
       '<div class="sn-actions">' +
       '<button class="btn btn-outline btn-sm" id="snRestart">' + icon('restore', 12) + ' راه‌اندازی مجدد سرور</button>' +
       '<button class="btn btn-danger btn-sm" id="snStop">' + icon('x', 12) + ' توقف سرور</button>' +
+      '<button class="btn btn-outline btn-sm" id="snSwitchLocal">' + icon('play', 12) + ' بازگشت به حالت تک‌کاربره</button>' +
       '</div>' +
       '<div class="field"><label>اجرای خودکار سرور هنگام روشن‌شدن ویندوز (ورود کاربر فعلی)</label>' +
       '<label class="switch"><input type="checkbox" id="snAutostart"' + (auto.enabled ? ' checked' : '') + '><span class="sl"></span></label>' +
@@ -326,7 +327,7 @@ var LG_ADMIN = (function () {
     var box = document.getElementById('snBox');
     if (!box) return;
 
-    /* کپی آدرس‌ها + رفتن به نشست‌ها */
+    /* کپی آدرس‌ها + رفتن به نشست‌ها + عملیات فایروال (فاز ۳ VISTORA §۸) */
     box.addEventListener('click', function (e) {
       var cp = e.target.closest('button[data-copy]');
       if (cp) { copyText(cp.dataset.copy); return; }
@@ -336,6 +337,8 @@ var LG_ADMIN = (function () {
         var b = document.querySelector('.admin-subnav button[data-sec="' + go.dataset.goto + '"]');
         if (b) b.click();
       }
+      var fwb = e.target.closest('button[data-fw]');
+      if (fwb) { firewallAction(fwb.dataset.fw, fwb); return; }
     });
 
     if (!editable) return;
@@ -466,6 +469,23 @@ var LG_ADMIN = (function () {
         });
     });
 
+    /* (فاز ۳ VISTORA §۷) بازگشت به حالت تک‌کاربره از داخل UI سرور */
+    var switchBtn = document.getElementById('snSwitchLocal');
+    if (switchBtn) switchBtn.addEventListener('click', function () {
+      confirmDlg('بازگشت به حالت تک‌کاربره',
+        'سرور خاموش و همین برنامه با حالت تک‌کاربره (Local) دوباره اجرا می‌شود.<br><br>' +
+        '• داده‌ها همان‌اند و دست‌نخورده می‌مانند — نه کپی و نه دیتابیس دومی ساخته نمی‌شود<br>' +
+        '• کاربران دیگر شبکه تا فعال‌سازی مجدد سرور، دسترسی نخواهند داشت<br>' +
+        '• پس از چند ثانیه، صفحهٔ جدید برنامه خودکار باز می‌شود',
+        'بازگشت به حالت تک‌کاربره', true, function () {
+          api('POST', 'api/admin/server/switch-local').then(function () {
+            document.body.innerHTML = '<div dir="rtl" style="font-family:Vazirmatn,Tahoma,sans-serif;max-width:520px;margin:80px auto;padding:26px;border:1px solid #bfdbfe;border-radius:14px;background:#eff6ff;color:#1e3a8a;line-height:2.2;font-size:14px;text-align:center">' +
+              '<h2 style="font-size:17px;margin:0 0 10px">در حال بازگشت به حالت تک‌کاربره…</h2>' +
+              '<p style="margin:0">سرور در حال خاموشی تمیز است؛ برنامه با حالت Local دوباره اجرا و مرورگر خودکار باز می‌شود.</p></div>';
+          }).catch(function (e) { errToast(e.message); });
+        });
+    });
+
     /* اجرای خودکار */
     var autoChk = document.getElementById('snAutostart');
     if (autoChk) autoChk.addEventListener('change', function () {
@@ -557,6 +577,27 @@ var LG_ADMIN = (function () {
     }, 1000);
   }
 
+  /* ---------- (فاز ۳ VISTORA §۸) افزودن/حذف قاعدهٔ فایروال ویندوز ---------- */
+  function firewallAction(action) {
+    confirmDlg(action === 'add' ? 'افزودن قاعدهٔ فایروال' : 'حذف قاعدهٔ فایروال',
+      action === 'add'
+        ? 'قاعدهٔ ورودی TCP برای پورت سرور اضافه می‌شود — فقط برای محدودهٔ شبکهٔ محلی (IPهای خصوصی یا CIDRهای تنظیم‌شده).<br>' +
+          'پنجرهٔ تأیید مدیر ویندوز (UAC) باز می‌شود — فقط همین عملیات دسترسی مدیر می‌خواهد.'
+        : 'قاعدهٔ فایروال برنامه حذف می‌شود و کلاینت‌های شبکهٔ محلی ممکن است دیگر نتوانند وصل شوند.<br>' +
+          'پنجرهٔ تأیید مدیر ویندوز (UAC) باز می‌شود.',
+      action === 'add' ? 'افزودن قاعده' : 'حذف قاعده', action === 'remove', function () {
+        var out = document.getElementById('snFwOpBox') || document.getElementById('wzFwOpBox');
+        if (!out) return;
+        out.innerHTML = '<div class="dim pad8">در انتظار نتیجهٔ عملیات (پنجرهٔ UAC)…</div>';
+        api('POST', 'api/admin/network/firewall', { action: action }).then(function () {
+          pollServiceOp('firewall-' + action, out);
+        }).catch(function (e) {
+          out.innerHTML = '';
+          errToast(e.message);
+        });
+      });
+  }
+
   function renderNetTest(out, rj) {
     var rows = (rj.selfTests || []).map(function (t) {
       return '<div class="cidr-row"><code dir="ltr">' + esc(t.ip) + ':' + faNum(rj.port) + '</code>' +
@@ -575,7 +616,14 @@ var LG_ADMIN = (function () {
         : '<span class="pill off">قاعدهٔ موجود اما غیرفعال/مسدود</span>';
     } else {
       fw = '<span class="pill off">قاعدهٔ فایروال برای پورت ' + faNum(rj.port) + ' یافت نشد</span> ' +
-        '<div class="dim">کلاینت‌های دیگر شبکه احتمالاً نمی‌توانند وصل شوند. در ویندوز از بخش «چرخهٔ اجرای سرور» یا راهنمای استقرار، قاعدهٔ فایروال را فقط برای زیرشبکهٔ داخلی اضافه کنید.</div>';
+        '<div class="dim">کلاینت‌های دیگر شبکه احتمالاً نمی‌توانند وصل شوند — قاعده را فقط برای زیرشبکهٔ داخلی اضافه کنید:</div>';
+    }
+    /* دکمه‌های افزودن/حذف قاعده — فقط در ویندوز (فاز ۳ VISTORA §۸) */
+    if (!(rj.firewall && rj.firewall.supported === false) && !rj.firewallError) {
+      fw += '<div class="sn-actions" style="margin-top:6px">' +
+        '<button class="btn btn-outline btn-sm" data-fw="add">' + icon('plus', 12) + ' افزودن قاعدهٔ فایروال (تأیید مدیر ویندوز)</button>' +
+        '<button class="btn btn-outline btn-sm danger" data-fw="remove">' + icon('trash', 12) + ' حذف قاعده</button>' +
+        '</div>';
     }
 
     var cidrs = (rj.cidrs || []).map(function (c) {
@@ -586,6 +634,7 @@ var LG_ADMIN = (function () {
       '<h4>نتیجهٔ بررسی اتصال شبکه</h4>' +
       '<div class="field"><label>خودآزمایی اتصال (از خودِ سرور)</label>' + rows + '</div>' +
       '<div class="field"><label>فایروال ویندوز</label>' + fw + '</div>' +
+      '<div id="snFwOpBox" class="pad0"></div>' +
       '<div class="field"><label>محدوده‌های مجاز</label>' + cidrs + '</div>' +
       '<div class="dim">' + esc(rj.note || '') + '</div>' +
       '</div>';
@@ -912,7 +961,15 @@ var LG_ADMIN = (function () {
       } else if (rj.firewall && rj.firewall.found) {
         fw = '<span class="pill ok">قاعدهٔ فایروال موجود است</span>';
       } else {
-        fw = '<div class="notice warn">قاعدهٔ فایروال برای این پورت یافت نشد. در ویندوز پس از پایان راه‌اندازی، از بخش «مدیریت ← سرور و شبکه ← چرخهٔ اجرای سرور» قاعدهٔ فایروال را فقط برای زیرشبکهٔ داخلی اضافه کنید.</div>';
+        fw = '<div class="notice warn">قاعدهٔ فایروال برای این پورت یافت نشد — بدون آن، کلاینت‌های شبکهٔ محلی احتمالاً نمی‌توانند وصل شوند.</div>';
+      }
+      /* دکمهٔ افزودن قاعده در همان ویزارد (فاز ۳ VISTORA §۸) — فقط ویندوز */
+      if (!(rj.firewall && rj.firewall.supported === false) && !rj.firewallError &&
+          !(rj.firewall && rj.firewall.found)) {
+        fw += '<div class="sn-actions" style="margin-top:6px">' +
+          '<button class="btn btn-outline btn-sm" data-fw="add">' + icon('plus', 12) + ' افزودن قاعدهٔ فایروال (تأیید مدیر ویندوز)</button>' +
+          '</div>' +
+          '<div id="wzFwOpBox" class="pad0"></div>';
       }
       var rows = (rj.selfTests || []).map(function (t) {
         return '<div class="cidr-row"><code dir="ltr">' + esc(t.ip) + ':' + faNum(rj.port) + '</code>' +
@@ -926,6 +983,12 @@ var LG_ADMIN = (function () {
         '<button class="btn btn-primary" data-wz="next">پایان راه‌اندازی</button>');
     });
   }
+
+  /* دکمهٔ فایروال داخل ویزارد — همان منطق بخش سرور (delegation روی پنجرهٔ ویزارد) */
+  document.addEventListener('click', function (e) {
+    var fwb = e.target.closest('#wzBack button[data-fw]');
+    if (fwb) { e.stopPropagation(); firewallAction(fwb.dataset.fw); }
+  }, true);
 
   /* گام ۸: پایان — ورود خودکار به داشبورد */
   function renderStep8() {

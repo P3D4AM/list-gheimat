@@ -180,6 +180,20 @@ func runSupervisor(app *App, root string, fl supervisorFlags) int {
                                 if rc == 0 || rc == ExitCodeRequested {
                                         app.Logf("موتور عمدی تمام شد (کد %d) — ناظر بسته می‌شود", rc)
                                         drainBriefly(readyCh)
+                                        /* فاز ۳ VISTORA: قصد تغییر حالت از UI (مثلاً فعال‌سازی سرور).
+                                           ناظر — خارج از Job Object — نمونهٔ جدید را اجرا می‌کند؛
+                                           فرایندِ spawn از خود موتور، عضو Job کشته می‌شد. */
+                                        if mode, ok := takeLocalRestartIntent(root); ok && mode == "server-gui" {
+                                                args := []string{"--server-gui", "--data", root}
+                                                if err := spawnDetachedProcess(exe, args...); err != nil {
+                                                        app.Logf("== اجرای نمونهٔ جدید با حالت سرور ناموفق: %v", err)
+                                                        writeStartupError(root,
+                                                                "اجرای دوبارهٔ برنامه با حالت سرور ناموفق بود:\n"+err.Error()+
+                                                                        "\nبرنامه را دوباره باز کنید.")
+                                                } else {
+                                                        app.Logf("نمونهٔ جدید با حالت سرور اجرا شد")
+                                                }
+                                        }
                                         return 0
                                 }
                                 /* خطاهای راه‌اندازیِ قطعی (۲=دیتابیس، ۳=مسیر/پورت): تلاش مجدد
