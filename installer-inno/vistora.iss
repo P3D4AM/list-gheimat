@@ -29,7 +29,7 @@
 #define VistoraVer "2.0.0"
 #endif
 #define VistoraAppId "{8A3F5E21-9C47-4B6A-8E2D-1F0A5C93B7D4}"
-/* در [Setup] آکولاد دوتایی = آکولاد واقعی؛ در [Code] مقدار تک‌آکولادی لازم است */
+; در بخش Setup آکولاد دوتایی یعنی آکولاد واقعی؛ در Code مقدار تک‌آکولادی لازم است
 #define VistoraAppIdEscaped "{{8A3F5E21-9C47-4B6A-8E2D-1F0A5C93B7D4}"
 
 [Setup]
