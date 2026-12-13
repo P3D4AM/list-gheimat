@@ -66,7 +66,7 @@ jobs:
           $setup = "$PWD\dist\VISTORA-Setup-win64-v$env:APPVER.exe"
           if (-not (Test-Path $setup)) { throw "setup exe missing: $setup" }
           $vi = (Get-Item $setup).VersionInfo
-          if ($vi.ProductName -ne 'VISTORA') { throw "ProductName wrong: $($vi.ProductName)" }
+          if ($vi.ProductName.Trim() -ne 'VISTORA') { throw "ProductName wrong: $($vi.ProductName)" }
           if ($vi.FileVersion -ne "$($env:APPVER).0") { throw "FileVersion wrong: $($vi.FileVersion)" }
           if ((Get-Item $setup).Length -lt 3MB) { throw 'setup suspiciously small' }
           Write-Host "PASS Setup.exe metadata: VISTORA $($vi.FileVersion), $([math]::Round((Get-Item $setup).Length/1MB,1)) MB"

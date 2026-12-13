@@ -81,7 +81,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $setup = "$PWD\dist\VISTORA-Setup-win64-v$env:APPVER.exe"
           $vi = (Get-Item $setup).VersionInfo
-          if ($vi.ProductName -ne 'VISTORA') { throw "ProductName: $($vi.ProductName)" }
+          if ($vi.ProductName.Trim() -ne 'VISTORA') { throw "ProductName: $($vi.ProductName)" }
           $dir = Join-Path $env:RUNNER_TEMP 'rel'
           $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "install exited $($p.ExitCode)" }
