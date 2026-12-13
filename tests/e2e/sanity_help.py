@@ -64,7 +64,7 @@ def main():
             page.wait_for_timeout(500)
             ok(page.is_visible('#helpBack.open'), 'help center opens')
             n = page.evaluate("window.LGHelp ? LGHelp.topics.length : -1")
-            ok(n == 22, f'22 topics (got {n})')
+            ok(n == 28, f'28 topics (got {n})')
 
             # ۳) جست‌وجو با نرمال‌سازی فارسی
             page.fill('#helpSearch', 'پشتیبان')

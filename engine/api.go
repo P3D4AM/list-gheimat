@@ -83,8 +83,12 @@ func (a *App) handleState(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		/* در حالت سرور: کنترل هم‌زمانی (بخش ۷.۲) — Revision بی‌همتا = 409 Conflict
-		   (ETag/If-Match سبک: Revision از بدنه یا هدر X-LG-Revision) */
+		   (ETag/If-Match سبک: Revision از بدنه یا هدر X-LG-Revision).
+		   «بررسی ← ذخیره ← افزایش نسخه» زیر قفل اتمی است تا دو ذخیرهٔ هم‌زمان
+		   با یک نسخه نتوانند هر دو موفق شوند (Lost Update). */
 		if a.ServerMode {
+			a.stateSaveMu.Lock()
+			defer a.stateSaveMu.Unlock()
 			u := userFrom(r)
 			if u == nil {
 				writeErr(w, http.StatusUnauthorized, "ورود لازم است")
@@ -247,6 +251,12 @@ func (a *App) handleMigrate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fingerprint := hashBytes(body)
+
+	/* مهاجرت هم مانند ذخیرهٔ State سریال می‌شود (اتمی با revision) */
+	if a.ServerMode {
+		a.stateSaveMu.Lock()
+		defer a.stateSaveMu.Unlock()
+	}
 
 	/* Idempotency: مهاجرت قبلاً انجام شده؟ */
 	doneVal, _, _ := a.Store.GetMeta("migration_done")

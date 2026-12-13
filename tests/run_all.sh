@@ -83,6 +83,9 @@ if [ "${LG_SKIP_PORTABLE:-0}" != "1" ]; then
   (cd installer && GOFLAGS=-mod=mod GO_BIN="${GO_BIN:-go}" "$GO_BIN" test -count=1 ./...) || FAIL=1
 fi
 
+step '۱۲.۷) تست پذیرش حالت Server (موتور واقعی + ۱۰ کاربر هم‌زمان + ۲۵ مجازی)'
+python3 tests/server/test_server_multiuser.py || FAIL=1
+
 echo
 if [ "$FAIL" = "0" ]; then
   echo '✅ همهٔ تست‌های محصول اصلی و موتور پرتابل سبز است.'

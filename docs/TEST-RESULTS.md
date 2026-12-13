@@ -1,3 +1,43 @@
+# نتایج تست — v1.6.0 (اصلاح Installer + Server/Client چندکاربره)
+
+> تاریخ اجرا: ۱۴۰۵/۰۹/۲۲ (۲۰۲۶-۱۲-۱۳) — محیط اجرا: Linux x86-64 (sandbox)، Go 1.27.5، Chromium + Firefox 144
+> اصل: **هیچ تستی که اجرا نشده «Pass» اعلام نمی‌شود.** موارد اجرانشده صریحاً «NOT VERIFIED» علامت می‌خورند.
+
+## ۱. خلاصهٔ مجموعهٔ v1.6.0 (اجرای یکجای `tests/run_all.sh`)
+
+| مجموعه | نتیجه | یادداشت |
+|---|---|---|
+| تست منطق نصاب (Go — ۱۳ سناریو) | **13 PASS / 0 FAIL** | بازنویسی‌شده با ساختار واقعی v1.5.0: ارتقا با مهاجرت Hash‌به‌Hash، تعارض = توقف بدون حذف، شکست صحت‌سنجی = بازگشت، حذف با نجات Data داخلی |
+| تست واحد موتور Go (`-race`) | **76 PASS / 0 FAIL** | +۱۶ تازه: نشانهٔ install.marker (۴)، --verify-data فقط‌خواندنی (۴)، ۱۲ تست حالت سرور (ورود/قفل/Rate Limit/مجوزها/تعارض نسخه/مجوز تفاضلی/حفاظت مدیر کل/نقش سفارشی/CSRF/Host) |
+| **تست پذیرش حالت Server** (موتور واقعی) | **49 PASS / 0 FAIL** | راه‌اندازی با توکن یک‌بارمصرف، ورود اجباری، ۱۰ کاربر هم‌زمان (همه ۲۰ محصول مشترک)، ۹ ذخیرهٔ موازی → دقیقاً ۱ موفق + ۸×409 (Lost Update ناممکن)، بار ۲۵ کاربر مجازی، Backup/Audit/تنظیمات، integrity_check سالم پس از کل بار |
+| تست واحد JS (Node) | 408+ PASS / 0 FAIL | بدون رگرسیون |
+| تست امنیت e2e | 22 PASS / 0 FAIL | بدون رگرسیون (حالت تک‌کاربره) |
+| تست خروجی‌ها / دودبین / ویژگی‌ها / رگرسیون / پرتابل | همان v1.5.0 (بدون رگرسیون) | schema v3 در health/manifest — ادعاها به‌روز شد |
+
+## ۲. NOT VERIFIED (نیازمند ویندوز/شبکهٔ واقعی)
+
+| مورد | وضعیت | پوشش جایگزین |
+|---|---|---|
+| اجرای واقعی Setup exe روی ویندوز (میان‌بر/رجیستری/MessageBox) | NOT VERIFIED | منطق با ۱۳ تست Go (لینوکس) + کامپایل موفق GOOS=windows |
+| توقف taskkill/PID در ویندوز | NOT VERIFIED | مسیر منطقی تست شد؛ taskkill فقط ویندوزی است |
+| TLS واقعی (ServeTLS با گواهی) | NOT VERIFIED | پیکربندی/اعتبارسنجی مسیرها تست شد؛ گواهی تولید نشد |
+| Windows Service / systemd روی سیستم واقعی | NOT VERIFIED | دستورات کامل + واحد systemd در بستهٔ سرور |
+| اتصال چند کلاینت مرورگری از چند ماشین | NOT VERIFIED | ۱۰ نشست هم‌زمان HTTP واقعی از یک ماشین تست شد |
+
+## ۳. جزئیات تست‌های جدید v1.6.0
+
+### ۳.۱. نصاب (`installer/installer_test.go`)
+- `TestUpgradeV15RealLayoutMigratesData`: ساختار واقعی v1.5.0 (Data داخل پوشهٔ برنامه با قفل/لاگ) → ارتقا → انتقال Hash‌به‌Hash به مسیر مرجع + install.marker + نگه‌داشتن `Data-legacy-v1.5-*` و `Data-backup-migration-*` + گزارش `settings/migration-installer.json`.
+- `TestConflictBothPathsAbortsInstall` / `TestUninstallConflictAborts`: هر دو Data واقعی → کد ۴، بدون حذف هیچ فایل، گزارش DATA-CONFLICT.txt.
+- `TestMigrationVerifyFailureRollsBack` / `TestPostSwapVerifyFailureRestoresPreviousExe`: شکست صحت‌سنجی → بازگشت کامل.
+- `TestUninstallDataPolicy` / `TestUninstallRescuesV15NestedData`: حذف عادی = حفظ Data؛ نجات Data داخلی v1.5.0؛ purge فقط با تأیید صریح + خلاصه.
+
+### ۳.۲. موتور حالت سرور (`engine/server_test.go`)
+TestServerRequiresLoginForData، LoginFlow (ضد User Enumeration)، RateLimit، PasswordChangeRevokesOtherSessions، SetupTokenFlow (توکن یک‌بارمصرف)، PermissionEnforcement (401/403/audit)، RoleForgeryRejected، StateRevisionConflict (409)، DiffBasedPermissions (مجوز تفاضلی)، SuperAdminProtections، AdminUserLifecycle (رمز موقت در لاگ نمی‌آید)، CustomRoles، HostValidation، CSRFOriginCheck، BackupPermissions، OwnSessionsList.
+
+### ۳.۳. پذیرش سرور (`tests/server/test_server_multiuser.py`)
+۹ مرحله با باینری واقعی لینوکس: توکن Setup از CLI → سرور Headless → ساخت مدیر کل → ۱۰ کاربر → فضای کاری مشترک → ریسینگ ذخیره (۹ موازی: ۱×200 + ۸×409) → ۲۵ کاربر مجازی → Backup/Audit/نشست‌ها/تنظیمات شبکه (رد IP نامعتبر) → `PRAGMA integrity_check` سالم.
+
 # نتایج تست — فاز v1.4.0 (پنل کناری استودیو + موبایل 9:19.5 + تم پیش‌فرض فصلی)
 
 > تاریخ اجرا: ۱۴۰۵/۰۹/۲۲ (۲۰۲۶-۱۲-۱۳) — محیط اجرا: Linux x86-64 (sandbox)، Go 1.27.5، Chromium + Firefox 144

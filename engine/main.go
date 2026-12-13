@@ -93,6 +93,10 @@ type App struct {
 	stateRevMu sync.Mutex
 	stateRev   int64 // نسخهٔ فعلی State (کنترل هم‌زمانی — بخش ۷.۲)
 
+	// سریال‌سازی «بررسی Revision ← ذخیره ← افزایش» تا دو ذخیرهٔ هم‌زمان
+	// با یک نسخه نتوانند هر دو موفق شوند (Lost Update — بخش ۷.۲)
+	stateSaveMu sync.Mutex
+
 	shutdown        chan struct{}
 	shutdownReqFlag int32 // 1 = درخواست خاموشی صریح (API/ترِی) → کد خروج ExitCodeRequested
 }
