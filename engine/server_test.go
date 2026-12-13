@@ -1069,3 +1069,42 @@ func b2i(b bool) int {
         }
         return 0
 }
+
+/* ---------- (مأموریت ۳.۵) قفل انحصاری Data در حالت سرور ---------- */
+
+func TestServerDataGuardExclusive(t *testing.T) {
+        _, root := newTestStore(t)
+
+        g1, err := acquireDataGuard(root)
+        if err != nil {
+                t.Fatalf("قفل اول: %v", err)
+        }
+        /* دومین نمونه روی همان Data — حتی با پورت متفاوت — باید رد شود */
+        g2, err := acquireDataGuard(root)
+        if err == nil {
+                releaseDataGuard(g2)
+                t.Fatal("دومین سرور روی همان Data نباید قفل بگیرد")
+        }
+        /* آزادسازی → قفل بعدی ممکن است (بازیابی پس از توقف) */
+        releaseDataGuard(g1)
+        g3, err := acquireDataGuard(root)
+        if err != nil {
+                t.Fatalf("قفل پس از آزادسازی: %v", err)
+        }
+        releaseDataGuard(g3)
+
+        /* فایل قفل حاوی PID و زمان شروع برای تشخیص/عیب‌یابی است */
+        lock := LockInfo{Port: 47700, PID: 1234, Started: "2026-01-01T00:00:00Z", Token: "tok"}
+        if err := writeLock(root, lock); err != nil {
+                t.Fatal(err)
+        }
+        b, err := os.ReadFile(filepath.Join(root, LockName))
+        if err != nil {
+                t.Fatal(err)
+        }
+        for _, want := range []string{`"pid":1234`, `"port":47700`, `"started"`} {
+                if !strings.Contains(string(b), want) {
+                        t.Fatalf("قفل باید %s داشته باشد: %s", want, string(b))
+                }
+        }
+}

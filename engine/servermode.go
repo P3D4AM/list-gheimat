@@ -115,7 +115,45 @@ func (c *ServerConfig) bindAddr() string {
 
 /* ---------- اجرای حالت سرور ---------- */
 
+/*
+requestExit — بستن امن a.shutdown فقط یک‌بار (مأموریت ۸.۱).
+
+        سه منبع خاموشی (سیگنال، خطای Listener، API shutdown) همه از این گذرگاه
+        می‌گذرند؛ «close دوبارهٔ channel» که تا اینجا می‌توانست پانیک بدهد غیرممکن
+        می‌شود. exitOnce در App تعریف شده است.
+*/
+func (a *App) requestExit() {
+        a.exitOnce.Do(func() { close(a.shutdown) })
+}
+
+/* مدت انتظار برای پایان درخواست‌های در حال اجرا هنگام خاموشی (مأموریت ۸.۱) */
+const serverShutdownGrace = 15 * time.Second
+
 func runServer(app *App, root string, portFlag int) int {
+        /* (مأموریت ۸) اگر زیر Windows Service Control Manager اجرا شده‌ایم،
+           چرخهٔ عمر را SCM هدایت می‌کند (Start/Stop/Shutdown). */
+        if isWindowsService() {
+                return runAsWindowsService(app, root, portFlag)
+        }
+        return runServerCore(app, root, portFlag, nil)
+}
+
+/*
+runServerCore — هستهٔ اجرای سرور (هم حالت عادی، هم زیر سرویس ویندوز).
+
+extraStop: در حالت سرویس، کانال «درخواست Stop از SCM» است؛ در حالت عادی nil.
+
+اصلاحات مأموریت ۳.۵ و ۸.۱:
+  - قفل انحصاری Data (acquireDataGuard) — دومین سرور روی همان Data، حتی با
+    پورت متفاوت، رد می‌شود. قفل با مرگ فرایند خودکار آزاد می‌شود (بازیابی
+    پس از Crash بدون نیاز به پاک‌سازی دستی).
+  - خطای Serve → خروج واقعی فرایند (نه انتظار بی‌پایان روی سیگنال).
+  - سیگنال، API Shutdown و خطای Listener هر سه → خاموشی تمیز یکسان.
+  - دیتابیس فقط پس از پایان درخواست‌های در حال اجرا بسته می‌شود.
+  - فایل قفل فقط توسط فرایند مالکش حذف می‌شود.
+  - Session Janitor با بسته‌شدن a.shutdown متوقف می‌شود.
+*/
+func runServerCore(app *App, root string, portFlag int, extraStop <-chan struct{}) int {
         cfg, err := loadServerConfig(root)
         if err != nil {
                 fatalStartup(err)
@@ -126,6 +164,17 @@ func runServer(app *App, root string, portFlag int) int {
         if portFlag > 0 {
                 cfg.Port = portFlag
         }
+
+        /* (مأموریت ۳.۵) قفل انحصاری Data — پیش از هر بازکردن دیتابیس */
+        guard, err := acquireDataGuard(root)
+        if err != nil {
+                writeStartupError(root, "یک سرور/موتور دیگر روی همین پوشهٔ Data فعال است.\n"+
+                        "اجرای هم‌زمان دو نمونه روی یک Data مجاز نیست؛ اگر فکر می‌کنید خطاست،\n"+
+                        "پس از بسته‌شدن کامل نمونهٔ قبلی دوباره تلاش کنید.")
+                fmt.Fprintln(os.Stderr, "قفل Data گرفته نشد:", err)
+                return 3
+        }
+        defer releaseDataGuard(guard)
 
         store, err := openStore(root, app.logg)
         if err != nil {
@@ -155,7 +204,17 @@ func runServer(app *App, root string, portFlag int) int {
                 return 3
         }
 
-        srv := &http.Server{Handler: app.buildHandler(), ReadHeaderTimeout: 20 * time.Second}
+        /* (مأموریت ۸.۲) سقف‌های HTTP — درخواست‌های طولانی و بدنه‌های بی‌پایان
+           نباید منابع سرور را قفل کنند. ReadTimeout بزرگ‌تر است چون آپلود
+           عکس در PUT state زمان می‌برد؛ بدنه در هندلرها با LimitReader سقف دارد. */
+        srv := &http.Server{
+                Handler:           app.buildHandler(),
+                ReadTimeout:       10 * time.Minute,
+                ReadHeaderTimeout: 20 * time.Second,
+                WriteTimeout:      15 * time.Minute,
+                IdleTimeout:       2 * time.Minute,
+                MaxHeaderBytes:    32 * 1024,
+        }
         mode := "Loopback"
         if cfg.Enabled && cfg.Listen != "127.0.0.1" && cfg.Listen != "localhost" {
                 mode = "Network"
@@ -167,6 +226,7 @@ func runServer(app *App, root string, portFlag int) int {
         /* پاک‌سازی دوره‌ای نشست‌های منقضی + بازبینی Idle (بخش ۴.۴) */
         go app.sessionJanitor()
 
+        serveErr := make(chan error, 1)
         go func() {
                 var err error
                 if cfg.TLSEnabled() {
@@ -175,21 +235,56 @@ func runServer(app *App, root string, portFlag int) int {
                         err = srv.Serve(ln)
                 }
                 if err != nil && err != http.ErrServerClosed {
-                        app.Logf("خطای سرور: %v", err)
-                        close(app.shutdown)
+                        serveErr <- err
                 }
+                /* ErrServerClosed = خاموشی عادی خودمان؛ بدون خطا */
+                close(serveErr)
         }()
 
+        /* مسیرهای خاموشی: سیگنال، API shutdown (a.shutdown)، Stop سرویس (extraStop)،
+           یا خطای واقعی Listener. فقط یک‌بار و از یک گذرگاه. */
         sigCh := make(chan os.Signal, 1)
         signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
-        <-sigCh
-        app.Logf("سرور در حال خاموشی تمیز…")
-        ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+        defer signal.Stop(sigCh)
+
+        exitCode := 0
+        select {
+        case <-sigCh:
+                app.Logf("سیگنال خروج دریافت شد — خاموشی تمیز سرور")
+        case <-app.shutdown:
+                if app.shutdownRequested() {
+                        app.Logf("خاموشی درخواست‌شده (API/توکن) — خاموشی تمیز سرور")
+                } else {
+                        app.Logf("خطای داخلی سرور — خروج")
+                        exitCode = 1
+                }
+        case <-extraStop:
+                app.Logf("درخواست Stop سرویس ویندوز — خاموشی تمیز سرور")
+        case err := <-serveErr:
+                if err != nil {
+                        app.Logf("خطای سرور: %v", err)
+                        exitCode = 1
+                }
+        }
+
+        /* خاموشی Graceful: درخواست‌های در حال اجرا فرصت تمام‌شدن دارند؛
+           دیتابیس پیش از پایان آن‌ها بسته نمی‌شود (مأموریت ۸.۱). */
+        ctx, cancel := context.WithTimeout(context.Background(), serverShutdownGrace)
         defer cancel()
-        _ = srv.Shutdown(ctx)
-        store.Close()
-        _ = os.Remove(filepath.Join(root, LockName))
-        return 0
+        if err := srv.Shutdown(ctx); err != nil {
+                app.Logf("هشدار: مهلت خاموشی تمام شد؛ درخواست‌های باقی‌مانده قطع شدند (%v)", err)
+        }
+        if err := store.Close(); err != nil {
+                app.Logf("هشدار: بستن دیتابیس: %v", err)
+        }
+        /* فایل قفل فقط مال خود این نمونه است */
+        if err := os.Remove(filepath.Join(root, LockName)); err != nil && !os.IsNotExist(err) {
+                app.Logf("هشدار: حذف فایل قفل: %v", err)
+        }
+        /* منتظر گوروتین Serve بمان تا listener واقعاً آزاد شود */
+        <-serveErr
+        app.Logf("سرور بسته شد (کد %d).", exitCode)
+        return exitCode
 }
 
 func (a *App) sessionJanitor() {

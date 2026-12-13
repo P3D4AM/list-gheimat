@@ -395,7 +395,7 @@ func (a *App) handleShutdown(w http.ResponseWriter, r *http.Request) {
         writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "message": "خاموشی تمیز آغاز شد"})
         go func() {
                 time.Sleep(300 * time.Millisecond) /* تا پاسخ کامل ارسال شود */
-                close(a.shutdown)
+                a.requestExit()
         }()
 }
 
