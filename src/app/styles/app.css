@@ -773,3 +773,6 @@ body.printonly .print-hint{position:fixed;bottom:14px;left:50%;transform:transla
 .srv-v code{background:var(--tint,#f3f4f6);border-radius:6px;padding:2px 6px;font-size:12px}
 /* مودال چندکاربره */
 #pwBack input{width:100%;font:inherit;font-size:13px;padding:9px 11px;border:1px solid var(--line,#d1d5db);border-radius:8px;background:var(--bg-card,#fff);color:inherit}
+
+/* چندکاربره: ویژگی hidden باید همیشه برنده شود (کلاس‌های display:flex/grid آن را می‌بلعند) */
+[hidden]{display:none !important}

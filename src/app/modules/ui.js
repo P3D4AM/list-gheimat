@@ -1148,9 +1148,7 @@ function bindPortableCard() {
         showOverlay('در حال اعتبارسنجی و بازیابی…');
         try {
           var r = await Store.restoreZip(f);
-          /* چندکاربره: در حالت سرور، هویت/مجوز کاربر قبل از هر چیز (بخش ۱۰) */
-  await LG_AUTH.bootstrap();
-  state = await loadState();
+          state = await loadState();
           renderAll();
           toast('بازیابی کامل شد: ' + U.faDigits(r.products) + ' محصول و ' + U.faDigits(r.images) + ' عکس — نسخهٔ قبل در Data/backups هست', 'ok', 7000);
           refreshPortableStatus();
@@ -1312,6 +1310,8 @@ function refreshPortableStatus() {
     document.body.innerHTML = '<div dir="rtl" style="font-family:Vazirmatn,Tahoma,sans-serif;max-width:600px;margin:60px auto;padding:26px;border:1px solid #fca5a5;border-radius:14px;background:#fef2f2;color:#7f1d1d;line-height:2.2;font-size:14px"><h2 style="font-size:17px;margin:0 0 10px">موتور محلی در دسترس نیست</h2><p style="margin:0">' + (e && e.message ? String(e.message) : 'خطای نامشخص') + '</p></div>';
     throw e;
   }
+  /* چندکاربره: در حالت سرور، هویت/مجوز کاربر قبل از داده‌ها (بخش ۱۰) */
+  await LG_AUTH.bootstrap();
   state = await loadState();
   if (!state) {
     if (Store.mode === 'engine') {
