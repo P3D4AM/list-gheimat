@@ -91,7 +91,19 @@ jobs:
           $lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'ویستورا VISTORA.lnk'
           if (-not (Test-Path $lnk)) { throw "desktop shortcut missing: $lnk" }
           $s = $sh.CreateShortcut($lnk)
-          if ($s.TargetPath -ne $app) { throw "shortcut TargetPath wrong: $($s.TargetPath)" }
+          # دیاگ: اگر TargetPath خالی/متفاوت بود، همه‌چیز چاپ شود
+          if (-not $s.TargetPath -or -not (Test-Path $s.TargetPath)) {
+            Write-Host "── LNK DIAG ──"
+            Write-Host "lnk: $lnk ($((Get-Item $lnk).Length) bytes)"
+            Write-Host "app: $app"
+            Write-Host "properties:"; $s | Format-List * | Out-String | Write-Host
+            Write-Host ("bytes[:64]: " + ((Get-Content $lnk -AsByteStream -TotalCount 64) -join ' '))
+          }
+          # مقایسهٔ مقصد: از مسیر بلند FSO (مستقل از 8.3) استفاده می‌کنیم
+          $fso = New-Object -ComObject Scripting.FileSystemObject
+          $tpLong = if ($s.TargetPath -and (Test-Path $s.TargetPath)) { $fso.GetFile($s.TargetPath).Path } else { $s.TargetPath }
+          $appLong = $fso.GetFile($app).Path
+          if ($tpLong -ne $appLong) { throw "shortcut TargetPath wrong: '$tpLong' (expected '$appLong')" }
           if (-not $s.WorkingDirectory) { throw 'shortcut WorkingDirectory empty' }
           if ($s.Arguments -notmatch '--data') { throw "shortcut Arguments missing --data: $($s.Arguments)" }
           if ($s.IconLocation -notmatch 'VISTORA\.exe') { throw "shortcut IconLocation wrong: $($s.IconLocation)" }
