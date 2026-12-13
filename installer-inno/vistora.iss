@@ -272,10 +272,16 @@ begin
   begin
     if not Exec(AddQuotes(exe), '--verify-data --data "' + appData + '"',
         ExtractFilePath(exe), SW_HIDE, ewWaitUntilTerminated, rc) or (rc <> 0) then
-      raise Exception.Create('صحت‌سنجی دادهٔ منتقل‌شده ناموفق بود.' + #13#10 +
-        'هیچ داده‌ای حذف نشده است: نسخهٔ قدیمی دست‌نخورده و کپیِ تازه هم در ' +
-        appData + ' موجود است.' + #13#10 +
-        'نصب را دوباره اجرا کنید یا از بازیابی پشتیبان (VISTORA.exe --restore) استفاده کنید.');
+    begin
+      { شکست صحت‌سنجی = توقف با گزارش صریح؛ نصب قدیمی دست‌نخورده می‌ماند }
+      MsgBox('صحت‌سنجی دادهٔ منتقل‌شده ناموفق بود.' + #13#10 +
+        'هیچ داده‌ای حذف نشده است: نسخهٔ قدیمی دست‌نخورده و کپیِ تازه هم در ' + appData +
+        ' موجود است.' + #13#10 +
+        'نصب را دوباره اجرا کنید یا از بازیابی پشتیبان (VISTORA.exe --restore) استفاده کنید.',
+        mbError, MB_OK);
+      Log('Migration verify failed — aborting install (old install intact).');
+      Abort;
+    end;
   end;
 
   // حذف نصب قدیمی v1.x — فقط بعد از تأیید (یا وقتی نصب قدیم اصلاً داده نداشت)
