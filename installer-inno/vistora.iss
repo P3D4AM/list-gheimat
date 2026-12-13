@@ -306,7 +306,7 @@ begin
           '--uninstall --silent', LegacyRoot, SW_HIDE, ewWaitUntilTerminated, rc);
       if DirExists(AddBackslash(LegacyRoot) + '\Data') and
          (not HasRealData(LegacyRoot)) then
-        DelTree(AddBackslash(LegacyRoot) + '\Data', True, True);
+        DelTree(AddBackslash(LegacyRoot) + '\Data', True, True, True);
     end;
   end;
 
@@ -317,7 +317,7 @@ begin
       Exec(AddQuotes(AddBackslash(PrevVistoraRoot) + '\unins000.exe'),
         '/VERYSILENT /SUPPRESSMSGBOXES', PrevVistoraRoot, SW_HIDE, ewWaitUntilTerminated, rc);
     if CopiedPrevData and DirExists(AddBackslash(PrevVistoraRoot) + '\Data') then
-      DelTree(AddBackslash(PrevVistoraRoot) + '\Data', True, True);
+      DelTree(AddBackslash(PrevVistoraRoot) + '\Data', True, True, True);
   end;
 end;
 
@@ -365,7 +365,7 @@ begin
         mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
     if wantDelete then
     begin
-      if DelTree(appData, True, True) then
+      if DelTree(appData, True, True, True) then
         Log('Uninstall: Data fully removed at ' + appData)
       else
         MsgBox('حذف کامل داده‌ها ناموفق بود — پوشهٔ Data باقی مانده است:' + #13#10 +
