@@ -58,6 +58,15 @@ func (a *App) handleState(w http.ResponseWriter, r *http.Request) {
                         writeErr(w, 400, "خواندن بدنه ناموفق")
                         return
                 }
+                /* (مأموریت ۷.۵) ذخیرهٔ State در حالت سرور زیر Maintenance Lock؛
+                   در زمان بازیابی، پاسخ 503 روشن */
+                if a.ServerMode {
+                        rel, ok := a.tryMaintenanceRLock(w)
+                        if !ok {
+                                return
+                        }
+                        defer rel()
+                }
                 var payload struct {
                         State    map[string]interface{} `json:"state"`
                         Revision *int64                 `json:"revision"`
@@ -252,8 +261,14 @@ func (a *App) handleMigrate(w http.ResponseWriter, r *http.Request) {
         }
         fingerprint := hashBytes(body)
 
-        /* مهاجرت هم مانند ذخیرهٔ State سریال می‌شود (اتمی با revision) */
+        /* مهاجرت هم مانند ذخیرهٔ State سریال می‌شود (اتمی با revision).
+           (مأموریت ۷.۵) + Maintenance Lock در حالت سرور. */
         if a.ServerMode {
+                rel, ok := a.tryMaintenanceRLock(w)
+                if !ok {
+                        return
+                }
+                defer rel()
                 a.stateSaveMu.Lock()
                 defer a.stateSaveMu.Unlock()
                 /* (مأموریت ۲.۱) مهاجرت روی Data تازه = ایجاد اولین State مشترک؛
@@ -465,6 +480,12 @@ func (a *App) handlePrune(w http.ResponseWriter, r *http.Request) {
                 http.Error(w, "method", http.StatusMethodNotAllowed)
                 return
         }
+        /* (مأموریت ۷.۵) حذف فایل‌های بی‌مرجع زیر Maintenance Lock */
+        rel, ok := a.tryMaintenanceRLock(w)
+        if !ok {
+                return
+        }
+        defer rel()
         removed, err := a.Store.PruneOrphans(30)
         if err != nil {
                 writeErr(w, 500, err.Error())

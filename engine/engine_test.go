@@ -1334,3 +1334,258 @@ func TestNewListDefaultsV14(t *testing.T) {
 		t.Fatalf("لیست جدید باید با mobile95 شروع شود: %q", st.Settings.Format)
 	}
 }
+
+/* ---------- (مأموریت ۷.۱ و ۱۲.۴) پشتیبان کامل Workspace و بازیابی آن ---------- */
+
+func TestBackupRestoreFullWorkspace(t *testing.T) {
+        s, root := newTestStore(t)
+
+        /* Workspace کامل: ۲۵ محصول + دسته + لوگو + قالب سفارشی + تنظیمات + کاربر/نقش سفارشی */
+        st := sampleState(25)
+        st.Company.Logo = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+        if _, err := s.SaveState(st, ValidateReport{}); err != nil {
+                t.Fatal(err)
+        }
+        /* قالب سفارشی + تنظیمات فایل‌محور */
+        tplDir := filepath.Join(root, "templates", "custom")
+        if err := os.MkdirAll(tplDir, 0o755); err != nil {
+                t.Fatal(err)
+        }
+        tplContent := []byte("custom-template-data-" + nowRFC3339())
+        if err := os.WriteFile(filepath.Join(tplDir, "report.html"), tplContent, 0o644); err != nil {
+                t.Fatal(err)
+        }
+        if err := os.WriteFile(filepath.Join(root, "settings", "server.json"),
+                []byte(`{"enabled":false,"listen":"127.0.0.1","port":47700,"sessionIdleMinutes":240,"sessionMaxHours":168}`), 0o600); err != nil {
+                t.Fatal(err)
+        }
+        /* کاربر/نقش سفارشی — بازیابی باید نقش‌ها/کاربران/مجوزها را برگرداند (مأموریت ۷.۱) */
+        if _, err := s.db.Exec("INSERT INTO roles(id,name,is_system,description,created_at) VALUES('role-x','نقش الف',0,'',?)", nowRFC3339()); err != nil {
+                t.Fatal(err)
+        }
+        if _, err := s.db.Exec("INSERT INTO role_permissions(role_id,permission) VALUES('role-x','products.view')"); err != nil {
+                t.Fatal(err)
+        }
+        hash, err := hashPasswordArgon2id("user-x-password-12345")
+        if err != nil {
+                t.Fatal(err)
+        }
+        if _, err := s.db.Exec(`INSERT INTO users(id,username,display_name,password_hash,role_id,is_active,must_change_password,created_at,updated_at,created_by)
+                VALUES('user-x','userx','کاربر ایکس',?,'role-x',1,0,?,?,'test')`, hash, nowRFC3339(), nowRFC3339()); err != nil {
+                t.Fatal(err)
+        }
+
+        name, mf, err := s.CreateBackup()
+        if err != nil {
+                t.Fatal(err)
+        }
+        /* پوشش کامل: دیتابیس + فایل مرجع‌دار + قالب سفارشی + تنظیمات */
+        var hasDB, hasTpl, hasSettings bool
+        for _, f := range mf.Files {
+                if f.Path == "templates/custom/report.html" {
+                        hasTpl = true
+                }
+                if f.Path == "settings/server.json" {
+                        hasSettings = true
+                }
+        }
+        hasDB = mf.DB.Path == "database/"+DBFileName
+        if !hasDB || !hasTpl || !hasSettings {
+                t.Fatalf("پشتیبان ناقص است (db=%v tpl=%v settings=%v)", hasDB, hasTpl, hasSettings)
+        }
+        /* فایل حساس نباید در پشتیبان باشد */
+        if err := os.WriteFile(filepath.Join(root, "settings", "setup-token.txt"), []byte("SECRET"), 0o600); err != nil {
+                t.Fatal(err)
+        }
+        name2, mf2, err := s.CreateBackup()
+        if err != nil {
+                t.Fatal(err)
+        }
+        for _, f := range mf2.Files {
+                if strings.Contains(strings.ToLower(f.Path), "setup-token") {
+                        t.Fatal("فایل حساس setup-token در پشتیبان نشت کرده است")
+                }
+        }
+        _ = name2
+
+        /* انتقال به محیط آزمایشی و بازیابی */
+        zipBytes, err := os.ReadFile(filepath.Join(root, "backups", name))
+        if err != nil {
+                t.Fatal(err)
+        }
+        s2, root2 := newTestStore(t)
+        defer os.RemoveAll(root2)
+        if _, err := s2.SaveState(sampleState(1), ValidateReport{}); err != nil { /* دادهٔ دیگری که جایگزین می‌شود */
+                t.Fatal(err)
+        }
+        res, err := s2.RestoreBackup(zipBytes)
+        if err != nil {
+                t.Fatalf("Restore: %v", err)
+        }
+        if res.Products != 25 {
+                t.Fatalf("محصولات بازیابی‌شده: %d", res.Products)
+        }
+        out, _ := s2.LoadState()
+        if len(out.Products) != 25 {
+                t.Fatalf("state بازیابی: %d محصول", len(out.Products))
+        }
+        /* قالب سفارشی برگشته؟ */
+        got, err := os.ReadFile(filepath.Join(root2, "templates", "custom", "report.html"))
+        if err != nil || !bytes.Equal(got, tplContent) {
+                t.Fatalf("قالب سفارشی بازیابی نشد (err=%v)", err)
+        }
+        /* کاربر/نقش برگشته؟ */
+        var n int
+        if err := s2.db.QueryRow("SELECT COUNT(*) FROM users WHERE username='userx' AND role_id='role-x'").Scan(&n); err != nil || n != 1 {
+                t.Fatalf("کاربر/نقش سفارشی بازیابی نشد: %d %v", n, err)
+        }
+        if ok, _ := verifyPasswordArgon2id("user-x-password-12345", func() string {
+                var h string
+                s2.db.QueryRow("SELECT password_hash FROM users WHERE username='userx'").Scan(&h)
+                return h
+        }()); !ok {
+                t.Fatal("رمز بازیابی‌شده معتبر نیست")
+        }
+        /* تنظیمات فایل‌محور برگشته؟ */
+        if _, err := os.Stat(filepath.Join(root2, "settings", "server.json")); err != nil {
+                t.Fatal("server.json بازیابی نشد")
+        }
+}
+
+/* ---------- (مأموریت ۷.۳) شکست وسط تعویض → بازگشت کامل واقعی ---------- */
+
+func TestRestoreRollbackOnPartialCopy(t *testing.T) {
+        s, root := newTestStore(t)
+        if _, err := s.SaveState(sampleState(2), ValidateReport{}); err != nil {
+                t.Fatal(err)
+        }
+        name, _, err := s.CreateBackup()
+        if err != nil {
+                t.Fatal(err)
+        }
+        zipBytes, _ := os.ReadFile(filepath.Join(root, "backups", name))
+
+        before, _ := s.LoadState()
+
+        /* تزریق شکست وسط کپی: اجازهٔ خواندن دایرکتوری استیج‌شدهٔ images را
+           می‌بندیم — copyTree در وسط کار (پس از جابه‌جایی database) شکست می‌خورد
+           و commit باید «کل» درخت قبلی را واقعاً برگرداند (مأموریت ۷.۳). */
+        plan, err := prepareRestore(root, zipBytes)
+        if err != nil {
+                t.Fatal(err)
+        }
+        defer plan.cleanup()
+        if err := os.Chmod(filepath.Join(plan.stage, "images"), 0o000); err != nil {
+                t.Fatal(err)
+        }
+        defer os.Chmod(filepath.Join(plan.stage, "images"), 0o755)
+        _, cerr := plan.commit(false)
+        if cerr == nil {
+                t.Fatal("باید شکست بخورد")
+        }
+
+        /* وضعیت قبلی باید کامل برقرار باشد */
+        after, aerr := openStore(root, testLogger)
+        if aerr != nil {
+                t.Fatalf("بعد از rollback دیتابیس باز نمی‌شود: %v", aerr)
+        }
+        st, _ := after.LoadState()
+        if len(st.Products) != len(before.Products) {
+                t.Fatalf("بازگشت کامل نشد: قبل %d محصول، بعد %d", len(before.Products), len(st.Products))
+        }
+        if st.Company.Name != before.Company.Name {
+                t.Fatalf("شرکت برنگشت: %q", st.Company.Name)
+        }
+        for _, p := range st.Products {
+                if p.Photo != "" {
+                        if _, serr := os.Stat(filepath.Join(root, filepath.FromSlash(strings.TrimPrefix(p.Photo, "/files/")))); serr != nil {
+                                t.Fatalf("فایل عکس پس از rollback گم شد: %s", p.Photo)
+                        }
+                }
+        }
+        after.Close()
+        /* پوشهٔ قدیمی نباید جا مانده باشد */
+        if _, derr := os.Stat(filepath.Join(root, ".restore-old")); !os.IsNotExist(derr) {
+                t.Fatal("oldDir پس از rollback پاک نشده است")
+        }
+}
+
+/* rollbackTrees واحد: مقصدِ نیم‌کاره نباید بازگشت را بشکند (باگ v1.6.0-rc.1) */
+func TestRestoreRollbackTreesUnit(t *testing.T) {
+        _, root := newTestStore(t)
+        oldDir := filepath.Join(root, ".restore-old")
+        _ = os.MkdirAll(filepath.Join(oldDir, "images", "old"), 0o755)
+        if err := os.WriteFile(filepath.Join(oldDir, "images", "old", "keep.png"), []byte("old"), 0o644); err != nil {
+                t.Fatal(err)
+        }
+        /* «باقی‌ماندهٔ نیم‌کارهٔ بازیابی» در مقصد — قبلاً Rename روی این شکست می‌خورد */
+        if err := os.MkdirAll(filepath.Join(root, "images", "new-partial"), 0o755); err != nil {
+                t.Fatal(err)
+        }
+        if err := os.WriteFile(filepath.Join(root, "images", "new-partial", "half.png"), []byte("new"), 0o644); err != nil {
+                t.Fatal(err)
+        }
+        p := &restorePlan{root: root}
+        p.rollbackTrees([]movedTree{{name: "images", existed: true}}, oldDir, root)
+        data, err := os.ReadFile(filepath.Join(root, "images", "old", "keep.png"))
+        if err != nil || string(data) != "old" {
+                t.Fatalf("بازگشت درخت با مقصد موجود شکست خورد: %v", err)
+        }
+        if _, serr := os.Stat(filepath.Join(root, "images", "new-partial")); !os.IsNotExist(serr) {
+                t.Fatal("باقی‌ماندهٔ نیم‌کاره حذف نشد")
+        }
+        /* درختی که از اول نبود → در rollback فقط حذف می‌شود */
+        os.MkdirAll(filepath.Join(root, "templates", "fresh"), 0o755)
+        p.rollbackTrees([]movedTree{{name: "templates", existed: false}}, oldDir, root)
+        if _, serr := os.Stat(filepath.Join(root, "templates")); !os.IsNotExist(serr) {
+                t.Fatal("درخت غیرموجودِ پیشین باید حذف شود نه بازگشت داده")
+        }
+}
+
+/* ---------- (مأموریت ۷.۵) حین بازیابی، درخواست تغییردهنده 503 ---------- */
+
+func TestServerMaintenanceDuringRestore(t *testing.T) {
+        a, srv := newServerApp(t)
+        mkUser(t, a, "root", "root-password-12345", roleSuperAdmin, true)
+        cRoot := newJarClient()
+        loginAs(t, srv, cRoot, "root", "root-password-12345")
+        r, _ := putState(t, cRoot, srv, sampleStateJSON(2), nil)
+        if r.StatusCode != http.StatusOK {
+                t.Fatalf("راه‌اندازی: %d", r.StatusCode)
+        }
+        name, _, err := a.Store.CreateBackup()
+        if err != nil {
+                t.Fatal(err)
+        }
+        zipBytes, _ := os.ReadFile(filepath.Join(a.Root, "backups", name))
+
+        a.maintMu.Lock() /* شبیه‌سازی بازیابی در جریان */
+        done := make(chan int, 1)
+        go func() {
+                body := bytes.NewReader(zipBytes)
+                req, _ := http.NewRequest("POST", srv.URL+"/api/restore", body)
+                req.Header.Set("Content-Type", "application/zip")
+                resp, err := cRoot.Do(req)
+                if err != nil {
+                        done <- -1
+                        return
+                }
+                resp.Body.Close()
+                done <- resp.StatusCode
+        }()
+        /* درخواست تغییردهندهٔ هم‌زمان → 503 روشن */
+        req, _ := http.NewRequest("PUT", srv.URL+"/api/state", strings.NewReader(`{"state":{},"revision":1}`))
+        resp, err := cRoot.Do(req)
+        if err != nil {
+                t.Fatal(err)
+        }
+        if resp.StatusCode != http.StatusServiceUnavailable {
+                t.Fatalf("در حالت بازیابی PUT state باید 503 باشد؛ %d", resp.StatusCode)
+        }
+        resp.Body.Close()
+        a.maintMu.Unlock()
+        code := <-done
+        if code == -1 || code >= 500 {
+                t.Fatalf("restore پس از رهاشدن قفل باید موفق شود؛ %d", code)
+        }
+}

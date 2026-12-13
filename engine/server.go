@@ -79,21 +79,39 @@ func (a *App) buildServerHandler() http.Handler {
         authed.HandleFunc("/api/shutdown", a.handleShutdown)
         authed.HandleFunc("/api/heartbeat", a.handleHeartbeat)
         authed.HandleFunc("/files/", a.handleServeFile)
-        /* پنل مدیریت (بخش ۶) */
-        authed.HandleFunc("/api/admin/users", a.handleAdminUsers)
-        authed.HandleFunc("/api/admin/users/", a.handleAdminUserItem)
-        authed.HandleFunc("/api/admin/roles", a.handleAdminRoles)
-        authed.HandleFunc("/api/admin/roles/", a.handleAdminRoleItem)
-        authed.HandleFunc("/api/admin/sessions", a.handleAdminSessions)
-        authed.HandleFunc("/api/admin/sessions/", a.handleAdminSessionItem)
+        /* پنل مدیریت (بخش ۶) — تغییردهنده‌ها زیر Maintenance Lock (مأموریت ۷.۵) */
+        authed.HandleFunc("/api/admin/users", a.adminMutationGate(a.handleAdminUsers))
+        authed.HandleFunc("/api/admin/users/", a.adminMutationGate(a.handleAdminUserItem))
+        authed.HandleFunc("/api/admin/roles", a.adminMutationGate(a.handleAdminRoles))
+        authed.HandleFunc("/api/admin/roles/", a.adminMutationGate(a.handleAdminRoleItem))
+        authed.HandleFunc("/api/admin/sessions", a.adminMutationGate(a.handleAdminSessions))
+        authed.HandleFunc("/api/admin/sessions/", a.adminMutationGate(a.handleAdminSessionItem))
         authed.HandleFunc("/api/admin/audit", a.handleAdminAudit)
-        authed.HandleFunc("/api/admin/server", a.handleAdminServer)
+        authed.HandleFunc("/api/admin/server", a.adminMutationGate(a.handleAdminServer))
         authed.HandleFunc("/api/admin/permissions", a.handleAdminPermissions)
 
         mux.Handle("/api/", a.authz(authed))
         mux.Handle("/files/", a.authz(authed))
 
         return a.secure(mux)
+}
+
+/*
+adminMutationGate — (مأموریت ۷.۵) درخواست‌های تغییردهندهٔ پنل مدیریت نیز
+زیر Maintenance Lock خواندنی‌اند؛ در حالت بازیابی پشتیبان، 503 روشن
+می‌گیرند تا هیچ درخواست هم‌زمانی دیتابیس/فایل‌ها را تغییر ندهد.
+*/
+func (a *App) adminMutationGate(h http.HandlerFunc) http.HandlerFunc {
+        return func(w http.ResponseWriter, r *http.Request) {
+                if r.Method != http.MethodGet && r.Method != http.MethodHead {
+                        rel, ok := a.tryMaintenanceRLock(w)
+                        if !ok {
+                                return
+                        }
+                        defer rel()
+                }
+                h(w, r)
+        }
 }
 
 /* permGate: پوشش هندلرهای بدون کاربر با الزام مجوز (بخش ۸.۴) */

@@ -104,6 +104,11 @@ type App struct {
         shutdown        chan struct{}
         shutdownReqFlag int32 // 1 = درخواست خاموشی صریح (API/ترِی) → کد خروج ExitCodeRequested
         exitOnce        sync.Once // (مأموریت ۸.۱) بستن امن shutdown فقط یک‌بار
+
+        /* (مأموریت ۷.۵) Maintenance Lock: بازیابی پشتیبان قفل انحصاری می‌گیرد؛
+           درخواست‌های تغییردهندهٔ دیگر قفل خواندنی با timeout — در زمان
+           بازیابی پاسخ 503 روشن می‌گیرند. */
+        maintMu sync.RWMutex
 }
 
 /* ثبت نبض — از چند goroutine فراخوانی می‌شود (هندلر HTTP) */
@@ -134,6 +139,33 @@ func (a *App) uiConnected() bool {
 
 func (a *App) shutdownRequested() bool { return atomic.LoadInt32(&a.shutdownReqFlag) == 1 }
 func (a *App) markShutdownRequested()  { atomic.StoreInt32(&a.shutdownReqFlag, 1) }
+
+/*
+tryMaintenanceRLock — (مأموریت ۷.۵) قفل خواندنیِ Maintenance با timeout.
+
+در حالت بازیابی (نوشتن قفل انحصاری در handleRestore) درخواست‌های تغییردهنده
+به‌جای قفل‌شدن بی‌پایان، پاسخ 503 روشن می‌گیرند.
+*/
+func (a *App) tryMaintenanceRLock(w http.ResponseWriter) (func(), bool) {
+        done := make(chan struct{})
+        go func() {
+                a.maintMu.RLock()
+                close(done)
+        }()
+        select {
+        case <-done:
+                return func() { a.maintMu.RUnlock() }, true
+        case <-time.After(3 * time.Second):
+                /* اگر گوروتین دیر به قفل رسید، بلافاصله آزاد می‌کند */
+                go func() {
+                        <-done
+                        a.maintMu.RUnlock()
+                }()
+                writeErr(w, http.StatusServiceUnavailable,
+                        "بازیابی پشتیبان در جریان است؛ چند لحظه دیگر دوباره تلاش کنید.")
+                return nil, false
+        }
+}
 
 /* رخداد قطع UI — فقط گزارش؛ موتور روشن می‌ماند (بخش ۲) */
 func (a *App) noteUILost() {
