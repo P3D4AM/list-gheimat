@@ -19,11 +19,12 @@ svg{display:inline-block;vertical-align:middle}
 
 /* ================= نوار بالا ================= */
 #app{min-height:100vh;display:flex;flex-direction:column}
-.topbar{display:flex;align-items:center;gap:12px;padding:10px 22px;background:#fff;border-bottom:1px solid var(--line);box-shadow:0 1px 3px rgba(15,23,42,.05)}
-.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16.5px;color:#111827}
-.brand .logo-mark{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,var(--accent),var(--accent-dark));display:flex;align-items:center;justify-content:center;color:#fff}
+/* v1.4.0: نوار بالا در موبایل می‌شکند (wrap) — دیگر سرریز افقی/لغزش صفحه نمی‌سازد */
+.topbar{display:flex;align-items:center;gap:12px;padding:10px 22px;background:#fff;border-bottom:1px solid var(--line);box-shadow:0 1px 3px rgba(15,23,42,.05);flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16.5px;color:#111827;min-width:0}
+.brand .logo-mark{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,var(--accent),var(--accent-dark));display:flex;align-items:center;justify-content:center;color:#fff;flex:none}
 .brand .ver{font-size:10px;font-weight:400;color:#9ca3af;margin-right:2px}
-.topbar-actions{margin-inline-start:auto;display:flex;gap:8px}
+.topbar-actions{margin-inline-start:auto;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .save-state{font-size:11.5px;color:#9ca3af;display:flex;align-items:center;gap:5px;min-width:80px}
 
 /* دکمه‌ها */
@@ -166,9 +167,11 @@ main{flex:1;padding:20px 22px 40px;max-width:1240px;width:100%;margin:0 auto}
 .tpl-card:hover{border-color:#b6c9c0;box-shadow:0 3px 12px rgba(15,23,42,.10)}
 .tpl-card.active{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-tint)}
 .tpl-card.disabled{opacity:.55}
-/* بندانگشتی واقعی تم — تصویر اصلی از Background/ (background inline) */
-.tpl-thumb{height:84px;background-size:cover;background-position:center;border-bottom:1px solid var(--line);background-color:#eef2f6}
-.tpl-info{padding:7px 10px 9px}
+/* بندانگشتی واقعی تم — تصویر اصلی از Background/ (background inline)
+   v1.4.0 (Section ۶): display:block — بدون این، span خطی عرض صفر داشت و
+   تصویر واقعی هرگز رندر نمی‌شد (بگ قدیمی). Crop کنترل‌شده با cover + مرکز. */
+.tpl-thumb{display:block;height:84px;background-size:cover;background-position:center;border-bottom:1px solid var(--line);background-color:#eef2f6}
+.tpl-info{display:block;padding:7px 10px 9px}
 .tpl-name{font-size:12.5px;font-weight:700;color:#1f2937;display:flex;align-items:center;gap:5px}
 .tpl-desc{font-size:10px;color:#6b7280;line-height:1.5;height:30px;overflow:hidden;margin-top:2px}
 .tpl-chips{display:flex;gap:4px;margin-top:5px;flex-wrap:wrap}
@@ -176,62 +179,114 @@ main{flex:1;padding:20px 22px 40px;max-width:1240px;width:100%;margin:0 auto}
 .tpl-chip.ready{background:#ecfdf5;color:#065f46}
 .tpl-chip.cat{background:#eef2ff;color:#3730a3}
 
-/* ناوبری صفحه */
-.pagenav{display:inline-flex;align-items:center;gap:6px;background:#f1f5f9;border-radius:10px;padding:3px}
-.pagenav button{width:30px;height:26px;border-radius:7px;display:flex;align-items:center;justify-content:center;color:#475569}
+/* ناوبری صفحه — v1.4.0: حداکثر ۲۰ شماره هم‌زمان + بازهٔ قبلی/بعدی + اول/آخر + ورود مستقیم.
+   این کنترل فقط «نمایش» است؛ تعداد واقعی صفحات خروجی محدود نمی‌شود. */
+.pagenav{display:inline-flex;align-items:center;gap:5px;background:#f1f5f9;border-radius:10px;padding:3px;flex-wrap:wrap;max-width:100%}
+.pagenav button{min-width:30px;height:26px;border-radius:7px;display:flex;align-items:center;justify-content:center;color:#475569;padding:0 4px}
 .pagenav button.active,.pagenav button:not(:disabled):hover{background:#fff;color:var(--accent-dark);box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .pagenav button:disabled{opacity:.35;cursor:not-allowed}
 .pagenav .pind{min-width:64px;text-align:center;font-size:12px;font-weight:700;color:var(--accent-dark)}
+.pagenav .pg-nums{display:inline-flex;gap:2px;overflow-x:auto;max-width:min(60vw,560px);scrollbar-width:thin;padding:1px}
+.pagenav .pg-nums .pg-num{min-width:24px;height:24px;font-size:11px;font-weight:700;border-radius:6px;flex:none}
+.pagenav .pg-nums .pg-num.active{background:var(--accent);color:#fff;box-shadow:none}
+.pagenav .pg-goto{width:52px;height:24px;border:1px solid #d5dae3;border-radius:7px;font-size:11px;text-align:center;background:#fff;outline:none}
+.pagenav .pg-goto:focus{border-color:var(--accent)}
+.pagenav button[hidden],.pagenav input[hidden]{display:none}
 
-/* کارت تنظیمات پیشرفته */
+/* کارت تنظیمات پیشرفته — v1.4.0: این بلوک داخل پنل کناری است (نه داخل نوار) */
 .adv-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;background:#f8fafc;border:1px dashed var(--line);border-radius:11px;padding:10px 14px;font-size:12.5px;font-weight:700;color:#475569;cursor:pointer}
 .adv-toggle:hover{border-color:#b6c9c0}
-.adv-body{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px 22px;padding:12px 4px 4px}
+.adv-body{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px 18px;padding:2px 0 10px}
 .adv-body[hidden]{display:none}
-.adv-f{display:flex;flex-direction:column;gap:6px}
+.adv-f{display:flex;flex-direction:column;gap:6px;min-width:0}
 .adv-f label{font-size:11.5px;font-weight:700;color:#475569}
-.adv-f .hint{font-size:10.5px}
+.adv-f .hint{font-size:10.5px;line-height:1.8;color:#9ca3af}
 .adv-check{display:flex;align-items:center;gap:9px;font-size:12px;color:#374151;padding:3px 0}
-.adv-num{display:flex;align-items:center;gap:8px}
-.adv-num input[type=range]{flex:1}
+.adv-num{display:flex;align-items:center;gap:8px;min-width:0}
+.adv-num input[type=range]{flex:1;min-width:0}
 .adv-num .val{font-size:11px;font-weight:700;color:var(--accent-dark);min-width:38px;text-align:center}
 
-/* مدیریت پس‌زمینه */
-.bg-slots{display:grid;grid-template-columns:repeat(3,minmax(150px,1fr));gap:10px;padding:12px 4px 4px}
-.bg-slot{border:1.5px solid var(--line);border-radius:12px;padding:9px;display:flex;flex-direction:column;gap:7px}
-.bg-slot .bprev{height:64px;border-radius:8px;background:#f1f5f9 center/cover no-repeat;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;color:#94a3b8;font-size:10.5px}
+/* مدیریت پس‌زمینه — v1.4.0: ستون‌ها واکنش‌گرا (۴ قالب‌بندی)؛ هیچ کنترلی از عرض پنل بیرون نمی‌زند */
+.bg-slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(148px,100%),1fr));gap:10px;padding:10px 0 4px}
+.bg-slot{border:1.5px solid var(--line);border-radius:12px;padding:9px;display:flex;flex-direction:column;gap:7px;min-width:0;background:#fff}
+.bg-slot .bprev{height:64px;border-radius:8px;background:#f1f5f9 center/cover no-repeat;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;color:#94a3b8;font-size:10.5px;text-align:center}
 .bg-slot .bprev.has{background-size:cover}
-.bg-slot .bname{font-size:11.5px;font-weight:700;color:#374151;display:flex;justify-content:space-between;align-items:center}
+.bg-slot .bname{font-size:11.5px;font-weight:700;color:#374151;display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;overflow-wrap:break-word}
+.bg-slot .bname span:first-child{min-width:0;overflow-wrap:anywhere}
 .bg-slot .bhint{font-size:9.5px;color:#94a3b8;line-height:1.6}
 .bg-slot .bbtns{display:flex;gap:6px}
-.bg-slot .bbtns .btn{flex:1;justify-content:center;padding:5px 8px;font-size:10.5px}
+.bg-slot .bbtns .btn{flex:1;justify-content:center;padding:5px 8px;font-size:10.5px;white-space:nowrap}
 .bg-note{font-size:11px;color:#64748b;background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:9px 13px;margin-top:10px;line-height:1.9}
 
 /* ================= استودیوی تم ================= */
 .studio[hidden]{display:none}
-.studio{display:grid;grid-template-columns:repeat(auto-fill,minmax(275px,1fr));gap:12px;padding:14px 4px 4px}
+.studio{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:12px;padding:12px 0 6px}
 .st-group{border:1px solid var(--line);border-radius:13px;background:#fbfcfe;padding:12px 13px;display:flex;flex-direction:column;gap:8px}
 .st-group h4{margin:0 0 2px;font-size:12.5px;font-weight:800;color:#334155;display:flex;align-items:center;gap:6px}
 .st-head{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:#f0f7f4;border:1px solid #cfe5dc;border-radius:13px;padding:10px 14px}
 .st-title{font-size:13px;font-weight:700;color:#1f2937;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .st-title .st-note{width:100%;font-size:10.5px;font-weight:500;color:#64748b}
 .st-actions{display:flex;gap:7px}
-.st-ctl{display:flex;flex-direction:column;gap:4px}
+.st-ctl{display:flex;flex-direction:column;gap:4px;min-width:0}
+/* v1.4.0 (Section ۴): متن برچسب داخل span با شکستن خط کنترل‌شده — مقدار عددی
+   هرگز روی متن نمی‌افتد؛ برچسب‌های بلند در عرض کم به‌جای هم‌پوشانی می‌شکنند. */
 .st-ctl>label{font-size:11px;font-weight:700;color:#475569;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.st-ctl>label .st-ltxt{flex:1;min-width:0;overflow-wrap:break-word;line-height:1.7}
+.st-ctl>label .st-val{flex:none}
 .st-ctl .st-val{font-size:10.5px;font-weight:800;color:var(--accent-dark);background:var(--accent-tint);border-radius:7px;padding:2px 8px;min-width:44px;text-align:center}
 .st-ctl input[type=range]{width:100%}
 .st-ctl input[type=color]{width:100%;height:30px;border:1px solid var(--line);border-radius:8px;background:#fff;padding:2px 3px;cursor:pointer}
 .st-ctl select{border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:12px;background:#fff;color:#1f2937;font-family:inherit}
-.st-check{flex-direction:row;align-items:center;gap:9px;font-size:12px;color:#374151;padding:2px 0}
+.st-check{flex-direction:row;align-items:center;gap:9px;font-size:12px;color:#374151;padding:2px 0;flex-wrap:wrap}
 .st-cols{display:flex;flex-wrap:wrap;gap:5px 10px;padding:2px 0}
 .st-col{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;color:#374151;background:#fff;border:1px solid var(--line);border-radius:8px;padding:4px 9px;cursor:pointer}
 .st-col input{margin:0;accent-color:var(--accent)}
-.st-hint{font-size:10.5px;color:#94a3b8;line-height:1.8}
+.st-hint{font-size:10.5px;color:#94a3b8;line-height:1.8;overflow-wrap:break-word}
 .st-mount .bg-slots{padding:4px 0 2px}
+.st-mount{min-width:0}
+.st-group,.st-head{min-width:0}
+.st-head .st-actions{flex-wrap:wrap}
 .drag-hint{font-size:11px;font-weight:600;color:var(--accent-dark);flex:1 1 140px;min-width:120px}
 body.dragmode #docWrap .page{cursor:grab}
 body.dragging{user-select:none;-webkit-user-select:none}
 body.dragging #docWrap .page{cursor:grabbing}
+
+/* ================= پنل کناری تنظیمات (سمت راست — v1.4.0 Section ۲) =================
+ * کشویی، مستقل از اسکرول صفحه؛ پیش‌نمایش کنارش می‌ماند و عرض باقی‌مانده را می‌گیرد.
+ * در نمایشگر کوچک: Drawer تمام‌عرض/Overlay با پس‌زمینهٔ تیره و دکمهٔ بستن واضح.
+ * نکتهٔ پیاده‌سازی: حالت بسته با opacity/visibility جبران می‌شود (نه transform
+ * خارج از صفحه) تا در موبایل ناحیهٔ دید دچار سرریز افقی (pan) نشود. */
+#studioPanel{position:fixed;top:0;bottom:0;right:0;width:min(400px,92vw);z-index:70;display:flex;
+  opacity:0;visibility:hidden;pointer-events:none;transform:translateX(4%);
+  transition:opacity .22s ease,transform .22s ease,visibility .22s}
+body.panel-open #studioPanel{opacity:1;visibility:visible;pointer-events:auto;transform:none}
+#studioPanel .sp-in{flex:1;display:flex;flex-direction:column;min-height:0;background:#fbfcfe;border-inline-start:1px solid var(--line);box-shadow:-12px 0 34px rgba(15,23,42,.14)}
+#studioPanel .sp-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 16px;background:#f0f7f4;border-bottom:1px solid #cfe5dc;flex:none}
+#studioPanel .sp-title{font-size:13px;font-weight:800;color:#1f2937;display:flex;align-items:center;gap:7px;overflow-wrap:break-word}
+#studioPanel .sp-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:12px 14px 40px;scrollbar-width:thin}
+#panelBackdrop{position:fixed;inset:0;background:rgba(15,23,42,.35);z-index:65;opacity:0;transition:opacity .2s;pointer-events:none}
+#panelBackdrop.show{opacity:1;pointer-events:auto}
+/* دسکتاپ: پنل جای پیش‌نمایش را می‌گیرد و چیزی را تیره نمی‌کند — پس‌زمینه فقط در حالت Drawer (≤۹۰۰px) */
+@media (min-width:901px){#panelBackdrop{display:none!important}}
+/* پنل فقط در تب پیش‌نمایش معنی دارد */
+body:not(.show-doc) #studioPanel,body:not(.show-doc) #panelBackdrop{display:none}
+/* پیش‌نمایش در فضای باقی‌مانده (سمت چپ پنل) وسط می‌ماند؛ بوم خاکستری دقیقاً
+   همان ناحیهٔ آزاد را می‌پوشاند و updatePreviewScale مقیاس را بر اساس عرض تازه می‌گیرد. */
+body.panel-open.show-doc #docWrap{max-width:calc(100vw - min(400px,92vw) - 24px);margin-right:calc(min(400px,92vw) + 12px)}
+body.panel-open.show-doc main{padding-right:calc(min(400px,92vw) + 12px)}
+@media (max-width:900px){
+  #studioPanel{width:min(340px,94vw)}
+  body.panel-open.show-doc #docWrap{max-width:calc(100vw - min(340px,94vw) - 16px);margin-right:calc(min(340px,94vw) + 8px)}
+  body.panel-open.show-doc main{padding-right:calc(min(340px,94vw) + 8px)}
+}
+@media (max-width:640px){
+  /* موبایل: Drawer با نوار بستنِ واضح (۶٪ عرض صفحه تیره و قابل‌کلیک) — کنترل‌ها هرگز روی پیش‌نمایش نمی‌افتند */
+  #studioPanel{width:94vw}
+  #panelBackdrop.show{background:rgba(15,23,42,.5)}
+  body.panel-open.show-doc #docWrap{max-width:100vw;margin-right:0}
+  body.panel-open.show-doc main{padding-right:0}
+}
+body.printonly #studioPanel,body.printonly #panelBackdrop{display:none}
 
 /* گالری: چیپ «تیره» روی تم‌های زمینهٔ تیره */
 .tpl-name .tpl-chip.dark{background:#1f2937;color:#fbbf24;border-color:#374151}
@@ -404,15 +459,15 @@ body:not(.show-doc) #docWrap{min-height:0}
 .doc[data-layout=editorial] .rg-content{letter-spacing:-.01em}
 .ed-block{margin-bottom:1em}
 .ed-hero{display:flex;gap:1.4em;align-items:stretch}
-.doc[data-format=mobile] .ed-hero{flex-direction:column;gap:.9em}
+.doc[data-format=mobile] .ed-hero,.doc[data-format=mobile95] .ed-hero{flex-direction:column;gap:.9em}
 .ed-hero-media{flex:0 0 52%;max-width:52%;border-radius:10px;overflow:hidden;background:var(--pd-tint);display:flex;align-items:center;justify-content:center;min-height:10em}
-.doc[data-format=mobile] .ed-hero-media{flex:1 1 auto;max-width:100%;min-height:9.5em}
+.doc[data-format=mobile] .ed-hero-media,.doc[data-format=mobile95] .ed-hero-media{flex:1 1 auto;max-width:100%;min-height:9.5em}
 .ed-hero-media img{width:100%;height:100%;object-fit:cover}
 .ed-photoph{display:flex;align-items:center;justify-content:center;font-size:3.2em;font-weight:800;padding:1.6em;border-radius:10px}
 .ed-hero-text{flex:1;display:flex;flex-direction:column;justify-content:center;gap:.5em;min-width:0}
 .ed-kicker{font-size:.8em;font-weight:800;letter-spacing:.08em;color:var(--pd-accent,#9ca3af)}
 .ed-hero-name{font-size:calc(1.85em * var(--fs-product,1));font-weight:800;line-height:1.5;color:var(--fc-text,var(--pd-text,#111));overflow-wrap:break-word}
-.doc[data-format=mobile] .ed-hero-name{font-size:calc(1.28em * var(--fs-product,1))}
+.doc[data-format=mobile] .ed-hero-name,.doc[data-format=mobile95] .ed-hero-name{font-size:calc(1.28em * var(--fs-product,1))}
 .ed-hero-desc{font-size:.92em;line-height:1.9;color:var(--pd-accent,#4b5563);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:break-word}
 .ed-hero-foot{display:flex;align-items:center;gap:.8em;margin-top:.4em;flex-wrap:wrap}
 .ed-avail{font-size:.78em;font-weight:800;border-radius:99px;padding:.3em .8em;background:#ecfdf5;color:#065f46}
@@ -432,7 +487,7 @@ body:not(.show-doc) #docWrap{min-height:0}
 .ed-feature-name{font-size:calc(1.35em * var(--fs-product,1));font-weight:800;line-height:1.55;color:var(--fc-text,var(--pd-text,#111));overflow-wrap:break-word}
 .ed-feature-desc{font-size:.88em;line-height:1.85;color:var(--pd-accent,#4b5563);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:break-word}
 .ed-duo{display:flex;gap:1.1em}
-.doc[data-format=mobile] .ed-duo{flex-direction:column}
+.doc[data-format=mobile] .ed-duo,.doc[data-format=mobile95] .ed-duo{flex-direction:column}
 .ed-duo-item{flex:1;min-width:0;display:flex;gap:.9em;align-items:center;border-top:2px solid var(--pd-band,#e5e7eb);padding-top:.85em}
 .ed-duo-item.text{border-top:2px solid var(--pd,#2f9e63)}
 .ed-duo-media{flex:0 0 30%;max-width:30%;aspect-ratio:3/4;border-radius:9px;overflow:hidden;background:var(--pd-tint)}
@@ -455,9 +510,10 @@ body:not(.show-doc) #docWrap{min-height:0}
 .doc-empty{text-align:center;color:#6b7280;padding:2.5em 1em;font-size:.95em;display:flex;flex-direction:column;gap:.7em}
 .doc-empty .big{font-size:1.35em;font-weight:800;color:var(--pd-text,#1f2937)}
 
-/* موبایل: تایپ درشت‌تر برای خواندن بدون زوم (چیدمان مستقل — نه A4 کوچک‌شده) */
-.doc[data-format=mobile] .rg-content{font-size:calc(var(--pfs) * 1.22)}
-.doc[data-format=mobile] .hf-doc{max-width:52%}
+/* موبایل: تایپ درشت‌تر برای خواندن بدون زوم (چیدمان مستقل — نه A4 کوچک‌شده)
+   v1.4.0: هر دو فرمت موبایل (9:16 و 9:19.5) */
+.doc[data-format=mobile] .rg-content,.doc[data-format=mobile95] .rg-content{font-size:calc(var(--pfs) * 1.22)}
+.doc[data-format=mobile] .hf-doc,.doc[data-format=mobile95] .hf-doc{max-width:52%}
 
 /* ================= تم تیرهٔ خود برنامه ================= */
 body.dark{background:#0D1220;color:#E5EAF3}
@@ -524,6 +580,17 @@ body.dark .st-col{background:#0F1626;border-color:#2E3956;color:#C7D2E4}
 body.dark .st-hint{color:#6E7D95}
 body.dark .st-mount .bg-slot{background:#111927;border-color:#263048}
 body.dark .bar-title{color:#7C8AA0}
+/* v1.4.0: پنل کناری + صفحه‌بندی شماره‌دار در تم تیره */
+body.dark #studioPanel .sp-in{background:#121A2B;border-inline-start-color:#263048;box-shadow:-12px 0 34px rgba(0,0,0,.5)}
+body.dark #studioPanel .sp-head{background:#132032;border-bottom-color:#1E3A52}
+body.dark #studioPanel .sp-title{color:#E5EAF3}
+body.dark #studioPanel .sp-body{scrollbar-color:#2A3550 #121A2B}
+body.dark .pagenav{background:#0F1626}
+body.dark .pagenav button{color:#93A1B5}
+body.dark .pagenav button.active,body.dark .pagenav button:not(:disabled):hover{background:#222D44;color:#F1F5FB;box-shadow:none}
+body.dark .pagenav .pg-nums .pg-num.active{background:var(--accent);color:#fff}
+body.dark .pagenav .pg-goto{background:#0F1626;border-color:#2E3956;color:#E5EAF3}
+body.dark .bg-slot{background:#111927}
 body.dark .modal{background:#1A2234}
 body.dark .modal-head{border-bottom-color:#263048}
 body.dark .modal-head h3{color:#F1F5FB}
@@ -551,7 +618,7 @@ body.printonly .print-hint{position:fixed;bottom:14px;left:50%;transform:transla
 @media print{
   @page{size:A4;margin:0}
   body{background:#fff}
-  #app,.toasts,.backdrop,.overlay,.print-hint{display:none !important}
+  #app,.toasts,.backdrop,.overlay,.print-hint,#studioPanel,#panelBackdrop{display:none !important}
   #docWrap{position:static !important;visibility:visible !important;max-width:none !important;padding:0 !important;background:none !important;border-radius:0 !important;min-height:0 !important;overflow:visible !important}
   body:not(.show-doc) #docWrap{position:static !important;visibility:visible !important;left:auto !important}
   .doc-scale{transform:none !important;zoom:1 !important;width:auto !important}

@@ -16,7 +16,7 @@ __APP_CSS__
     <div class="brand">
       <span class="logo-mark" id="brandMark"></span>
       <span>لیست قیمت‌ساز</span>
-      <span class="ver">نسخهٔ ۱٫۳۰</span>
+      <span class="ver">نسخهٔ ۱٫۴۰</span>
       <span class="ver" id="modeBadge" hidden title="ذخیره‌سازی در پوشهٔ Data (SQLite) — جابه‌جایی کل پوشه، اطلاعات را هم جابه‌جا می‌کند">· پرتابل</span>
     </div>
     <div class="save-state" id="saveState"><span></span></div>
@@ -168,7 +168,8 @@ __APP_CSS__
           <div class="seg" id="formatSeg">
             <button data-format="a4p" title="210×297 میلی‌متر — رندر 2480×3508">__I_TABLE__ A4 عمودی</button>
             <button data-format="a4l" title="297×210 میلی‌متر — رندر 3508×2480">__I_TABLE__ A4 افقی</button>
-            <button data-format="mobile" title="نسبت 9:16 — رندر 1440×2560؛ برای پیام‌رسان‌ها">__I_MOBILE__ موبایل</button>
+            <button data-format="mobile95" title="نسبت 9:19.5 — رندر 1440×3120؛ فرمت پیش‌فرض موبایل">__I_MOBILE__ موبایل 9:19.5</button>
+            <button data-format="mobile" title="نسبت 9:16 — رندر 1440×2560؛ برای نمایشگرهای قدیمی‌تر">__I_MOBILE__ موبایل 9:16</button>
           </div>
           <span class="bar-title">چیدمان:</span>
           <div class="seg" id="layoutSeg">
@@ -176,10 +177,16 @@ __APP_CSS__
             <button data-layout="cards" title="کارت محصول — مناسب کاتالوگ تصویری">__I_GRID__ کارتی</button>
             <button data-layout="editorial" title="چیدمان مجله‌ای — نامتقارن و ممتاز">__I_LAYERS__ مجله‌ای</button>
           </div>
-          <div class="pagenav">
+          <div class="pagenav" id="pageNav" title="ناوبری صفحات — حداکثر ۲۰ شماره هم‌زمان؛ همهٔ صفحات خروجی ساخته می‌شوند">
+            <button id="pgFirst" title="اولین صفحه" hidden>__I_RESTORE__</button>
+            <button id="pgRangePrev" title="بازهٔ ۲۰تایی قبلی" hidden>‹</button>
             <button id="pgPrev" title="صفحهٔ قبل">__I_UP__</button>
-            <span class="pind" id="pgInd">—</span>
+            <span class="pg-nums" id="pgNums"></span>
             <button id="pgNext" title="صفحهٔ بعد">__I_DOWN__</button>
+            <button id="pgRangeNext" title="بازهٔ ۲۰تایی بعدی" hidden>›</button>
+            <button id="pgLast" title="آخرین صفحه" hidden>__I_RESTORE__</button>
+            <span class="pind" id="pgInd">—</span>
+            <input type="text" id="pgGoto" class="pg-goto" title="ورود مستقیم به شمارهٔ صفحه (Enter)" placeholder="برو…" hidden>
           </div>
           <span class="bar-title">جابه‌جایی:</span>
           <div class="seg" id="dragSeg">
@@ -198,8 +205,23 @@ __APP_CSS__
             <button class="btn btn-ghost" id="btnBackup2" title="دریافت فایل پشتیبان JSON">__I_SAVE__</button>
           </div>
         </div>
-        <button class="adv-toggle" id="advToggle"><span>__I_INFO__ تنظیمات محتوا و استودیوی تم (پس‌زمینه، جدول، فونت)</span><span id="advState">نمایش</span></button>
-        <div class="adv-body" id="advBody" hidden>
+        <button class="adv-toggle" id="advToggle"><span>__I_INFO__ تنظیمات محتوا و استودیوی تم — کنار پیش‌نمایش</span><span id="advState">نمایش</span></button>
+      </div>
+      <p style="font-size:12px;color:#6b7280;margin-top:12px" id="previewNote"></p>
+    </section>
+  </main>
+</div>
+
+<!-- پنل کناری تنظیمات (سمت راست، کشویی) — v1.4.0 Section ۲:
+     پیش‌نمایش زنده کنار پنل می‌ماند؛ اسکرول پنل مستقل است؛ در نمایشگر کوچک Drawer تمام‌عرض -->
+<aside id="studioPanel" aria-label="تنظیمات محتوا و استودیوی تم">
+  <div class="sp-in">
+    <div class="sp-head">
+      <div class="sp-title">__I_INFO__ تنظیمات محتوا و استودیوی تم</div>
+      <button class="btn-icon x" id="panelClose" title="بستن پنل">__I_X__</button>
+    </div>
+    <div class="sp-body">
+      <div class="adv-body" id="advBody">
           <div class="adv-f">
             <label>عنوان سند</label>
             <input type="text" id="a-docTitle" placeholder="لیست قیمت محصولات">
@@ -234,12 +256,11 @@ __APP_CSS__
             <span class="hint">محتوا را از تزیینات لبهٔ پس‌زمینه دورتر نگاه می‌دارد.</span>
           </div>
         </div>
-        <div class="studio" id="themeStudio" hidden></div>
-      </div>
-      <p style="font-size:12px;color:#6b7280;margin-top:12px" id="previewNote"></p>
-    </section>
-  </main>
-</div>
+        <div class="studio" id="themeStudio"></div>
+    </div>
+  </div>
+</aside>
+<div id="panelBackdrop" hidden></div>
 
 <!-- سند پیش‌نمایش/چاپ (خارج از برنامه برای چاپ درست) -->
 <div id="docWrap">
@@ -345,7 +366,7 @@ __APP_CSS__
       <div class="help-steps">
         <div class="help-step"><span class="n">۱</span><p>در تب <b>«شرکت و تنظیمات»</b> نام شرکت، لوگو، شماره‌های تماس و واحد پول را وارد کنید. همه‌چیز به‌صورت خودکار ذخیره می‌شود.</p></div>
         <div class="help-step"><span class="n">۲</span><p>در تب <b>«دسته‌بندی‌ها»</b> دسته‌های محصولات را بسازید و در تب <b>«محصولات»</b> محصول‌ها را همراه عکس، قیمت، تخفیف، برند/سازنده، گارانتی، واحد فروش و موجودی اضافه کنید.</p></div>
-        <div class="help-step"><span class="n">۳</span><p>در تب <b>«پیش‌نمایش و خروجی»</b> یکی از <b>۱۳ تم تصویری</b> (نوروز، شب یلدا، بهار، تابستان، پاییز، زمستان، بلک فرایدی، جشنواره تخفیف، رمضان، روز زن، روز معلم، روز مهندس و ولنتاین) را از گالری انتخاب کنید و قالب‌بندی صفحه (<b>A4 عمودی</b>، <b>A4 افقی</b> یا <b>موبایل 9:16</b>) و چیدمان محتوا (<b>جدولی</b>، <b>کارتی</b> یا <b>مجله‌ای</b>) را تعیین کنید. در <b>«استودیوی تم»</b> شفافیت و جای پس‌زمینه، رنگ‌ها و خطوط جدول، ستون‌ها، فونت‌ها و جای بلوک محتوا را برای هر تم و هر قالب‌بندی جداگانه تنظیم کنید و با ابزار «جابه‌جایی» تصویر یا بلوک محتوا را مستقیم روی پیش‌نمایش بکشید.</p></div>
+        <div class="help-step"><span class="n">۳</span><p>در تب <b>«پیش‌نمایش و خروجی»</b> یکی از <b>۱۳ تم تصویری</b> را از گالری انتخاب کنید؛ قالب‌بندی صفحه (<b>A4 عمودی</b>، <b>A4 افقی</b>، <b>موبایل 9:19.5</b> پیش‌فرض موبایل یا <b>موبایل 9:16</b>) و چیدمان محتوا (<b>جدولی</b>، <b>کارتی</b> یا <b>مجله‌ای</b>) را تعیین کنید. با دکمهٔ <b>«تنظیمات محتوا و استودیوی تم»</b> پنل کناری باز می‌شود: هم‌زمان با دیدن پیش‌نمایش زنده، شفافیت و جای پس‌زمینه، رنگ‌ها و خطوط جدول، ستون‌ها، فونت‌ها و جای بلوک محتوا را برای هر تم و هر قالب‌بندی جداگانه تنظیم کنید و با ابزار «جابه‌جایی» تصویر یا بلوک محتوا را مستقیم روی پیش‌نمایش بکشید. لیست جدید به‌صورت خودکار از تم فصل جاری (بهار/تابستان/پاییز/زمستان — تقویم شمسی) شروع می‌شود و انتخاب تم مناسبتی هر لیست فقط برای خودِ همان لیست ذخیره می‌شود.</p></div>
         <div class="help-step"><span class="n">۴</span><p>خروجی‌ها: <b>PDF</b> (ابعاد دقیق قالب‌بندی)، <b>PNG</b> (تصویر صفحهٔ فعلی)، <b>ZIP تصاویر</b> (همهٔ صفحات)، <b>Excel</b> (دادهٔ ساختاری)، <b>PowerPoint</b> (اسلایدهای قابل ویرایش) و <b>چاپ</b> (PDF برداری مرورگر با متن قابل جست‌وجو). پیش‌نمایش دقیقاً همان چیزی است که در خروجی می‌رود.</p></div>
       </div>
       <div class="help-note">

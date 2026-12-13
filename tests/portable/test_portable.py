@@ -413,6 +413,67 @@ def phase_d(expected_products):
            f"بعد از بازیابی CLI داده برگشت ({h['counts']['products']} محصول)")
 
 
+# ───────────────────── ز) v1.4.0: فصلی/9:19.5/استقلال — ماندگاری واقعی SQLite ─────────────────────
+def phase_v14():
+    print('\n== ز) v1.4.0: تم فصلی لیست جدید + فرمت 9:19.5 + ماندگاری تنظیمات در SQLite ==')
+    folder = fresh_folder(BASE / 'پوشه تست v1.4.0' / 'ListGheimat')
+    with Engine(folder) as eng:
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            ctx = browser.new_context(viewport={'width': 1440, 'height': 900})
+            page = ctx.new_page()
+            page.goto(f'http://127.0.0.1:{eng.port}/')
+            page.wait_for_timeout(2000)
+            # ۱) لیست جدید (اولین اجرا) → تم فصل جاری + فرمت پیش‌فرض 9:19.5
+            d = page.evaluate("""() => ({
+                tpl: state.settings.template, fmt: state.settings.format, mirror: state.settings.mobile,
+                seasonal: PriceUtils.seasonalTemplateId(window.LGTemplates.get),
+            })""")
+            ok(d['tpl'] == d['seasonal'], f"اولین اجرا (لیست جدید): تم فصل جاری ({d['tpl']})")
+            ok(d['fmt'] == 'mobile95' and d['mirror'] is True,
+               f"اولین اجرا: فرمت پیش‌فرض 9:19.5 + mirror ({d['fmt']})")
+            # ۲) انتخاب تم مناسبتی + تنظیم اختصاصی mobile95 → ذخیره از UI واقعی
+            page.evaluate("""() => {
+                state.settings.template = 'yalda-night';
+                state.settings.format = 'mobile95';
+                LGThemeCfg.setVal(state, 'yalda-night', 'mobile95', 'bg.opacity', 0.37);
+                LGThemeCfg.setVal(state, 'yalda-night', 'a4p', 'bg.opacity', 0.71);
+                persist();
+            }""")
+            page.wait_for_timeout(1200)
+            browser.close()
+    # ۳) ری‌استارت موتور (پایان یافتن فرآیند واقعی) → همان تم مناسبتی، همان تنظیمات
+    with Engine(folder) as eng:
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            ctx = browser.new_context(viewport={'width': 1440, 'height': 900})
+            page = ctx.new_page()
+            page.goto(f'http://127.0.0.1:{eng.port}/')
+            page.wait_for_timeout(2000)
+            d = page.evaluate("""() => ({
+                tpl: state.settings.template, fmt: state.settings.format,
+                m95: LGThemeCfg.effective(state, 'yalda-night', 'mobile95').bg.opacity,
+                a4p: LGThemeCfg.effective(state, 'yalda-night', 'a4p').bg.opacity,
+            })""")
+            ok(d['tpl'] == 'yalda-night', f"پس از ری‌استارت موتور: تم مناسبتی حفظ شد ({d['tpl']}) — نه تم فصل")
+            ok(d['fmt'] == 'mobile95', f"پس از ری‌استارت: فرمت 9:19.5 حفظ شد ({d['fmt']})")
+            ok(abs(d['m95'] - 0.37) < 0.001 and abs(d['a4p'] - 0.71) < 0.001,
+               f"تنظیمات اختصاصی هر فرمت در SQLite برنگشت: mobile95={d['m95']}, a4p={d['a4p']}")
+            # ۴) خروجی PDF واقعی در فرمت 9:19.5 از موتور پرتابل
+            page.click('.tab-btn[data-tab=preview]')
+            page.wait_for_timeout(1200)
+            with page.expect_download(timeout=180_000) as dl:
+                page.evaluate('exportPDF()')
+            out = folder / 'Data' / 'exports' / 'v14-portable.pdf'
+            out.parent.mkdir(parents=True, exist_ok=True)
+            dl.value.save_as(str(out))
+            import subprocess as sp
+            info = sp.run(['pdfinfo', str(out)], capture_output=True, text=True).stdout
+            sz = [l for l in info.splitlines() if l.startswith('Page size:')]
+            ok(sz and '324' in sz[0] and '702' in sz[0], f"PDF پرتابل 9:19.5 = 324×702pt ({sz[0].strip() if sz else '—'})")
+            browser.close()
+
+
 # ───────────────────── هـ) خروج خودکار پس از قطع نبض ─────────────────────
 def phase_e():
     print('\n== هـ) نبض UI و خروج تمیز ==')
@@ -468,6 +529,7 @@ def main():
     n = phase_b(n)
     phase_c()
     phase_d(n)
+    phase_v14()
     phase_e()
     phase_f()
     print(f'\n======== نتیجهٔ تست پرتابل: {len(passed)} PASS / {len(failed)} FAIL '

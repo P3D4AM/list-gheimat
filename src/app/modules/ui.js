@@ -489,22 +489,22 @@ var ST_FMT = {
 
 function stRange(spec, val) {
   var f = ST_FMT[spec.fmtKey || 'n'];
-  return '<div class="st-ctl"><label>' + spec.label + '<span class="st-val" data-val="' + spec.path + '">' + f(val) + '</span></label>' +
+  return '<div class="st-ctl"><label><span class="st-ltxt">' + spec.label + '</span><span class="st-val" data-val="' + spec.path + '">' + f(val) + '</span></label>' +
     '<input type="range" data-path="' + spec.path + '" data-fmt="' + (spec.fmtKey || 'n') + '" min="' + spec.min + '" max="' + spec.max +
     '" step="' + spec.step + '" value="' + val + '"></div>';
 }
 function stColor(spec, val) {
-  return '<div class="st-ctl st-color"><label>' + spec.label + '</label>' +
+  return '<div class="st-ctl st-color"><label><span class="st-ltxt">' + spec.label + '</span></label>' +
     '<input type="color" data-path="' + spec.path + '" value="' + val + '"></div>';
 }
 function stCheck(spec, val) {
-  return '<div class="st-ctl st-check"><label class="switch"><input type="checkbox" data-path="' + spec.path + '"' + (val ? ' checked' : '') + '><span class="sl"></span></label>' + spec.label + '</div>';
+  return '<div class="st-ctl st-check"><label class="switch"><input type="checkbox" data-path="' + spec.path + '"' + (val ? ' checked' : '') + '><span class="sl"></span></label><span class="st-ltxt">' + spec.label + '</span></div>';
 }
 function stSelect(spec, val) {
   var opts = spec.opts.map(function (o) {
     return '<option value="' + o[0] + '"' + (o[0] === val ? ' selected' : '') + '>' + o[1] + '</option>';
   }).join('');
-  return '<div class="st-ctl"><label>' + spec.label + '</label>' +
+  return '<div class="st-ctl"><label><span class="st-ltxt">' + spec.label + '</span></label>' +
     '<select data-path="' + spec.path + '">' + opts + '</select></div>';
 }
 
@@ -650,16 +650,40 @@ function renderPreviewControls() {
   renderThemeStudio();
 }
 
-/* ناوبری صفحات — renderDoc پس از هر رندر تعداد را اعلام می‌کند */
-function pageNavRefresh(total) {
+/* ناوبری صفحات — v1.4.0 (Section ۳):
+ * حداکثر ۲۰ شماره هم‌زمان + بازهٔ ۲۰تایی قبلی/بعدی + اول/آخر + ورود مستقیم.
+ * این کنترل فقط «نمایش» است؛ موتور صفحه‌بندی همهٔ صفحات واقعی را می‌سازد
+ * (۴۵ صفحهٔ واقعی = ۴۵ صفحه در PDF/PNG/ZIP). keepWindow=true فقط برای
+ * دکمه‌های بازه: بازه جابه‌جا می‌شود ولی شمارهٔ صفحهٔ فعال همان می‌ماند. */
+var navWinStart = 1;
+function pageNavRefresh(total, keepWindow) {
   var ind = $('pgInd');
   if (!ind) return;
   if (activePageIdx > total) activePageIdx = total;
   if (activePageIdx < 1) activePageIdx = 1;
+  var w = U.pageWindowState(total, activePageIdx, navWinStart, !!keepWindow);
+  navWinStart = w.start;
   ind.textContent = 'صفحهٔ ' + U.faDigits(activePageIdx) + ' از ' + U.faDigits(total);
-  $('pgPrev').disabled = activePageIdx <= 1;
-  $('pgNext').disabled = activePageIdx >= total;
+  if ($('pgPrev')) $('pgPrev').disabled = w.first;
+  if ($('pgNext')) $('pgNext').disabled = w.last;
+  var first = $('pgFirst'), last = $('pgLast'), rp = $('pgRangePrev'), rn = $('pgRangeNext'), gt = $('pgGoto');
+  if (first) { first.hidden = w.single; first.disabled = w.first; }
+  if (last) { last.hidden = w.single; last.disabled = w.last; }
+  if (rp) { rp.hidden = !w.prevRange; rp.disabled = !w.prevRange; }
+  if (rn) { rn.hidden = !w.nextRange; rn.disabled = !w.nextRange; }
+  if (gt) gt.hidden = w.single;
+  var nums = $('pgNums');
+  if (nums) {
+    var html = '';
+    for (var i = w.start; i <= w.end; i++) {
+      html += '<button type="button" class="pg-num' + (i === activePageIdx ? ' active' : '') + '" data-pg="' + i + '" title="صفحهٔ ' + U.faDigits(i) + '">' + U.faDigits(i) + '</button>';
+    }
+    nums.innerHTML = html;
+    var act = nums.querySelector('.pg-num.active');
+    if (act) nums.scrollLeft = Math.max(0, act.offsetLeft - (nums.clientWidth - act.offsetWidth) / 2);
+  }
 }
+function navTotal() { return docRoot ? docRoot.querySelectorAll('.page').length : 1; }
 function gotoPage(i) {
   var pages = docRoot.querySelectorAll('.page');
   if (!pages.length) return;
@@ -667,10 +691,35 @@ function gotoPage(i) {
   pages[activePageIdx - 1].scrollIntoView({ behavior: 'smooth', block: 'start' });
   pageNavRefresh(pages.length);
 }
+function navShiftRange(delta) {
+  navWinStart = Math.max(1, navWinStart + delta * U.PAGENAV_MAX);
+  pageNavRefresh(navTotal(), true);
+}
 
 function ensurePreviewSettings() {
   if (!state.settings.preview) state.settings.preview = {};
   if (!state.settings.backgrounds) state.settings.backgrounds = {};
+}
+
+/* ---------- پنل کناری تنظیمات (v1.4.0 — Section ۲) ----------
+ * کشویی سمت راست؛ پیش‌نمایش زنده کنار آن می‌ماند و در فضای باقی‌مانده
+ * مقیاس می‌گیرد. اسکرول پنل مستقل است (overscroll contain). وضعیت باز/بسته
+ * فقط تنظیم ظاهری مرورگر است — جزو داده‌های کاربر ذخیره نمی‌شود. */
+var PANEL_KEY = 'lg_studio_panel_v1';
+function setStudioPanel(open) {
+  document.body.classList.toggle('panel-open', !!open);
+  var bd = $('panelBackdrop');
+  if (bd) {
+    bd.hidden = !open;
+    requestAnimationFrame(function () { bd.classList.toggle('show', !!open); });
+  }
+  var st = $('advState');
+  if (st) st.textContent = open ? 'بستن' : 'نمایش';
+  try { localStorage.setItem(PANEL_KEY, open ? '1' : '0'); } catch (e) { }
+  /* مقیاس پیش‌نمایش: فوری + یک‌بار پس از پایان انیمیشن ۰٫۲۴ ثانیه‌ای */
+  updatePreviewScale();
+  clearTimeout(setStudioPanel._t);
+  setStudioPanel._t = setTimeout(updatePreviewScale, 280);
 }
 
 function bindPreview() {
@@ -691,7 +740,7 @@ function bindPreview() {
   qa('#formatSeg button').forEach(function (b) {
     b.addEventListener('click', function () {
       state.settings.format = b.dataset.format;
-      state.settings.mobile = b.dataset.format === 'mobile';
+      state.settings.mobile = T.isMobileFormat(b.dataset.format);   /* mirror: هر دو فرمت موبایل */
       persist(); renderAll();
     });
   });
@@ -704,11 +753,35 @@ function bindPreview() {
   });
   $('pgPrev').addEventListener('click', function () { gotoPage(activePageIdx - 1); });
   $('pgNext').addEventListener('click', function () { gotoPage(activePageIdx + 1); });
+  /* v1.4.0 (Section ۳): ناوبری بازه‌ای + اول/آخر + شماره‌ها + ورود مستقیم */
+  $('pgFirst').addEventListener('click', function () { navWinStart = 1; gotoPage(1); });
+  $('pgLast').addEventListener('click', function () { navWinStart = Math.max(1, navTotal() - (U.PAGENAV_MAX - 1)); gotoPage(navTotal()); });
+  $('pgRangePrev').addEventListener('click', function () { navShiftRange(-1); });
+  $('pgRangeNext').addEventListener('click', function () { navShiftRange(1); });
+  $('pgNums').addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('button[data-pg]') : null;
+    if (!b) return;
+    gotoPage(parseInt(b.dataset.pg, 10) || 1);
+  });
+  var pgGoto = $('pgGoto');
+  pgGoto.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    var v = parseInt(U.enDigits(pgGoto.value).replace(/[^\d]/g, ''), 10) || 0;
+    if (v >= 1) gotoPage(v);
+    pgGoto.value = ''; pgGoto.blur();
+  });
+  pgGoto.addEventListener('blur', function () { pgGoto.value = ''; });
+
+  /* v1.4.0 (Section ۲): پنل کناری «تنظیمات محتوا و استودیوی تم» — کشویی کنار پیش‌نمایش */
   $('advToggle').addEventListener('click', function () {
-    var open = $('advBody').hidden;
-    $('advBody').hidden = !open;
-    $('themeStudio').hidden = !open;
-    $('advState').textContent = open ? 'بستن' : 'نمایش';
+    setStudioPanel(!document.body.classList.contains('panel-open'));
+  });
+  $('panelClose').addEventListener('click', function () { setStudioPanel(false); });
+  $('panelBackdrop').addEventListener('click', function () { setStudioPanel(false); });
+  window.addEventListener('resize', function () {
+    /* در اندازه‌های کوچک، پنل Drawer است؛ اگر پشت بسته شد به‌روزرسانی کن */
+    if (document.body.classList.contains('panel-open')) updatePreviewScale();
   });
   $('a-docTitle').addEventListener('input', function () {
     state.settings.docTitle = this.value;
@@ -1024,7 +1097,7 @@ function bindMisc() {
   $('helpBack').addEventListener('click', function (e) { if (e.target === this) this.classList.remove('open'); });
   $('confirmCancel').addEventListener('click', function () { $('confirmBack').classList.remove('open'); });
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') { $('helpBack').classList.remove('open'); $('prodBack').classList.remove('open'); $('confirmBack').classList.remove('open'); }
+    if (e.key === 'Escape') { $('helpBack').classList.remove('open'); $('prodBack').classList.remove('open'); $('confirmBack').classList.remove('open'); setStudioPanel(false); }
   });
   qa('.tab-btn').forEach(function (b) { b.addEventListener('click', function () { switchTab(b.dataset.tab); }); });
 }
@@ -1177,7 +1250,7 @@ function refreshPortableStatus() {
   var fmtP = params.get('format');
   if (fmtP && T.FORMAT_KEYS.indexOf(fmtP) >= 0) {
     state.settings.format = fmtP;
-    state.settings.mobile = fmtP === 'mobile';
+    state.settings.mobile = T.isMobileFormat(fmtP);
   }
   var layP = params.get('layout');
   if (layP === 'table' || layP === 'cards' || layP === 'editorial') state.settings.layout = layP;
@@ -1204,7 +1277,10 @@ function refreshPortableStatus() {
     el.style.display = 'inline-flex';
   });
   $('brandMark').innerHTML = icon('sparkle', 18);
-  $('previewNote').textContent = 'پیش‌نمایش همان خروجی واقعی است: همان تم تصویری، پس‌زمینه، فونت، جدول و صفحه‌بندی در PDF/PNG/ZIP/PowerPoint می‌رود. تنظیمات هر تم برای هر قالب‌بندی جداگانه ذخیره می‌شود. برای PDF با متن قابل جست‌وجو از «چاپ» استفاده کنید.';
+  $('previewNote').textContent = 'پیش‌نمایش همان خروجی واقعی است: همان تم تصویری، پس‌زمینه، فونت، جدول و صفحه‌بندی در PDF/PNG/ZIP/PowerPoint می‌رود. تنظیمات هر تم برای هر قالب‌بندی (A4 عمودی/افقی، موبایل 9:19.5 و 9:16) جداگانه ذخیره می‌شود. با دکمهٔ «تنظیمات محتوا و استودیوی تم» پنل کناری کنار همین پیش‌نمایش باز می‌شود. لیست جدید از تم فصل جاری (تقویم شمسی) شروع می‌شود و انتخاب‌های شما برای هر لیست جداگانه می‌ماند. برای PDF با متن قابل جست‌وجو از «چاپ» استفاده کنید.';
+
+  /* v1.4.0: بازگرداندن وضعیت پنل کناری (تنظیم ظاهری — نه دادهٔ کاربر) */
+  try { if (localStorage.getItem(PANEL_KEY) === '1') setStudioPanel(true); } catch (e) { }
 
   renderAll();
   switchTab('company');

@@ -194,10 +194,11 @@ func validateCompany(raw map[string]interface{}) (Company, int) {
 }
 
 func validateSettings(raw map[string]interface{}) (Settings, int) {
-        /* v3: فیلدهای مردهٔ قدیمی (season/style) از اسکیما حذف شدند — تم پیش‌فرض = نوروز */
+        /* v3: فیلدهای مردهٔ قدیمی (season/style) حذف؛ v1.4.0: تم پیش‌فرض = فصل جاری
+         * (تقویم شمسی) و فرمت پیش‌فرض لیست جدید = موبایل 9:19.5 — هم‌ارز JS */
         s := Settings{Currency: "toman", Layout: "table",
                 DocTitle: "لیست قیمت محصولات", Mobile: false,
-                Template: "nowruz", Format: "a4p"}
+                Template: seasonalTemplateNow(), Format: "mobile95"}
         san := 0
         if raw == nil {
                 return s, san
@@ -222,9 +223,10 @@ func validateSettings(raw map[string]interface{}) (Settings, int) {
                         s.DocTitle = t
                 }
         }
-        switch raw["mobile"].(type) {
-        case bool:
-                s.Mobile = raw["mobile"].(bool)
+        mobileSet := false
+        if b, ok := raw["mobile"].(bool); ok {
+                s.Mobile = b
+                mobileSet = true
         }
         /* ---------- v2: موتور پیش‌نمایش حرفه‌ای ---------- */
         tplRe := regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
@@ -233,19 +235,29 @@ func validateSettings(raw map[string]interface{}) (Settings, int) {
         } else if v, ok := raw["template"].(string); ok && v != "" {
                 san++
         }
-        if v, ok := raw["format"].(string); ok {
-                if contains([]string{"a4p", "a4l", "mobile"}, v) {
-                        s.Format = v
-                } else if v != "" {
-                        san++
-                }
-        } else {
-                /* مهاجرت: state قدیمی → فرمت از گزینهٔ موبایل */
-                if s.Mobile {
-                        s.Format = "mobile"
+        /* تم اختصاصی نبود → فصل جاری (هم‌ارز seasonalFallback در JS) */
+        /* ---------- v1.4.0: چهار قالب‌بندی مستقل (شامل mobile95) ---------- */
+        fmtOK := false
+        if v, ok := raw["format"].(string); ok && contains([]string{"a4p", "a4l", "mobile95", "mobile"}, v) {
+                s.Format = v
+                fmtOK = true
+        } else if v, ok := raw["format"].(string); ok && v != "" {
+                san++
+        }
+        if !fmtOK {
+                /* سازگاری قدیمی: پرچم mobile موجب تعیین فرمت می‌شود؛ بدون هیچ‌کدام = لیست جدید → 9:19.5 */
+                if mobileSet {
+                        if s.Mobile {
+                                s.Format = "mobile"
+                        } else {
+                                s.Format = "a4p"
+                        }
+                } else {
+                        s.Format = "mobile95"
                 }
         }
-        s.Mobile = s.Format == "mobile" /* سازگاری: برنامه‌های قدیمی mobile را می‌خوانند */
+        /* mirror: هر دو فرمت موبایل پرچم را روشن می‌کنند (سازگاری برنامه‌های قدیمی) */
+        s.Mobile = s.Format == "mobile" || s.Format == "mobile95"
         s.Backgrounds = validBackgrounds(raw["backgrounds"])
         s.Preview = validPreviewOpts(raw["preview"])
         s.ThemeConfig = validThemeConfig(raw["themeConfig"]) /* v3 (v1.3.0) */
@@ -254,7 +266,7 @@ func validateSettings(raw map[string]interface{}) (Settings, int) {
 
 /* validThemeConfig — v3 (v1.3.0): پیکربندی مستقل هر تم × هر قالب‌بندی.
    JS تک‌نویسندهٔ اصلی whitelist است (LGThemeCfg.setVal بازپخش می‌شود)؛ اینجا
-   دفاع در عمق: شکل (تم ← قالب‌بندی ← گروه‌های معروف)، سقف تعداد (۴۰×۳) و سقف حجم. */
+   دفاع در عمق: شکل (تم ← قالب‌بندی ← گروه‌های معروف)، سقف تعداد (۴۰×۴) و سقف حجم. */
 var themeIDRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,40}$`)
 
 func validThemeConfig(raw interface{}) map[string]map[string]map[string]interface{} {
@@ -278,7 +290,8 @@ func validThemeConfig(raw interface{}) map[string]map[string]map[string]interfac
                 }
                 fslot := map[string]map[string]interface{}{}
                 for fk, cfgRaw := range slot {
-                        if fk != "a4p" && fk != "a4l" && fk != "mobile" {
+                        /* v1.4.0: چهار قالب‌بندی مستقل (شامل mobile95) */
+                        if !contains([]string{"a4p", "a4l", "mobile95", "mobile"}, fk) {
                                 continue
                         }
                         cfg, ok := cfgRaw.(map[string]interface{})
@@ -311,7 +324,7 @@ func validThemeConfig(raw interface{}) map[string]map[string]map[string]interfac
         return out
 }
 
-/* validBackgrounds — فقط تصویر امن و شناسهٔ قالب سالم (سقف ۳ قالب‌بندی × قالب‌ها) */
+/* validBackgrounds — فقط تصویر امن و شناسهٔ قالب سالم (۴ قالب‌بندی × قالب‌ها — v1.4.0) */
 func validBackgrounds(raw interface{}) map[string]map[string]string {
         out := map[string]map[string]string{}
         m, ok := raw.(map[string]interface{})
@@ -328,7 +341,7 @@ func validBackgrounds(raw interface{}) map[string]map[string]string {
                         continue
                 }
                 clean := map[string]string{}
-                for _, fk := range []string{"a4p", "a4l", "mobile"} {
+                for _, fk := range []string{"a4p", "a4l", "mobile95", "mobile"} {
                         if v, ok := slot[fk].(string); ok && v != "" && isImageValid(v) {
                                 clean[fk] = v
                         }

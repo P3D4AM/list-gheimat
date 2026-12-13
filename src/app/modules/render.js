@@ -252,8 +252,8 @@ function tableColsFor(ctx, groups) {
 
 function runTableLayout(groups, ctx, api) {
   var fKey = ctx.format;
-  if (fKey === 'mobile') {
-    /* جدول موبایل: ردیف‌های کارتی تمام‌عرض — همهٔ فیلدها حفظ می‌شود (Section 4) */
+  if (T.isMobileFormat(fKey)) {
+    /* جدول موبایل (9:16 و 9:19.5): ردیف‌های کارتی تمام‌عرض — همهٔ فیلدها حفظ می‌شود */
     groups.forEach(function (g, gi) {
       var placed = false, n = 0;
       var titleEl = api.placeTitle(catTitleHtml(g.name, false, g.items.length, ctx));
@@ -449,7 +449,7 @@ function edStripBlock(items, ctx) {
   return '<div class="ed-block ed-stripblock">' + rows.join('') + '</div>';
 }
 function runEditorialLayout(groups, ctx, api) {
-  var mobile = ctx.format === 'mobile';
+  var mobile = T.isMobileFormat(ctx.format);
   var flipState = { n: 0 };
   groups.forEach(function (g, gi) {
     var placed = false, i = 0, bi = 0;
@@ -619,7 +619,7 @@ function syncPrintPageRule() {
   var ctx = buildRenderCtx();
   var mm = function (px) { return (px * 25.4 / 96).toFixed(2) + 'mm'; };
   var size = ctx.format === 'a4l' ? 'A4 landscape' :
-    ctx.format === 'mobile' ? mm(432) + ' ' + mm(768) : 'A4';
+    ctx.format === 'a4p' ? 'A4' : mm(ctx.f.w) + ' ' + mm(ctx.f.h);   /* موبایل 9:16 و 9:19.5 به میلی‌متر واقعی خودشان */
   el.textContent = '@media print{@page{size:' + size + ';margin:0}}';
 }
 

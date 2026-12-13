@@ -10,6 +10,7 @@ PDF با pdfinfo/pdftoppm، XLSX با openpyxl، PPTX با unzip و بررسی X
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -65,6 +66,16 @@ def run():
         page.wait_for_timeout(1500)
         off_txt = page.evaluate("(() => { const m = [...document.querySelectorAll('.off2,.toff')].map(x=>x.textContent).join('|'); return m; })()")
         ok('۲۵٪' in off_txt, f'پیش‌نمایش: درصد تخفیف ۲۵٪ نمایش داده شد ({off_txt[:40]})')
+
+        # v1.4.0: لیست جدید به‌صورت پیش‌فرض موبایل 9:19.5 + تم فصل جاری است
+        # (Section ۵ مأموریت) — این تست سناریوی A4 عمودی را صریح انتخاب می‌کند
+        dfmt = page.evaluate("state.settings.format")
+        ok(dfmt == 'mobile95', f'لیست جدید با فرمت پیش‌فرض موبایل 9:19.5 شروع شد ({dfmt})')
+        dtpl = page.evaluate("state.settings.template")
+        seasonal = page.evaluate("PriceUtils.seasonalTemplateId(window.LGTemplates.get)")
+        ok(dtpl == seasonal, f'لیست جدید با تم فصل جاری شروع شد ({dtpl} = {seasonal})')
+        page.evaluate("()=>{state.settings.format='a4p'; state.settings.mobile=false; renderDoc();}")
+        page.wait_for_timeout(500)
 
         # ---------- PDF تصویری ----------
         print('== PDF (تصویری — PdfMini) ==')
@@ -204,6 +215,44 @@ print('XLSX-OK')
         infom = subprocess.run(['pdfinfo', str(pdfm)], capture_output=True, text=True).stdout
         szm = [l for l in infom.splitlines() if l.startswith('Page size:')][0]
         ok('324' in szm and '576' in szm, f'PDF موبایل با ابعاد ۹:۱۶ ({szm.strip()})')
+
+        # ---------- v1.4.0: PDF موبایل 9:19.5 — فرمت مستقل جدید ----------
+        print('== PDF موبایل 9:19.5 (ابعاد ۳۲۴×۷۰۲ pt) ==')
+        page.evaluate("()=>{state.settings.format='mobile95'; state.settings.mobile=true; renderDoc();}")
+        page.wait_for_timeout(400)
+        d95 = page.evaluate("""() => {
+          const pg = document.querySelector('#docRoot .page');
+          return { fmt: document.getElementById('docRoot').dataset.format,
+                   w: pg.offsetWidth, h: pg.offsetHeight, pages: +document.getElementById('docRoot').dataset.pages };
+        }""")
+        ok(d95['fmt'] == 'mobile95' and (d95['w'], d95['h']) == (432, 936),
+           f"پیش‌نمایش 9:19.5: {d95['w']}×{d95['h']} (نسبت دقیق، بدون کشیدگی)")
+        with page.expect_download(timeout=180_000) as dl:
+            page.evaluate('exportPDF()')
+        pdf95 = OUT / 'e2e-export-mobile95.pdf'
+        dl.value.save_as(str(pdf95))
+        info95 = subprocess.run(['pdfinfo', str(pdf95)], capture_output=True, text=True).stdout
+        sz95 = [l for l in info95.splitlines() if l.startswith('Page size:')][0]
+        ok('324' in sz95 and '702' in sz95, f'PDF موبایل 9:19.5 با ابعاد دقیق ({sz95.strip()})')
+        np95 = int([l for l in info95.splitlines() if l.startswith('Pages:')][0].split(':')[1])
+        ok(np95 == d95['pages'], f'تعداد صفحات PDF 9:19.5 = صفحات سند ({np95} = {d95["pages"]})')
+        # PPTX 9:19.5: اسلاید ۵×۱۰٫۸۳ اینچ
+        with page.expect_download(timeout=180_000) as dl:
+            page.evaluate('exportPPTX()')
+        ppt95 = OUT / 'e2e-export-mobile95.pptx'
+        dl.value.save_as(str(ppt95))
+        z95 = zipfile.ZipFile(ppt95)
+        pres95 = z95.read('ppt/presentation.xml').decode('utf-8', 'ignore')
+        m95 = re.search(r'<p:sldSz cx="(\d+)" cy="(\d+)"', pres95)
+        ok(m95 and int(m95.group(1)) < int(m95.group(2)) and abs(int(m95.group(2)) / int(m95.group(1)) - 19.5 / 9) < 0.02,
+           f'PPTX 9:19.5: اسلاید با نسبت ۹:۱۹٫۵ (cx={m95 and m95.group(1)}, cy={m95 and m95.group(2)})')
+        # PNG 9:19.5: رزولوشن کامل 1440×3120
+        with page.expect_download(timeout=180_000) as dl:
+            page.click('#btnPNG')
+        png95 = OUT / 'e2e-export-png-mobile95.png'
+        dl.value.save_as(str(png95))
+        w95, h95 = png_size(png95)
+        ok((w95, h95) == (1440, 3120), f'PNG موبایل 9:19.5 در رزولوشن کامل ({w95}×{h95})')
 
         # ---------- PPTX: ابعاد اسلاید مطابق قالب‌بندی ----------
         print('== PPTX (ابعاد اسلاید) ==')

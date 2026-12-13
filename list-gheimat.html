@@ -26,11 +26,12 @@ svg{display:inline-block;vertical-align:middle}
 
 /* ================= نوار بالا ================= */
 #app{min-height:100vh;display:flex;flex-direction:column}
-.topbar{display:flex;align-items:center;gap:12px;padding:10px 22px;background:#fff;border-bottom:1px solid var(--line);box-shadow:0 1px 3px rgba(15,23,42,.05)}
-.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16.5px;color:#111827}
-.brand .logo-mark{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,var(--accent),var(--accent-dark));display:flex;align-items:center;justify-content:center;color:#fff}
+/* v1.4.0: نوار بالا در موبایل می‌شکند (wrap) — دیگر سرریز افقی/لغزش صفحه نمی‌سازد */
+.topbar{display:flex;align-items:center;gap:12px;padding:10px 22px;background:#fff;border-bottom:1px solid var(--line);box-shadow:0 1px 3px rgba(15,23,42,.05);flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16.5px;color:#111827;min-width:0}
+.brand .logo-mark{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,var(--accent),var(--accent-dark));display:flex;align-items:center;justify-content:center;color:#fff;flex:none}
 .brand .ver{font-size:10px;font-weight:400;color:#9ca3af;margin-right:2px}
-.topbar-actions{margin-inline-start:auto;display:flex;gap:8px}
+.topbar-actions{margin-inline-start:auto;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .save-state{font-size:11.5px;color:#9ca3af;display:flex;align-items:center;gap:5px;min-width:80px}
 
 /* دکمه‌ها */
@@ -173,9 +174,11 @@ main{flex:1;padding:20px 22px 40px;max-width:1240px;width:100%;margin:0 auto}
 .tpl-card:hover{border-color:#b6c9c0;box-shadow:0 3px 12px rgba(15,23,42,.10)}
 .tpl-card.active{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-tint)}
 .tpl-card.disabled{opacity:.55}
-/* بندانگشتی واقعی تم — تصویر اصلی از Background/ (background inline) */
-.tpl-thumb{height:84px;background-size:cover;background-position:center;border-bottom:1px solid var(--line);background-color:#eef2f6}
-.tpl-info{padding:7px 10px 9px}
+/* بندانگشتی واقعی تم — تصویر اصلی از Background/ (background inline)
+   v1.4.0 (Section ۶): display:block — بدون این، span خطی عرض صفر داشت و
+   تصویر واقعی هرگز رندر نمی‌شد (بگ قدیمی). Crop کنترل‌شده با cover + مرکز. */
+.tpl-thumb{display:block;height:84px;background-size:cover;background-position:center;border-bottom:1px solid var(--line);background-color:#eef2f6}
+.tpl-info{display:block;padding:7px 10px 9px}
 .tpl-name{font-size:12.5px;font-weight:700;color:#1f2937;display:flex;align-items:center;gap:5px}
 .tpl-desc{font-size:10px;color:#6b7280;line-height:1.5;height:30px;overflow:hidden;margin-top:2px}
 .tpl-chips{display:flex;gap:4px;margin-top:5px;flex-wrap:wrap}
@@ -183,62 +186,114 @@ main{flex:1;padding:20px 22px 40px;max-width:1240px;width:100%;margin:0 auto}
 .tpl-chip.ready{background:#ecfdf5;color:#065f46}
 .tpl-chip.cat{background:#eef2ff;color:#3730a3}
 
-/* ناوبری صفحه */
-.pagenav{display:inline-flex;align-items:center;gap:6px;background:#f1f5f9;border-radius:10px;padding:3px}
-.pagenav button{width:30px;height:26px;border-radius:7px;display:flex;align-items:center;justify-content:center;color:#475569}
+/* ناوبری صفحه — v1.4.0: حداکثر ۲۰ شماره هم‌زمان + بازهٔ قبلی/بعدی + اول/آخر + ورود مستقیم.
+   این کنترل فقط «نمایش» است؛ تعداد واقعی صفحات خروجی محدود نمی‌شود. */
+.pagenav{display:inline-flex;align-items:center;gap:5px;background:#f1f5f9;border-radius:10px;padding:3px;flex-wrap:wrap;max-width:100%}
+.pagenav button{min-width:30px;height:26px;border-radius:7px;display:flex;align-items:center;justify-content:center;color:#475569;padding:0 4px}
 .pagenav button.active,.pagenav button:not(:disabled):hover{background:#fff;color:var(--accent-dark);box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .pagenav button:disabled{opacity:.35;cursor:not-allowed}
 .pagenav .pind{min-width:64px;text-align:center;font-size:12px;font-weight:700;color:var(--accent-dark)}
+.pagenav .pg-nums{display:inline-flex;gap:2px;overflow-x:auto;max-width:min(60vw,560px);scrollbar-width:thin;padding:1px}
+.pagenav .pg-nums .pg-num{min-width:24px;height:24px;font-size:11px;font-weight:700;border-radius:6px;flex:none}
+.pagenav .pg-nums .pg-num.active{background:var(--accent);color:#fff;box-shadow:none}
+.pagenav .pg-goto{width:52px;height:24px;border:1px solid #d5dae3;border-radius:7px;font-size:11px;text-align:center;background:#fff;outline:none}
+.pagenav .pg-goto:focus{border-color:var(--accent)}
+.pagenav button[hidden],.pagenav input[hidden]{display:none}
 
-/* کارت تنظیمات پیشرفته */
+/* کارت تنظیمات پیشرفته — v1.4.0: این بلوک داخل پنل کناری است (نه داخل نوار) */
 .adv-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;background:#f8fafc;border:1px dashed var(--line);border-radius:11px;padding:10px 14px;font-size:12.5px;font-weight:700;color:#475569;cursor:pointer}
 .adv-toggle:hover{border-color:#b6c9c0}
-.adv-body{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px 22px;padding:12px 4px 4px}
+.adv-body{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px 18px;padding:2px 0 10px}
 .adv-body[hidden]{display:none}
-.adv-f{display:flex;flex-direction:column;gap:6px}
+.adv-f{display:flex;flex-direction:column;gap:6px;min-width:0}
 .adv-f label{font-size:11.5px;font-weight:700;color:#475569}
-.adv-f .hint{font-size:10.5px}
+.adv-f .hint{font-size:10.5px;line-height:1.8;color:#9ca3af}
 .adv-check{display:flex;align-items:center;gap:9px;font-size:12px;color:#374151;padding:3px 0}
-.adv-num{display:flex;align-items:center;gap:8px}
-.adv-num input[type=range]{flex:1}
+.adv-num{display:flex;align-items:center;gap:8px;min-width:0}
+.adv-num input[type=range]{flex:1;min-width:0}
 .adv-num .val{font-size:11px;font-weight:700;color:var(--accent-dark);min-width:38px;text-align:center}
 
-/* مدیریت پس‌زمینه */
-.bg-slots{display:grid;grid-template-columns:repeat(3,minmax(150px,1fr));gap:10px;padding:12px 4px 4px}
-.bg-slot{border:1.5px solid var(--line);border-radius:12px;padding:9px;display:flex;flex-direction:column;gap:7px}
-.bg-slot .bprev{height:64px;border-radius:8px;background:#f1f5f9 center/cover no-repeat;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;color:#94a3b8;font-size:10.5px}
+/* مدیریت پس‌زمینه — v1.4.0: ستون‌ها واکنش‌گرا (۴ قالب‌بندی)؛ هیچ کنترلی از عرض پنل بیرون نمی‌زند */
+.bg-slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(148px,100%),1fr));gap:10px;padding:10px 0 4px}
+.bg-slot{border:1.5px solid var(--line);border-radius:12px;padding:9px;display:flex;flex-direction:column;gap:7px;min-width:0;background:#fff}
+.bg-slot .bprev{height:64px;border-radius:8px;background:#f1f5f9 center/cover no-repeat;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;color:#94a3b8;font-size:10.5px;text-align:center}
 .bg-slot .bprev.has{background-size:cover}
-.bg-slot .bname{font-size:11.5px;font-weight:700;color:#374151;display:flex;justify-content:space-between;align-items:center}
+.bg-slot .bname{font-size:11.5px;font-weight:700;color:#374151;display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;overflow-wrap:break-word}
+.bg-slot .bname span:first-child{min-width:0;overflow-wrap:anywhere}
 .bg-slot .bhint{font-size:9.5px;color:#94a3b8;line-height:1.6}
 .bg-slot .bbtns{display:flex;gap:6px}
-.bg-slot .bbtns .btn{flex:1;justify-content:center;padding:5px 8px;font-size:10.5px}
+.bg-slot .bbtns .btn{flex:1;justify-content:center;padding:5px 8px;font-size:10.5px;white-space:nowrap}
 .bg-note{font-size:11px;color:#64748b;background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:9px 13px;margin-top:10px;line-height:1.9}
 
 /* ================= استودیوی تم ================= */
 .studio[hidden]{display:none}
-.studio{display:grid;grid-template-columns:repeat(auto-fill,minmax(275px,1fr));gap:12px;padding:14px 4px 4px}
+.studio{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:12px;padding:12px 0 6px}
 .st-group{border:1px solid var(--line);border-radius:13px;background:#fbfcfe;padding:12px 13px;display:flex;flex-direction:column;gap:8px}
 .st-group h4{margin:0 0 2px;font-size:12.5px;font-weight:800;color:#334155;display:flex;align-items:center;gap:6px}
 .st-head{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:#f0f7f4;border:1px solid #cfe5dc;border-radius:13px;padding:10px 14px}
 .st-title{font-size:13px;font-weight:700;color:#1f2937;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .st-title .st-note{width:100%;font-size:10.5px;font-weight:500;color:#64748b}
 .st-actions{display:flex;gap:7px}
-.st-ctl{display:flex;flex-direction:column;gap:4px}
+.st-ctl{display:flex;flex-direction:column;gap:4px;min-width:0}
+/* v1.4.0 (Section ۴): متن برچسب داخل span با شکستن خط کنترل‌شده — مقدار عددی
+   هرگز روی متن نمی‌افتد؛ برچسب‌های بلند در عرض کم به‌جای هم‌پوشانی می‌شکنند. */
 .st-ctl>label{font-size:11px;font-weight:700;color:#475569;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.st-ctl>label .st-ltxt{flex:1;min-width:0;overflow-wrap:break-word;line-height:1.7}
+.st-ctl>label .st-val{flex:none}
 .st-ctl .st-val{font-size:10.5px;font-weight:800;color:var(--accent-dark);background:var(--accent-tint);border-radius:7px;padding:2px 8px;min-width:44px;text-align:center}
 .st-ctl input[type=range]{width:100%}
 .st-ctl input[type=color]{width:100%;height:30px;border:1px solid var(--line);border-radius:8px;background:#fff;padding:2px 3px;cursor:pointer}
 .st-ctl select{border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:12px;background:#fff;color:#1f2937;font-family:inherit}
-.st-check{flex-direction:row;align-items:center;gap:9px;font-size:12px;color:#374151;padding:2px 0}
+.st-check{flex-direction:row;align-items:center;gap:9px;font-size:12px;color:#374151;padding:2px 0;flex-wrap:wrap}
 .st-cols{display:flex;flex-wrap:wrap;gap:5px 10px;padding:2px 0}
 .st-col{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;color:#374151;background:#fff;border:1px solid var(--line);border-radius:8px;padding:4px 9px;cursor:pointer}
 .st-col input{margin:0;accent-color:var(--accent)}
-.st-hint{font-size:10.5px;color:#94a3b8;line-height:1.8}
+.st-hint{font-size:10.5px;color:#94a3b8;line-height:1.8;overflow-wrap:break-word}
 .st-mount .bg-slots{padding:4px 0 2px}
+.st-mount{min-width:0}
+.st-group,.st-head{min-width:0}
+.st-head .st-actions{flex-wrap:wrap}
 .drag-hint{font-size:11px;font-weight:600;color:var(--accent-dark);flex:1 1 140px;min-width:120px}
 body.dragmode #docWrap .page{cursor:grab}
 body.dragging{user-select:none;-webkit-user-select:none}
 body.dragging #docWrap .page{cursor:grabbing}
+
+/* ================= پنل کناری تنظیمات (سمت راست — v1.4.0 Section ۲) =================
+ * کشویی، مستقل از اسکرول صفحه؛ پیش‌نمایش کنارش می‌ماند و عرض باقی‌مانده را می‌گیرد.
+ * در نمایشگر کوچک: Drawer تمام‌عرض/Overlay با پس‌زمینهٔ تیره و دکمهٔ بستن واضح.
+ * نکتهٔ پیاده‌سازی: حالت بسته با opacity/visibility جبران می‌شود (نه transform
+ * خارج از صفحه) تا در موبایل ناحیهٔ دید دچار سرریز افقی (pan) نشود. */
+#studioPanel{position:fixed;top:0;bottom:0;right:0;width:min(400px,92vw);z-index:70;display:flex;
+  opacity:0;visibility:hidden;pointer-events:none;transform:translateX(4%);
+  transition:opacity .22s ease,transform .22s ease,visibility .22s}
+body.panel-open #studioPanel{opacity:1;visibility:visible;pointer-events:auto;transform:none}
+#studioPanel .sp-in{flex:1;display:flex;flex-direction:column;min-height:0;background:#fbfcfe;border-inline-start:1px solid var(--line);box-shadow:-12px 0 34px rgba(15,23,42,.14)}
+#studioPanel .sp-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 16px;background:#f0f7f4;border-bottom:1px solid #cfe5dc;flex:none}
+#studioPanel .sp-title{font-size:13px;font-weight:800;color:#1f2937;display:flex;align-items:center;gap:7px;overflow-wrap:break-word}
+#studioPanel .sp-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:12px 14px 40px;scrollbar-width:thin}
+#panelBackdrop{position:fixed;inset:0;background:rgba(15,23,42,.35);z-index:65;opacity:0;transition:opacity .2s;pointer-events:none}
+#panelBackdrop.show{opacity:1;pointer-events:auto}
+/* دسکتاپ: پنل جای پیش‌نمایش را می‌گیرد و چیزی را تیره نمی‌کند — پس‌زمینه فقط در حالت Drawer (≤۹۰۰px) */
+@media (min-width:901px){#panelBackdrop{display:none!important}}
+/* پنل فقط در تب پیش‌نمایش معنی دارد */
+body:not(.show-doc) #studioPanel,body:not(.show-doc) #panelBackdrop{display:none}
+/* پیش‌نمایش در فضای باقی‌مانده (سمت چپ پنل) وسط می‌ماند؛ بوم خاکستری دقیقاً
+   همان ناحیهٔ آزاد را می‌پوشاند و updatePreviewScale مقیاس را بر اساس عرض تازه می‌گیرد. */
+body.panel-open.show-doc #docWrap{max-width:calc(100vw - min(400px,92vw) - 24px);margin-right:calc(min(400px,92vw) + 12px)}
+body.panel-open.show-doc main{padding-right:calc(min(400px,92vw) + 12px)}
+@media (max-width:900px){
+  #studioPanel{width:min(340px,94vw)}
+  body.panel-open.show-doc #docWrap{max-width:calc(100vw - min(340px,94vw) - 16px);margin-right:calc(min(340px,94vw) + 8px)}
+  body.panel-open.show-doc main{padding-right:calc(min(340px,94vw) + 8px)}
+}
+@media (max-width:640px){
+  /* موبایل: Drawer با نوار بستنِ واضح (۶٪ عرض صفحه تیره و قابل‌کلیک) — کنترل‌ها هرگز روی پیش‌نمایش نمی‌افتند */
+  #studioPanel{width:94vw}
+  #panelBackdrop.show{background:rgba(15,23,42,.5)}
+  body.panel-open.show-doc #docWrap{max-width:100vw;margin-right:0}
+  body.panel-open.show-doc main{padding-right:0}
+}
+body.printonly #studioPanel,body.printonly #panelBackdrop{display:none}
 
 /* گالری: چیپ «تیره» روی تم‌های زمینهٔ تیره */
 .tpl-name .tpl-chip.dark{background:#1f2937;color:#fbbf24;border-color:#374151}
@@ -411,15 +466,15 @@ body:not(.show-doc) #docWrap{min-height:0}
 .doc[data-layout=editorial] .rg-content{letter-spacing:-.01em}
 .ed-block{margin-bottom:1em}
 .ed-hero{display:flex;gap:1.4em;align-items:stretch}
-.doc[data-format=mobile] .ed-hero{flex-direction:column;gap:.9em}
+.doc[data-format=mobile] .ed-hero,.doc[data-format=mobile95] .ed-hero{flex-direction:column;gap:.9em}
 .ed-hero-media{flex:0 0 52%;max-width:52%;border-radius:10px;overflow:hidden;background:var(--pd-tint);display:flex;align-items:center;justify-content:center;min-height:10em}
-.doc[data-format=mobile] .ed-hero-media{flex:1 1 auto;max-width:100%;min-height:9.5em}
+.doc[data-format=mobile] .ed-hero-media,.doc[data-format=mobile95] .ed-hero-media{flex:1 1 auto;max-width:100%;min-height:9.5em}
 .ed-hero-media img{width:100%;height:100%;object-fit:cover}
 .ed-photoph{display:flex;align-items:center;justify-content:center;font-size:3.2em;font-weight:800;padding:1.6em;border-radius:10px}
 .ed-hero-text{flex:1;display:flex;flex-direction:column;justify-content:center;gap:.5em;min-width:0}
 .ed-kicker{font-size:.8em;font-weight:800;letter-spacing:.08em;color:var(--pd-accent,#9ca3af)}
 .ed-hero-name{font-size:calc(1.85em * var(--fs-product,1));font-weight:800;line-height:1.5;color:var(--fc-text,var(--pd-text,#111));overflow-wrap:break-word}
-.doc[data-format=mobile] .ed-hero-name{font-size:calc(1.28em * var(--fs-product,1))}
+.doc[data-format=mobile] .ed-hero-name,.doc[data-format=mobile95] .ed-hero-name{font-size:calc(1.28em * var(--fs-product,1))}
 .ed-hero-desc{font-size:.92em;line-height:1.9;color:var(--pd-accent,#4b5563);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:break-word}
 .ed-hero-foot{display:flex;align-items:center;gap:.8em;margin-top:.4em;flex-wrap:wrap}
 .ed-avail{font-size:.78em;font-weight:800;border-radius:99px;padding:.3em .8em;background:#ecfdf5;color:#065f46}
@@ -439,7 +494,7 @@ body:not(.show-doc) #docWrap{min-height:0}
 .ed-feature-name{font-size:calc(1.35em * var(--fs-product,1));font-weight:800;line-height:1.55;color:var(--fc-text,var(--pd-text,#111));overflow-wrap:break-word}
 .ed-feature-desc{font-size:.88em;line-height:1.85;color:var(--pd-accent,#4b5563);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:break-word}
 .ed-duo{display:flex;gap:1.1em}
-.doc[data-format=mobile] .ed-duo{flex-direction:column}
+.doc[data-format=mobile] .ed-duo,.doc[data-format=mobile95] .ed-duo{flex-direction:column}
 .ed-duo-item{flex:1;min-width:0;display:flex;gap:.9em;align-items:center;border-top:2px solid var(--pd-band,#e5e7eb);padding-top:.85em}
 .ed-duo-item.text{border-top:2px solid var(--pd,#2f9e63)}
 .ed-duo-media{flex:0 0 30%;max-width:30%;aspect-ratio:3/4;border-radius:9px;overflow:hidden;background:var(--pd-tint)}
@@ -462,9 +517,10 @@ body:not(.show-doc) #docWrap{min-height:0}
 .doc-empty{text-align:center;color:#6b7280;padding:2.5em 1em;font-size:.95em;display:flex;flex-direction:column;gap:.7em}
 .doc-empty .big{font-size:1.35em;font-weight:800;color:var(--pd-text,#1f2937)}
 
-/* موبایل: تایپ درشت‌تر برای خواندن بدون زوم (چیدمان مستقل — نه A4 کوچک‌شده) */
-.doc[data-format=mobile] .rg-content{font-size:calc(var(--pfs) * 1.22)}
-.doc[data-format=mobile] .hf-doc{max-width:52%}
+/* موبایل: تایپ درشت‌تر برای خواندن بدون زوم (چیدمان مستقل — نه A4 کوچک‌شده)
+   v1.4.0: هر دو فرمت موبایل (9:16 و 9:19.5) */
+.doc[data-format=mobile] .rg-content,.doc[data-format=mobile95] .rg-content{font-size:calc(var(--pfs) * 1.22)}
+.doc[data-format=mobile] .hf-doc,.doc[data-format=mobile95] .hf-doc{max-width:52%}
 
 /* ================= تم تیرهٔ خود برنامه ================= */
 body.dark{background:#0D1220;color:#E5EAF3}
@@ -531,6 +587,17 @@ body.dark .st-col{background:#0F1626;border-color:#2E3956;color:#C7D2E4}
 body.dark .st-hint{color:#6E7D95}
 body.dark .st-mount .bg-slot{background:#111927;border-color:#263048}
 body.dark .bar-title{color:#7C8AA0}
+/* v1.4.0: پنل کناری + صفحه‌بندی شماره‌دار در تم تیره */
+body.dark #studioPanel .sp-in{background:#121A2B;border-inline-start-color:#263048;box-shadow:-12px 0 34px rgba(0,0,0,.5)}
+body.dark #studioPanel .sp-head{background:#132032;border-bottom-color:#1E3A52}
+body.dark #studioPanel .sp-title{color:#E5EAF3}
+body.dark #studioPanel .sp-body{scrollbar-color:#2A3550 #121A2B}
+body.dark .pagenav{background:#0F1626}
+body.dark .pagenav button{color:#93A1B5}
+body.dark .pagenav button.active,body.dark .pagenav button:not(:disabled):hover{background:#222D44;color:#F1F5FB;box-shadow:none}
+body.dark .pagenav .pg-nums .pg-num.active{background:var(--accent);color:#fff}
+body.dark .pagenav .pg-goto{background:#0F1626;border-color:#2E3956;color:#E5EAF3}
+body.dark .bg-slot{background:#111927}
 body.dark .modal{background:#1A2234}
 body.dark .modal-head{border-bottom-color:#263048}
 body.dark .modal-head h3{color:#F1F5FB}
@@ -558,7 +625,7 @@ body.printonly .print-hint{position:fixed;bottom:14px;left:50%;transform:transla
 @media print{
   @page{size:A4;margin:0}
   body{background:#fff}
-  #app,.toasts,.backdrop,.overlay,.print-hint{display:none !important}
+  #app,.toasts,.backdrop,.overlay,.print-hint,#studioPanel,#panelBackdrop{display:none !important}
   #docWrap{position:static !important;visibility:visible !important;max-width:none !important;padding:0 !important;background:none !important;border-radius:0 !important;min-height:0 !important;overflow:visible !important}
   body:not(.show-doc) #docWrap{position:static !important;visibility:visible !important;left:auto !important}
   .doc-scale{transform:none !important;zoom:1 !important;width:auto !important}
@@ -608,7 +675,7 @@ body.printonly .print-hint{position:fixed;bottom:14px;left:50%;transform:transla
     <div class="brand">
       <span class="logo-mark" id="brandMark"></span>
       <span>لیست قیمت‌ساز</span>
-      <span class="ver">نسخهٔ ۱٫۳۰</span>
+      <span class="ver">نسخهٔ ۱٫۴۰</span>
       <span class="ver" id="modeBadge" hidden title="ذخیره‌سازی در پوشهٔ Data (SQLite) — جابه‌جایی کل پوشه، اطلاعات را هم جابه‌جا می‌کند">· پرتابل</span>
     </div>
     <div class="save-state" id="saveState"><span></span></div>
@@ -760,7 +827,8 @@ body.printonly .print-hint{position:fixed;bottom:14px;left:50%;transform:transla
           <div class="seg" id="formatSeg">
             <button data-format="a4p" title="210×297 میلی‌متر — رندر 2480×3508"><i data-icon="table"></i> A4 عمودی</button>
             <button data-format="a4l" title="297×210 میلی‌متر — رندر 3508×2480"><i data-icon="table"></i> A4 افقی</button>
-            <button data-format="mobile" title="نسبت 9:16 — رندر 1440×2560؛ برای پیام‌رسان‌ها"><i data-icon="mobile"></i> موبایل</button>
+            <button data-format="mobile95" title="نسبت 9:19.5 — رندر 1440×3120؛ فرمت پیش‌فرض موبایل"><i data-icon="mobile"></i> موبایل 9:19.5</button>
+            <button data-format="mobile" title="نسبت 9:16 — رندر 1440×2560؛ برای نمایشگرهای قدیمی‌تر"><i data-icon="mobile"></i> موبایل 9:16</button>
           </div>
           <span class="bar-title">چیدمان:</span>
           <div class="seg" id="layoutSeg">
@@ -768,10 +836,16 @@ body.printonly .print-hint{position:fixed;bottom:14px;left:50%;transform:transla
             <button data-layout="cards" title="کارت محصول — مناسب کاتالوگ تصویری"><i data-icon="grid"></i> کارتی</button>
             <button data-layout="editorial" title="چیدمان مجله‌ای — نامتقارن و ممتاز"><i data-icon="layers"></i> مجله‌ای</button>
           </div>
-          <div class="pagenav">
+          <div class="pagenav" id="pageNav" title="ناوبری صفحات — حداکثر ۲۰ شماره هم‌زمان؛ همهٔ صفحات خروجی ساخته می‌شوند">
+            <button id="pgFirst" title="اولین صفحه" hidden><i data-icon="restore"></i></button>
+            <button id="pgRangePrev" title="بازهٔ ۲۰تایی قبلی" hidden>‹</button>
             <button id="pgPrev" title="صفحهٔ قبل"><i data-icon="up"></i></button>
-            <span class="pind" id="pgInd">—</span>
+            <span class="pg-nums" id="pgNums"></span>
             <button id="pgNext" title="صفحهٔ بعد"><i data-icon="down"></i></button>
+            <button id="pgRangeNext" title="بازهٔ ۲۰تایی بعدی" hidden>›</button>
+            <button id="pgLast" title="آخرین صفحه" hidden><i data-icon="restore"></i></button>
+            <span class="pind" id="pgInd">—</span>
+            <input type="text" id="pgGoto" class="pg-goto" title="ورود مستقیم به شمارهٔ صفحه (Enter)" placeholder="برو…" hidden>
           </div>
           <span class="bar-title">جابه‌جایی:</span>
           <div class="seg" id="dragSeg">
@@ -790,8 +864,23 @@ body.printonly .print-hint{position:fixed;bottom:14px;left:50%;transform:transla
             <button class="btn btn-ghost" id="btnBackup2" title="دریافت فایل پشتیبان JSON"><i data-icon="save"></i></button>
           </div>
         </div>
-        <button class="adv-toggle" id="advToggle"><span><i data-icon="info"></i> تنظیمات محتوا و استودیوی تم (پس‌زمینه، جدول، فونت)</span><span id="advState">نمایش</span></button>
-        <div class="adv-body" id="advBody" hidden>
+        <button class="adv-toggle" id="advToggle"><span><i data-icon="info"></i> تنظیمات محتوا و استودیوی تم — کنار پیش‌نمایش</span><span id="advState">نمایش</span></button>
+      </div>
+      <p style="font-size:12px;color:#6b7280;margin-top:12px" id="previewNote"></p>
+    </section>
+  </main>
+</div>
+
+<!-- پنل کناری تنظیمات (سمت راست، کشویی) — v1.4.0 Section ۲:
+     پیش‌نمایش زنده کنار پنل می‌ماند؛ اسکرول پنل مستقل است؛ در نمایشگر کوچک Drawer تمام‌عرض -->
+<aside id="studioPanel" aria-label="تنظیمات محتوا و استودیوی تم">
+  <div class="sp-in">
+    <div class="sp-head">
+      <div class="sp-title"><i data-icon="info"></i> تنظیمات محتوا و استودیوی تم</div>
+      <button class="btn-icon x" id="panelClose" title="بستن پنل"><i data-icon="x"></i></button>
+    </div>
+    <div class="sp-body">
+      <div class="adv-body" id="advBody">
           <div class="adv-f">
             <label>عنوان سند</label>
             <input type="text" id="a-docTitle" placeholder="لیست قیمت محصولات">
@@ -826,12 +915,11 @@ body.printonly .print-hint{position:fixed;bottom:14px;left:50%;transform:transla
             <span class="hint">محتوا را از تزیینات لبهٔ پس‌زمینه دورتر نگاه می‌دارد.</span>
           </div>
         </div>
-        <div class="studio" id="themeStudio" hidden></div>
-      </div>
-      <p style="font-size:12px;color:#6b7280;margin-top:12px" id="previewNote"></p>
-    </section>
-  </main>
-</div>
+        <div class="studio" id="themeStudio"></div>
+    </div>
+  </div>
+</aside>
+<div id="panelBackdrop" hidden></div>
 
 <!-- سند پیش‌نمایش/چاپ (خارج از برنامه برای چاپ درست) -->
 <div id="docWrap">
@@ -937,7 +1025,7 @@ body.printonly .print-hint{position:fixed;bottom:14px;left:50%;transform:transla
       <div class="help-steps">
         <div class="help-step"><span class="n">۱</span><p>در تب <b>«شرکت و تنظیمات»</b> نام شرکت، لوگو، شماره‌های تماس و واحد پول را وارد کنید. همه‌چیز به‌صورت خودکار ذخیره می‌شود.</p></div>
         <div class="help-step"><span class="n">۲</span><p>در تب <b>«دسته‌بندی‌ها»</b> دسته‌های محصولات را بسازید و در تب <b>«محصولات»</b> محصول‌ها را همراه عکس، قیمت، تخفیف، برند/سازنده، گارانتی، واحد فروش و موجودی اضافه کنید.</p></div>
-        <div class="help-step"><span class="n">۳</span><p>در تب <b>«پیش‌نمایش و خروجی»</b> یکی از <b>۱۳ تم تصویری</b> (نوروز، شب یلدا، بهار، تابستان، پاییز، زمستان، بلک فرایدی، جشنواره تخفیف، رمضان، روز زن، روز معلم، روز مهندس و ولنتاین) را از گالری انتخاب کنید و قالب‌بندی صفحه (<b>A4 عمودی</b>، <b>A4 افقی</b> یا <b>موبایل 9:16</b>) و چیدمان محتوا (<b>جدولی</b>، <b>کارتی</b> یا <b>مجله‌ای</b>) را تعیین کنید. در <b>«استودیوی تم»</b> شفافیت و جای پس‌زمینه، رنگ‌ها و خطوط جدول، ستون‌ها، فونت‌ها و جای بلوک محتوا را برای هر تم و هر قالب‌بندی جداگانه تنظیم کنید و با ابزار «جابه‌جایی» تصویر یا بلوک محتوا را مستقیم روی پیش‌نمایش بکشید.</p></div>
+        <div class="help-step"><span class="n">۳</span><p>در تب <b>«پیش‌نمایش و خروجی»</b> یکی از <b>۱۳ تم تصویری</b> را از گالری انتخاب کنید؛ قالب‌بندی صفحه (<b>A4 عمودی</b>، <b>A4 افقی</b>، <b>موبایل 9:19.5</b> پیش‌فرض موبایل یا <b>موبایل 9:16</b>) و چیدمان محتوا (<b>جدولی</b>، <b>کارتی</b> یا <b>مجله‌ای</b>) را تعیین کنید. با دکمهٔ <b>«تنظیمات محتوا و استودیوی تم»</b> پنل کناری باز می‌شود: هم‌زمان با دیدن پیش‌نمایش زنده، شفافیت و جای پس‌زمینه، رنگ‌ها و خطوط جدول، ستون‌ها، فونت‌ها و جای بلوک محتوا را برای هر تم و هر قالب‌بندی جداگانه تنظیم کنید و با ابزار «جابه‌جایی» تصویر یا بلوک محتوا را مستقیم روی پیش‌نمایش بکشید. لیست جدید به‌صورت خودکار از تم فصل جاری (بهار/تابستان/پاییز/زمستان — تقویم شمسی) شروع می‌شود و انتخاب تم مناسبتی هر لیست فقط برای خودِ همان لیست ذخیره می‌شود.</p></div>
         <div class="help-step"><span class="n">۴</span><p>خروجی‌ها: <b>PDF</b> (ابعاد دقیق قالب‌بندی)، <b>PNG</b> (تصویر صفحهٔ فعلی)، <b>ZIP تصاویر</b> (همهٔ صفحات)، <b>Excel</b> (دادهٔ ساختاری)، <b>PowerPoint</b> (اسلایدهای قابل ویرایش) و <b>چاپ</b> (PDF برداری مرورگر با متن قابل جست‌وجو). پیش‌نمایش دقیقاً همان چیزی است که در خروجی می‌رود.</p></div>
       </div>
       <div class="help-note">
@@ -1089,12 +1177,68 @@ body.printonly .print-hint{position:fixed;bottom:14px;left:50%;transform:transla
   }
   function jalaliYear(date) { return toJalaali(date || new Date()).jy; }
 
+  /* ---------- فصل شمسی و تم پیش‌فرض فصلی (v1.4.0) ---------- */
+  /* بازه‌ها (Section ۷ مأموریت):
+   * بهار ۱ فروردین–۳۰ خرداد | تابستان ۱ تیر–۳۱ شهریور
+   * پاییز ۱ مهر–۳۰ آذر     | زمستان ۱ دی–۲۹/۳۰ اسفند
+   * تشخیص فقط از تاریخ شمسی محلی سیستم است — نه فصل تقریبی میلادی. */
+  function jalaliSeason(date) {
+  var j = toJalaali(date || new Date());
+  if (j.jm <= 3) return 'spring';
+    if (j.jm <= 6) return 'summer';
+    if (j.jm <= 9) return 'autumn';
+    return 'winter';
+    }
+  var SEASON_NAMES = { spring: 'بهار', summer: 'تابستان', autumn: 'پاییز', winter: 'زمستان' };
+  var SEASON_THEMES = { spring: 'spring', summer: 'summer', autumn: 'autumn', winter: 'winter' };
+  /* شناسهٔ تم فصل جاری؛ getTemplate اختیاری (تابع has/get رجیستری) — اگر تم فصل
+   * در Build نبود، نوروز جایگزین می‌شود تا هرگز مقدار ناموجود برنگردد. */
+  function seasonalTemplateId(getTemplate) {
+  var id = SEASON_THEMES[jalaliSeason()];
+    if (getTemplate && !getTemplate(id)) id = 'nowruz';
+    return id;
+  }
+
+  /* ---------- پنجرهٔ ناوبری صفحات (حداکثر ۲۰ شماره — Section ۳ v1.4.0) ----------
+   * این فقط منطق «نمایش» کنترل ناوبری است؛ تعداد واقعی صفحات خروجی را
+   * محدود نمی‌کند (مثلاً ۴۵ صفحه = همان ۴۵ صفحه در PDF/PNG/ZIP).
+   * total: تعداد کل صفحات، active: صفحهٔ فعال (۱-مبنا)، winStart: شروع بازهٔ قبلی
+   * keepWindow: با true بازه جابه‌جا می‌شود ولی شمارهٔ صفحهٔ فعال حفظ می‌شود (دکمه‌های بازه).
+   * خروجی: { start, end, total, active, single, prevRange, nextRange, first, last, activeInside } */
+  var PAGENAV_MAX = 20;
+  function pageWindowState(total, active, winStart, keepWindow) {
+    total = Math.max(1, Math.round(total) || 1);
+    active = Math.min(total, Math.max(1, Math.round(active) || 1));
+    var maxWin = Math.min(PAGENAV_MAX, total);
+    var start = Math.round(winStart) || 1;
+    /* بازهٔ نمونهٔ قبلی داخل محدودهٔ معقول نگه داشته می‌شود */
+    start = Math.min(Math.max(1, start), Math.max(1, total - maxWin + 1));
+    /* صفحهٔ فعال داخل بازهٔ نمایش دیده می‌شود — مگر keepWindow (جابه‌جایی بازه:
+     * بازه عوض می‌شود، شمارهٔ فعال همان می‌ماند) */
+    if (!keepWindow && (active < start || active > start + maxWin - 1)) {
+      start = Math.floor((active - 1) / maxWin) * maxWin + 1;
+    }
+    var end = Math.min(total, start + maxWin - 1);
+    return {
+      total: total, active: active, start: start, end: end,
+      single: total <= maxWin,
+      prevRange: start > 1, nextRange: end < total,
+      first: active === 1, last: active === total,
+      activeInside: active >= start && active <= end,
+      rangePrevStart: Math.max(1, start - maxWin),
+      rangeNextStart: Math.min(end + 1, total),
+    };
+  }
+
   function hex(n) { return String(n).replace('#', ''); }
 
   g.PriceUtils = {
     toJalaali: toJalaali, jalaliShort: jalaliShort, jalaliLong: jalaliLong, jalaliYear: jalaliYear,
+    jalaliSeason: jalaliSeason, seasonalTemplateId: seasonalTemplateId,
+    SEASON_NAMES: SEASON_NAMES, SEASON_THEMES: SEASON_THEMES,
     J_MONTHS: J_MONTHS, faDigits: faDigits, enDigits: enDigits,
     CURRENCIES: CURRENCIES, fmtPrice: fmtPrice, fmtPriceShort: fmtPriceShort,
+    pageWindowState: pageWindowState, PAGENAV_MAX: PAGENAV_MAX,
     hex: hex,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -1143,7 +1287,7 @@ body.printonly .print-hint{position:fixed;bottom:14px;left:50%;transform:transla
 
   var CURRENCIES = ['toman', 'rial', 'usd', 'eur'];
   var LAYOUTS = ['table', 'cards', 'editorial'];      /* سه چیدمان موتور مشترک */
-  var FORMAT_KEYS = ['a4p', 'a4l', 'mobile'];       /* v2: سه قالب‌بندی مستقل */
+  var FORMAT_KEYS = ['a4p', 'a4l', 'mobile95', 'mobile'];       /* v1.4.0: چهار قالب‌بندی مستقل (9:19.5 + 9:16) */
   var PREVIEW_NUMS = { fontScale: [0.8, 1.25], density: [0.75, 1.3], contentPad: [0.5, 1.6] };
   var MAX_CODE = 40;                                 /* کد کالا (SKU) */
   var MAX_THEME_CFG = 40;                            /* سقف تعداد کلیدهای themeConfig (تم‌ها) */
@@ -1338,6 +1482,19 @@ body.printonly .print-hint{position:fixed;bottom:14px;left:50%;transform:transla
     return out;
   }
 
+  /* v1.4.0 (Section ۷): پیش‌فرض فصلی — فقط برای لیست «بدون تم اختصاصی».
+   * تم ذخیره‌شدهٔ لیست‌های قبلی هرگز بازنویسی نمی‌شود؛ این مسیر صرفاً جایگزین
+   * مقدار هاردکد «nowruz» قدیمی است. رجیستری تم هنوز لود نشده → بدون بررسی
+   * رجیستری (T.safe در زمان رندر سقوط امن خودش را دارد). */
+  function seasonalFallback() {
+    var PU = g.PriceUtils;
+    if (PU && typeof PU.seasonalTemplateId === 'function') {
+      var id = PU.seasonalTemplateId(null);
+      if (typeof id === 'string' && id) return id;
+    }
+    return 'nowruz';
+  }
+
   function validSettings(raw) {
     var s = {
       currency: 'toman', layout: 'table',
@@ -1348,7 +1505,7 @@ body.printonly .print-hint{position:fixed;bottom:14px;left:50%;transform:transla
        * (فیلدهای قدیمی season/style در v3 حذف شدند — سیستم تم فصلی از ریشه برداشته شد) */
       themeConfig: {},
     };
-    if (!isObj(raw)) { s.template = 'nowruz'; s.format = 'a4p'; return s; }
+    if (!isObj(raw)) { s.template = seasonalFallback(); s.format = 'mobile95'; return s; }
     if (CURRENCIES.indexOf(raw.currency) >= 0) s.currency = raw.currency;
     if (LAYOUTS.indexOf(raw.layout) >= 0) s.layout = raw.layout;
     if (raw.docTitle !== undefined) s.docTitle = cleanText(raw.docTitle, MAX.docTitle) || s.docTitle;
@@ -1357,15 +1514,16 @@ body.printonly .print-hint{position:fixed;bottom:14px;left:50%;transform:transla
     if (typeof raw.template === 'string' && raw.template.length <= MAX.id &&
       /^[a-z0-9][a-z0-9\-]*$/.test(raw.template)) {
       s.template = (g.LGThemeCfg && g.LGThemeCfg.migrateTemplateId) ? g.LGThemeCfg.migrateTemplateId(raw.template) : raw.template;
-    } else s.template = 'nowruz';
+    } else s.template = seasonalFallback();   /* v1.4.0: بدون تم اختصاصی → فصل جاری */
     if (FORMAT_KEYS.indexOf(raw.format) >= 0) s.format = raw.format;
-    else if (raw.mobile === true) s.format = 'mobile';   /* مهاجرت: نسخهٔ قدیمی موبایل=روشن */
+    else if (raw.mobile === true) s.format = 'mobile';   /* مهاجرت: نسخهٔ قدیمی موبایل=روشن (9:16 حفظ می‌شود) */
     else if (raw.mobile === false) s.format = 'a4p';
-    else s.format = 'a4p';
+    else s.format = 'mobile95';   /* v1.4.0: لیست جدید بدون قالب‌بندی → موبایل 9:19.5 (پیش‌فرض جدید) */
     s.backgrounds = validBackgrounds(raw.backgrounds);
     s.preview = validPreviewOpts(raw.preview);
     s.themeConfig = validThemeConfig(raw.themeConfig);   /* v3 */
-    s.mobile = s.format === 'mobile';   /* mirror: برنامه‌های قدیمی mobile را می‌خوانند */
+    /* mirror: هر دو فرمت موبایل پرچم mobile را روشن می‌کنند (سازگاری برنامه‌های قدیمی) */
+    s.mobile = s.format === 'mobile' || s.format === 'mobile95';
     return s;
   }
 
@@ -1957,16 +2115,25 @@ var FORMATS = {
     w: 1123, h: 794, rw: 3508, rh: 2480,
     pt: 841.89, ptH: 595.28, ratio: 'a4l',
   },
+  /* دو فرمت موبایل مستقل (v1.4.0 — Section ۵): 9:19.5 پیش‌فرض موبایل،
+   * 9:16 برای گوشی‌های قدیمی‌تر؛ تنظیمات/مناطق/خروجی هرکدام جدا است. */
+  mobile95: {
+    key: 'mobile95', name: 'موبایل (۹:۱۹٫۵)', sub: '۱۴۴۰×۳۱۲۰ پیکسل',
+    w: 432, h: 936, rw: 1440, rh: 3120,
+    pt: 324, ptH: 702, ratio: 'mob',
+  },
   mobile: {
     key: 'mobile', name: 'موبایل (۹:۱۶)', sub: '۱۴۴۰×۲۵۶۰ پیکسل',
     w: 432, h: 768, rw: 1440, rh: 2560,
     pt: 324, ptH: 576, ratio: 'mob',
   },
 };
-var FORMAT_KEYS = ['a4p', 'a4l', 'mobile'];
+var FORMAT_KEYS = ['a4p', 'a4l', 'mobile95', 'mobile'];
 
 function fmt(key) { return FORMATS[key] || FORMATS.a4p; }
 function exportScale(key) { var f = fmt(key); return f.rw / f.w; } /* ضریب رندر خروجی */
+/* آیا این قالب‌بندی از خانوادهٔ موبایل است؟ (ردیف کارتی/تایپ درشت/اسلاید عمودی) */
+function isMobileFormat(key) { return key === 'mobile' || key === 'mobile95'; }
 
 /* ============ ۲) مناطق امن محتوا ============ */
 /* مختصات نسبی ۰..۱؛ مستقل از رزولوشن. هر قالب‌بندی مجموعهٔ خودش را دارد.
@@ -1988,6 +2155,15 @@ var DEFAULT_REGIONS = {
     content: R(0.048, 0.245, 0.904, 0.645),
     promo: R(0.05, 0.90, 0.90, 0.04),
     footer: R(0.05, 0.942, 0.90, 0.05),
+  },
+  mobile95: {
+    /* صفحهٔ بلندتر (۹:۱۹٫۵): سرصفحه همان، بلوک محتوا بلندتر (محصولات بیشتر در هر صفحه)،
+     * پانویس چسبیده به پایین — نسبت ۴۳۲×۹۳۶ = ۹:۱۹٫۵ دقیق (بدون کشیدگی) */
+    logo: R(0.075, 0.042, 0.85, 0.105),
+    meta: R(0.075, 0.155, 0.85, 0.055),
+    content: R(0.07, 0.225, 0.86, 0.68),
+    promo: R(0.075, 0.915, 0.85, 0.04),
+    footer: R(0.075, 0.956, 0.85, 0.042),
   },
   mobile: {
     logo: R(0.075, 0.048, 0.85, 0.115),
@@ -2160,12 +2336,12 @@ var TEMPLATES = [];
     palette: st.palette,
     fonts: { scale: 1, headScale: 1.06, priceScale: 1.04 },
     spacing: { blockGap: 14, lineGap: 8, radius: 12 },
-    cards: { perRow: { a4p: 3, a4l: 4, mobile: 1 }, imgRatio: 2 / 1 },
+    cards: { perRow: { a4p: 3, a4l: 4, mobile95: 1, mobile: 1 }, imgRatio: 2 / 1 },
     pagination: { keepTitleWithFirst: true, repeatTableHead: true, minFill: 0.35 },
     effects: { shadows: true },
     regions: null,
-    defaults: { base: st.base, a4l: null, mobile: st.mobile || null },
-    compat: { appMin: '1.3.0' },
+    defaults: { base: st.base, a4l: null, mobile: st.mobile || null, mobile95: st.mobile || null },
+    compat: { appMin: '1.4.0' },
   });
 });
 
@@ -2179,12 +2355,20 @@ function getTemplate(id) {
   return null;
 }
 function defaultTemplateId() {
-  /* نوروز = تم پیش‌فرض؛ اگر در Build نبود، اولین تم موجود */
+  /* v1.4.0 (Section ۷): تم پیش‌فرض = تم فصل جاری از تقویم شمسی (بهار/تابستان/پاییز/زمستان).
+   * این فقط برای «لیست جدید» یا لیستی بدون تم اختصاصی است؛ لیست‌های ذخیره‌شده
+   * همیشه تم ذخیره‌شدهٔ خودشان را بازیابی می‌کنند (validation مسیر مستقل دارد). */
+  var seasonal = (LG_G.PriceUtils && LG_G.PriceUtils.seasonalTemplateId)
+    ? LG_G.PriceUtils.seasonalTemplateId(getTemplate) : null;
+  if (seasonal && getTemplate(seasonal)) return seasonal;
   return getTemplate('nowruz') ? 'nowruz' : (TEMPLATES[0] ? TEMPLATES[0].id : '');
 }
 function safeTemplate(id) {
   var migrated = LG_G.LGThemeCfg ? LG_G.LGThemeCfg.migrateTemplateId(id) : id;
-  return getTemplate(migrated) || getTemplate(defaultTemplateId());
+  var t = getTemplate(migrated);
+  if (t) return t;
+  var def = getTemplate(defaultTemplateId());   /* فصل جاری → نوروز */
+  return def || TEMPLATES[0] || null;            /* سقوط امن نهایی (مخزن خالی) */
 }
 function safeLayoutFor(tpl, layout) {
   if (tpl && tpl.layouts && tpl.layouts.supported && tpl.layouts.supported.indexOf(layout) >= 0) return layout;
@@ -2248,6 +2432,7 @@ var LGTemplates = {
   FORMAT_KEYS: FORMAT_KEYS,
   fmt: fmt,
   exportScale: exportScale,
+  isMobileFormat: isMobileFormat,
   DEFAULT_REGIONS: DEFAULT_REGIONS,
   resolveRegions: resolveRegions,
   all: function () { return TEMPLATES.slice(); },
@@ -2526,11 +2711,16 @@ function icon(name, size) {
 function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 
 function blankState() {
+  /* v1.4.0 (Section ۵ و ۷): لیست جدید از تم فصل جاری (تقویم شمسی) و
+   * قالب‌بندی موبایل 9:19.5 (پیش‌فرض موبایل جدید) شروع می‌شود. لیست‌های
+   * ذخیره‌شده هرگز از این مسیر بازنویسی نمی‌شوند — فقط ساخت لیست تازه. */
+  var U2 = window.PriceUtils, T2 = window.LGTemplates;
+  var tplId = (U2 && U2.seasonalTemplateId) ? (U2.seasonalTemplateId(T2 ? T2.get : null) || 'nowruz') : 'nowruz';
   return {
     v: 3,
     company: { name: '', logo: '', tagline: '', phone: '', mobile: '', email: '', website: '', instagram: '', telegram: '', address: '' },
-    settings: { currency: 'toman', layout: 'table', docTitle: 'لیست قیمت محصولات', mobile: false,
-      template: 'nowruz', format: 'a4p', backgrounds: {}, themeConfig: {},
+    settings: { currency: 'toman', layout: 'table', docTitle: 'لیست قیمت محصولات', mobile: true,
+      template: tplId, format: 'mobile95', backgrounds: {}, themeConfig: {},
       preview: { fontScale: 1, density: 1, contentPad: 1, showBrand: true, showWarranty: true, showUnit: true, showCode: false, showImages: true, showDate: true, currencyWord: true, promo: '' } },
     categories: [],
     products: [],
@@ -3627,8 +3817,10 @@ async function seedDemo() {
   function build(pptx, state, ctx) {
     var T = ctx.theme || (ctx.template ? ctx.template.palette : null);
     var style = ctx.style || 'modern';
-    /* سه قالب‌بندی مستقل: عمودی/موبایل → اسلایدهای عمودی هم‌اندازهٔ همان فرمت */
+    /* قالب‌بندی‌های مستقل: موبایل/عمودی → اسلایدهای عمودی هم‌اندازهٔ همان فرمت
+     * (9:19.5 → ۵×۱۰٫۸۳ اینچ ؛ 9:16 → ۵×۸٫۸۹ اینچ — buildMobile با kH مقیاس می‌دهد) */
     var fmt = ctx.format || (ctx.mobile ? 'mobile' : 'a4l');
+    if (fmt === 'mobile95') return buildMobile(pptx, state, ctx, 5, 10.83);   /* 9:19.5 */
     if (fmt === 'mobile') return buildMobile(pptx, state, ctx, 5, 8.89);      /* 9:16 */
     if (fmt === 'a4p') return buildMobile(pptx, state, ctx, 8.27, 11.69);     /* A4 عمودی */
     var C = ctx.palette ? paletteColors(ctx.palette) : styleColors(T, style);
@@ -4154,8 +4346,8 @@ function tableColsFor(ctx, groups) {
 
 function runTableLayout(groups, ctx, api) {
   var fKey = ctx.format;
-  if (fKey === 'mobile') {
-    /* جدول موبایل: ردیف‌های کارتی تمام‌عرض — همهٔ فیلدها حفظ می‌شود (Section 4) */
+  if (T.isMobileFormat(fKey)) {
+    /* جدول موبایل (9:16 و 9:19.5): ردیف‌های کارتی تمام‌عرض — همهٔ فیلدها حفظ می‌شود */
     groups.forEach(function (g, gi) {
       var placed = false, n = 0;
       var titleEl = api.placeTitle(catTitleHtml(g.name, false, g.items.length, ctx));
@@ -4351,7 +4543,7 @@ function edStripBlock(items, ctx) {
   return '<div class="ed-block ed-stripblock">' + rows.join('') + '</div>';
 }
 function runEditorialLayout(groups, ctx, api) {
-  var mobile = ctx.format === 'mobile';
+  var mobile = T.isMobileFormat(ctx.format);
   var flipState = { n: 0 };
   groups.forEach(function (g, gi) {
     var placed = false, i = 0, bi = 0;
@@ -4521,7 +4713,7 @@ function syncPrintPageRule() {
   var ctx = buildRenderCtx();
   var mm = function (px) { return (px * 25.4 / 96).toFixed(2) + 'mm'; };
   var size = ctx.format === 'a4l' ? 'A4 landscape' :
-    ctx.format === 'mobile' ? mm(432) + ' ' + mm(768) : 'A4';
+    ctx.format === 'a4p' ? 'A4' : mm(ctx.f.w) + ' ' + mm(ctx.f.h);   /* موبایل 9:16 و 9:19.5 به میلی‌متر واقعی خودشان */
   el.textContent = '@media print{@page{size:' + size + ';margin:0}}';
 }
 
@@ -5381,22 +5573,22 @@ var ST_FMT = {
 
 function stRange(spec, val) {
   var f = ST_FMT[spec.fmtKey || 'n'];
-  return '<div class="st-ctl"><label>' + spec.label + '<span class="st-val" data-val="' + spec.path + '">' + f(val) + '</span></label>' +
+  return '<div class="st-ctl"><label><span class="st-ltxt">' + spec.label + '</span><span class="st-val" data-val="' + spec.path + '">' + f(val) + '</span></label>' +
     '<input type="range" data-path="' + spec.path + '" data-fmt="' + (spec.fmtKey || 'n') + '" min="' + spec.min + '" max="' + spec.max +
     '" step="' + spec.step + '" value="' + val + '"></div>';
 }
 function stColor(spec, val) {
-  return '<div class="st-ctl st-color"><label>' + spec.label + '</label>' +
+  return '<div class="st-ctl st-color"><label><span class="st-ltxt">' + spec.label + '</span></label>' +
     '<input type="color" data-path="' + spec.path + '" value="' + val + '"></div>';
 }
 function stCheck(spec, val) {
-  return '<div class="st-ctl st-check"><label class="switch"><input type="checkbox" data-path="' + spec.path + '"' + (val ? ' checked' : '') + '><span class="sl"></span></label>' + spec.label + '</div>';
+  return '<div class="st-ctl st-check"><label class="switch"><input type="checkbox" data-path="' + spec.path + '"' + (val ? ' checked' : '') + '><span class="sl"></span></label><span class="st-ltxt">' + spec.label + '</span></div>';
 }
 function stSelect(spec, val) {
   var opts = spec.opts.map(function (o) {
     return '<option value="' + o[0] + '"' + (o[0] === val ? ' selected' : '') + '>' + o[1] + '</option>';
   }).join('');
-  return '<div class="st-ctl"><label>' + spec.label + '</label>' +
+  return '<div class="st-ctl"><label><span class="st-ltxt">' + spec.label + '</span></label>' +
     '<select data-path="' + spec.path + '">' + opts + '</select></div>';
 }
 
@@ -5542,16 +5734,40 @@ function renderPreviewControls() {
   renderThemeStudio();
 }
 
-/* ناوبری صفحات — renderDoc پس از هر رندر تعداد را اعلام می‌کند */
-function pageNavRefresh(total) {
+/* ناوبری صفحات — v1.4.0 (Section ۳):
+ * حداکثر ۲۰ شماره هم‌زمان + بازهٔ ۲۰تایی قبلی/بعدی + اول/آخر + ورود مستقیم.
+ * این کنترل فقط «نمایش» است؛ موتور صفحه‌بندی همهٔ صفحات واقعی را می‌سازد
+ * (۴۵ صفحهٔ واقعی = ۴۵ صفحه در PDF/PNG/ZIP). keepWindow=true فقط برای
+ * دکمه‌های بازه: بازه جابه‌جا می‌شود ولی شمارهٔ صفحهٔ فعال همان می‌ماند. */
+var navWinStart = 1;
+function pageNavRefresh(total, keepWindow) {
   var ind = $('pgInd');
   if (!ind) return;
   if (activePageIdx > total) activePageIdx = total;
   if (activePageIdx < 1) activePageIdx = 1;
+  var w = U.pageWindowState(total, activePageIdx, navWinStart, !!keepWindow);
+  navWinStart = w.start;
   ind.textContent = 'صفحهٔ ' + U.faDigits(activePageIdx) + ' از ' + U.faDigits(total);
-  $('pgPrev').disabled = activePageIdx <= 1;
-  $('pgNext').disabled = activePageIdx >= total;
+  if ($('pgPrev')) $('pgPrev').disabled = w.first;
+  if ($('pgNext')) $('pgNext').disabled = w.last;
+  var first = $('pgFirst'), last = $('pgLast'), rp = $('pgRangePrev'), rn = $('pgRangeNext'), gt = $('pgGoto');
+  if (first) { first.hidden = w.single; first.disabled = w.first; }
+  if (last) { last.hidden = w.single; last.disabled = w.last; }
+  if (rp) { rp.hidden = !w.prevRange; rp.disabled = !w.prevRange; }
+  if (rn) { rn.hidden = !w.nextRange; rn.disabled = !w.nextRange; }
+  if (gt) gt.hidden = w.single;
+  var nums = $('pgNums');
+  if (nums) {
+    var html = '';
+    for (var i = w.start; i <= w.end; i++) {
+      html += '<button type="button" class="pg-num' + (i === activePageIdx ? ' active' : '') + '" data-pg="' + i + '" title="صفحهٔ ' + U.faDigits(i) + '">' + U.faDigits(i) + '</button>';
+    }
+    nums.innerHTML = html;
+    var act = nums.querySelector('.pg-num.active');
+    if (act) nums.scrollLeft = Math.max(0, act.offsetLeft - (nums.clientWidth - act.offsetWidth) / 2);
+  }
 }
+function navTotal() { return docRoot ? docRoot.querySelectorAll('.page').length : 1; }
 function gotoPage(i) {
   var pages = docRoot.querySelectorAll('.page');
   if (!pages.length) return;
@@ -5559,10 +5775,35 @@ function gotoPage(i) {
   pages[activePageIdx - 1].scrollIntoView({ behavior: 'smooth', block: 'start' });
   pageNavRefresh(pages.length);
 }
+function navShiftRange(delta) {
+  navWinStart = Math.max(1, navWinStart + delta * U.PAGENAV_MAX);
+  pageNavRefresh(navTotal(), true);
+}
 
 function ensurePreviewSettings() {
   if (!state.settings.preview) state.settings.preview = {};
   if (!state.settings.backgrounds) state.settings.backgrounds = {};
+}
+
+/* ---------- پنل کناری تنظیمات (v1.4.0 — Section ۲) ----------
+ * کشویی سمت راست؛ پیش‌نمایش زنده کنار آن می‌ماند و در فضای باقی‌مانده
+ * مقیاس می‌گیرد. اسکرول پنل مستقل است (overscroll contain). وضعیت باز/بسته
+ * فقط تنظیم ظاهری مرورگر است — جزو داده‌های کاربر ذخیره نمی‌شود. */
+var PANEL_KEY = 'lg_studio_panel_v1';
+function setStudioPanel(open) {
+  document.body.classList.toggle('panel-open', !!open);
+  var bd = $('panelBackdrop');
+  if (bd) {
+    bd.hidden = !open;
+    requestAnimationFrame(function () { bd.classList.toggle('show', !!open); });
+  }
+  var st = $('advState');
+  if (st) st.textContent = open ? 'بستن' : 'نمایش';
+  try { localStorage.setItem(PANEL_KEY, open ? '1' : '0'); } catch (e) { }
+  /* مقیاس پیش‌نمایش: فوری + یک‌بار پس از پایان انیمیشن ۰٫۲۴ ثانیه‌ای */
+  updatePreviewScale();
+  clearTimeout(setStudioPanel._t);
+  setStudioPanel._t = setTimeout(updatePreviewScale, 280);
 }
 
 function bindPreview() {
@@ -5583,7 +5824,7 @@ function bindPreview() {
   qa('#formatSeg button').forEach(function (b) {
     b.addEventListener('click', function () {
       state.settings.format = b.dataset.format;
-      state.settings.mobile = b.dataset.format === 'mobile';
+      state.settings.mobile = T.isMobileFormat(b.dataset.format);   /* mirror: هر دو فرمت موبایل */
       persist(); renderAll();
     });
   });
@@ -5596,11 +5837,35 @@ function bindPreview() {
   });
   $('pgPrev').addEventListener('click', function () { gotoPage(activePageIdx - 1); });
   $('pgNext').addEventListener('click', function () { gotoPage(activePageIdx + 1); });
+  /* v1.4.0 (Section ۳): ناوبری بازه‌ای + اول/آخر + شماره‌ها + ورود مستقیم */
+  $('pgFirst').addEventListener('click', function () { navWinStart = 1; gotoPage(1); });
+  $('pgLast').addEventListener('click', function () { navWinStart = Math.max(1, navTotal() - (U.PAGENAV_MAX - 1)); gotoPage(navTotal()); });
+  $('pgRangePrev').addEventListener('click', function () { navShiftRange(-1); });
+  $('pgRangeNext').addEventListener('click', function () { navShiftRange(1); });
+  $('pgNums').addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('button[data-pg]') : null;
+    if (!b) return;
+    gotoPage(parseInt(b.dataset.pg, 10) || 1);
+  });
+  var pgGoto = $('pgGoto');
+  pgGoto.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    var v = parseInt(U.enDigits(pgGoto.value).replace(/[^\d]/g, ''), 10) || 0;
+    if (v >= 1) gotoPage(v);
+    pgGoto.value = ''; pgGoto.blur();
+  });
+  pgGoto.addEventListener('blur', function () { pgGoto.value = ''; });
+
+  /* v1.4.0 (Section ۲): پنل کناری «تنظیمات محتوا و استودیوی تم» — کشویی کنار پیش‌نمایش */
   $('advToggle').addEventListener('click', function () {
-    var open = $('advBody').hidden;
-    $('advBody').hidden = !open;
-    $('themeStudio').hidden = !open;
-    $('advState').textContent = open ? 'بستن' : 'نمایش';
+    setStudioPanel(!document.body.classList.contains('panel-open'));
+  });
+  $('panelClose').addEventListener('click', function () { setStudioPanel(false); });
+  $('panelBackdrop').addEventListener('click', function () { setStudioPanel(false); });
+  window.addEventListener('resize', function () {
+    /* در اندازه‌های کوچک، پنل Drawer است؛ اگر پشت بسته شد به‌روزرسانی کن */
+    if (document.body.classList.contains('panel-open')) updatePreviewScale();
   });
   $('a-docTitle').addEventListener('input', function () {
     state.settings.docTitle = this.value;
@@ -5916,7 +6181,7 @@ function bindMisc() {
   $('helpBack').addEventListener('click', function (e) { if (e.target === this) this.classList.remove('open'); });
   $('confirmCancel').addEventListener('click', function () { $('confirmBack').classList.remove('open'); });
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') { $('helpBack').classList.remove('open'); $('prodBack').classList.remove('open'); $('confirmBack').classList.remove('open'); }
+    if (e.key === 'Escape') { $('helpBack').classList.remove('open'); $('prodBack').classList.remove('open'); $('confirmBack').classList.remove('open'); setStudioPanel(false); }
   });
   qa('.tab-btn').forEach(function (b) { b.addEventListener('click', function () { switchTab(b.dataset.tab); }); });
 }
@@ -6069,7 +6334,7 @@ function refreshPortableStatus() {
   var fmtP = params.get('format');
   if (fmtP && T.FORMAT_KEYS.indexOf(fmtP) >= 0) {
     state.settings.format = fmtP;
-    state.settings.mobile = fmtP === 'mobile';
+    state.settings.mobile = T.isMobileFormat(fmtP);
   }
   var layP = params.get('layout');
   if (layP === 'table' || layP === 'cards' || layP === 'editorial') state.settings.layout = layP;
@@ -6096,7 +6361,10 @@ function refreshPortableStatus() {
     el.style.display = 'inline-flex';
   });
   $('brandMark').innerHTML = icon('sparkle', 18);
-  $('previewNote').textContent = 'پیش‌نمایش همان خروجی واقعی است: همان تم تصویری، پس‌زمینه، فونت، جدول و صفحه‌بندی در PDF/PNG/ZIP/PowerPoint می‌رود. تنظیمات هر تم برای هر قالب‌بندی جداگانه ذخیره می‌شود. برای PDF با متن قابل جست‌وجو از «چاپ» استفاده کنید.';
+  $('previewNote').textContent = 'پیش‌نمایش همان خروجی واقعی است: همان تم تصویری، پس‌زمینه، فونت، جدول و صفحه‌بندی در PDF/PNG/ZIP/PowerPoint می‌رود. تنظیمات هر تم برای هر قالب‌بندی (A4 عمودی/افقی، موبایل 9:19.5 و 9:16) جداگانه ذخیره می‌شود. با دکمهٔ «تنظیمات محتوا و استودیوی تم» پنل کناری کنار همین پیش‌نمایش باز می‌شود. لیست جدید از تم فصل جاری (تقویم شمسی) شروع می‌شود و انتخاب‌های شما برای هر لیست جداگانه می‌ماند. برای PDF با متن قابل جست‌وجو از «چاپ» استفاده کنید.';
+
+  /* v1.4.0: بازگرداندن وضعیت پنل کناری (تنظیم ظاهری — نه دادهٔ کاربر) */
+  try { if (localStorage.getItem(PANEL_KEY) === '1') setStudioPanel(true); } catch (e) { }
 
   renderAll();
   switchTab('company');

@@ -41,7 +41,7 @@
 
   var CURRENCIES = ['toman', 'rial', 'usd', 'eur'];
   var LAYOUTS = ['table', 'cards', 'editorial'];      /* سه چیدمان موتور مشترک */
-  var FORMAT_KEYS = ['a4p', 'a4l', 'mobile'];       /* v2: سه قالب‌بندی مستقل */
+  var FORMAT_KEYS = ['a4p', 'a4l', 'mobile95', 'mobile'];       /* v1.4.0: چهار قالب‌بندی مستقل (9:19.5 + 9:16) */
   var PREVIEW_NUMS = { fontScale: [0.8, 1.25], density: [0.75, 1.3], contentPad: [0.5, 1.6] };
   var MAX_CODE = 40;                                 /* کد کالا (SKU) */
   var MAX_THEME_CFG = 40;                            /* سقف تعداد کلیدهای themeConfig (تم‌ها) */
@@ -236,6 +236,19 @@
     return out;
   }
 
+  /* v1.4.0 (Section ۷): پیش‌فرض فصلی — فقط برای لیست «بدون تم اختصاصی».
+   * تم ذخیره‌شدهٔ لیست‌های قبلی هرگز بازنویسی نمی‌شود؛ این مسیر صرفاً جایگزین
+   * مقدار هاردکد «nowruz» قدیمی است. رجیستری تم هنوز لود نشده → بدون بررسی
+   * رجیستری (T.safe در زمان رندر سقوط امن خودش را دارد). */
+  function seasonalFallback() {
+    var PU = g.PriceUtils;
+    if (PU && typeof PU.seasonalTemplateId === 'function') {
+      var id = PU.seasonalTemplateId(null);
+      if (typeof id === 'string' && id) return id;
+    }
+    return 'nowruz';
+  }
+
   function validSettings(raw) {
     var s = {
       currency: 'toman', layout: 'table',
@@ -246,7 +259,7 @@
        * (فیلدهای قدیمی season/style در v3 حذف شدند — سیستم تم فصلی از ریشه برداشته شد) */
       themeConfig: {},
     };
-    if (!isObj(raw)) { s.template = 'nowruz'; s.format = 'a4p'; return s; }
+    if (!isObj(raw)) { s.template = seasonalFallback(); s.format = 'mobile95'; return s; }
     if (CURRENCIES.indexOf(raw.currency) >= 0) s.currency = raw.currency;
     if (LAYOUTS.indexOf(raw.layout) >= 0) s.layout = raw.layout;
     if (raw.docTitle !== undefined) s.docTitle = cleanText(raw.docTitle, MAX.docTitle) || s.docTitle;
@@ -255,15 +268,16 @@
     if (typeof raw.template === 'string' && raw.template.length <= MAX.id &&
       /^[a-z0-9][a-z0-9\-]*$/.test(raw.template)) {
       s.template = (g.LGThemeCfg && g.LGThemeCfg.migrateTemplateId) ? g.LGThemeCfg.migrateTemplateId(raw.template) : raw.template;
-    } else s.template = 'nowruz';
+    } else s.template = seasonalFallback();   /* v1.4.0: بدون تم اختصاصی → فصل جاری */
     if (FORMAT_KEYS.indexOf(raw.format) >= 0) s.format = raw.format;
-    else if (raw.mobile === true) s.format = 'mobile';   /* مهاجرت: نسخهٔ قدیمی موبایل=روشن */
+    else if (raw.mobile === true) s.format = 'mobile';   /* مهاجرت: نسخهٔ قدیمی موبایل=روشن (9:16 حفظ می‌شود) */
     else if (raw.mobile === false) s.format = 'a4p';
-    else s.format = 'a4p';
+    else s.format = 'mobile95';   /* v1.4.0: لیست جدید بدون قالب‌بندی → موبایل 9:19.5 (پیش‌فرض جدید) */
     s.backgrounds = validBackgrounds(raw.backgrounds);
     s.preview = validPreviewOpts(raw.preview);
     s.themeConfig = validThemeConfig(raw.themeConfig);   /* v3 */
-    s.mobile = s.format === 'mobile';   /* mirror: برنامه‌های قدیمی mobile را می‌خوانند */
+    /* mirror: هر دو فرمت موبایل پرچم mobile را روشن می‌کنند (سازگاری برنامه‌های قدیمی) */
+    s.mobile = s.format === 'mobile' || s.format === 'mobile95';
     return s;
   }
 

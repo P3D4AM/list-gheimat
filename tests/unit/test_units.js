@@ -113,7 +113,19 @@ const goodState = {
 let r = V.validateState(goodState);
 ok(r.ok, 'دادهٔ سالم پذیرفته می‌شود');
 eq(r.state.products[0].price, 120000, 'قیمت سالم حفظ');
-eq(r.state.settings.template, 'nowruz', 'تم پیش‌فرض = نوروز');
+/* v1.4.0: بدون تم اختصاصی → تم فصل جاری (نوروز فقط سقوط امن) */
+eq(r.state.settings.template, U.seasonalTemplateId(null), 'تم پیش‌فرض = فصل جاری (' + U.seasonalTemplateId(null) + ')');
+ok(r.state.settings.format === 'a4p' && r.state.settings.mobile === false,
+  'goodState قدیمی با mobile:false → a4p (سازگاری لیست‌های قبلی حفظ شد)');
+{
+  /* لیست کاملاً جدید (بدون format و بدون پرچم mobile قدیمی) → پیش‌فرض v1.4.0 */
+  const rNew = V.validateState({
+    company: { name: 'جدید' }, settings: {}, categories: [], products: [],
+  });
+  eq(rNew.state.settings.format, 'mobile95', 'فرمت پیش‌فرض لیست جدید = موبایل 9:19.5');
+  ok(rNew.state.settings.mobile === true, 'mirror موبایل برای 9:19.5 روشن');
+  eq(rNew.state.settings.template, U.seasonalTemplateId(null), 'لیست جدید → تم فصل جاری');
+}
 
 r = V.validateState({
   company: { name: '<img src=x onerror=alert(1)>', evil: 'x' },
@@ -302,7 +314,7 @@ THEME_SOURCES.forEach(function (pair) {
 });
 ok(T.get('black-friday').dark === true && T.get('engineer-day').dark === true, 'دو تم تیره: بلک فرایدی و روز مهندس');
 ok(T.get('nowruz').dark === false, 'نوروز روشن');
-for (const f of ['a4p', 'a4l', 'mobile']) {
+for (const f of ['a4p', 'a4l', 'mobile95', 'mobile']) {
   const F = T.fmt(f);
   ok(F.w > 0 && F.h > 0, 'ابعاد CSS ' + f);
   ok(Math.abs(T.exportScale(f) - F.rw / F.w) < 1e-9, 'ضریب رندر ' + f);
@@ -311,6 +323,11 @@ ok(T.fmt('a4p').rw === 2480 && T.fmt('a4p').rh === 3508, 'رندر A4 عمودی
 ok(T.fmt('a4l').rw === 3508 && T.fmt('a4l').rh === 2480, 'رندر A4 افقی = 3508×2480');
 ok(T.fmt('mobile').rw === 1440 && T.fmt('mobile').rh === 2560, 'رندر موبایل = 1440×2560 (۹:۱۶)');
 ok(T.fmt('mobile').w / T.fmt('mobile').h - 9 / 16 < 0.001, 'نسبت ۹:۱۶ دقیق');
+ok(T.fmt('mobile95').rw === 1440 && T.fmt('mobile95').rh === 3120, 'رندر موبایل 9:19.5 = 1440×3120');
+ok(Math.abs(T.fmt('mobile95').w / T.fmt('mobile95').h - 9 / 19.5) < 0.001, 'نسبت ۹:۱۹٫۵ دقیق (بدون کشیدگی)');
+ok(T.isMobileFormat('mobile95') && T.isMobileFormat('mobile') &&
+  !T.isMobileFormat('a4p') && !T.isMobileFormat('a4l'), 'isMobileFormat: فقط دو فرمت موبایل');
+ok(T.FORMAT_KEYS.length === 4 && T.FORMAT_KEYS.indexOf('mobile95') >= 0, 'چهار قالب‌بندی مستقل (شامل mobile95)');
 for (const t of T.all()) {
   for (const f of t.formats) {
     const R = T.resolveRegions(t, f);
@@ -324,7 +341,7 @@ for (const t of T.all()) {
 ok(T.templateSupports('nowruz', 'a4l', 'editorial').ok === true, 'هر تم همهٔ قالب‌بندی‌ها/چیدمان‌ها را دارد');
 ok(T.templateSupports('no-such', 'a4p').ok === false, 'تم ناشناخته رد');
 ok(T.templateSupports('nowruz', 'a5', 'table').ok === false, 'قالب‌بندی ناموجود رد');
-ok(T.safe('no-such').id === 'nowruz', 'تم ناشناخته → نوروز (سقوط امن)');
+ok(T.safe('no-such').id === U.seasonalTemplateId(T.get), 'تم ناشناخته → فصل جاری (سقوط امن: ' + U.seasonalTemplateId(T.get) + ')');
 ok(T.safeLayoutFor(T.get('nowruz'), 'editorial') === 'editorial', 'چیدمان معتبر پذیرفته شد');
 ok(T.bgOf({ settings: { backgrounds: { nowruz: { a4p: 'x' } } } }, 'nowruz', 'a4p') === '', 'پس‌زمینهٔ نامعتبر → خالی');
 ok(T.bgOf({ settings: {} }, 'any', 'a4p') === '', 'بدون پس‌زمینه → خالی');
@@ -410,8 +427,8 @@ console.log('\n== ۱۲) اسکیمای v2 — settings قالب/قالب‌بن�
   });
   ok(r1.ok, 'state v2 معتبر');
   const s = r1.state.settings;
-  ok(s.template === 'nowruz', 'شناسهٔ ناامن قالب → پیش‌فرض نوروز');
-  ok(s.format === 'a4p', 'قالب‌بندی نامعتبر → a4p');
+  ok(s.template === U.seasonalTemplateId(null), 'شناسهٔ ناامن قالب → فصل جاری (سقوط امن)');
+  ok(s.format === 'a4p', 'قالب‌بندی نامعتبر + mobile=false → a4p (سازگاری قدیمی)');
   ok(s.layout === 'editorial', 'layout=editorial پذیرفته شد');
   ok(Object.keys(s.backgrounds).length === 1 && Object.keys(s.backgrounds['ok-tpl']).length === 1,
     'پس‌زمینهٔ نامعتبر حذف، سالم ماند');
@@ -480,6 +497,73 @@ console.log('\n== ۱۲) اسکیمای v2 — settings قالب/قالب‌بن�
   ok(r4.state.settings.format === 'a4l' && r4.state.settings.mobile === false, 'format=a4l → mirror موبایل خاموش');
   ok(V.validateState({ company: { name: 'x' }, settings: {}, products: [] }).state.settings.preview.showBrand === true,
     'پیش‌فرض‌های preview امن');
+  /* v1.4.0: دو فرمت موبایل مستقل — state ذخیره‌شده بدون تغییر بازیابی می‌شود */
+  const rm95 = V.validateState({
+    company: { name: 'ت' }, settings: { template: 'yalda-night', format: 'mobile95' },
+    products: [{ name: 'P' }],
+  });
+  ok(rm95.state.settings.format === 'mobile95' && rm95.state.settings.mobile === true,
+    'format=mobile95 حفظ شد + mirror روشن');
+  const rm16 = V.validateState({
+    company: { name: 'ت' }, settings: { template: 'yalda-night', format: 'mobile' },
+    products: [{ name: 'P' }],
+  });
+  ok(rm16.state.settings.format === 'mobile' && rm16.state.settings.mobile === true,
+    'format=mobile (9:16) حفظ شد + mirror روشن');
+  ok(rm95.state.settings.template === 'yalda-night' && rm16.state.settings.template === 'yalda-night',
+    'تم ذخیره‌شدهٔ هر لیست بدون تغییر ماند (هر دو فرمت)');
+}
+
+/* ================= ۱۳) فصل شمسی + تم پیش‌فرض فصلی (v1.4.0 — Section ۷) ================= */
+console.log('\n== ۱۳) فصل شمسی و تم پیش‌فرض فصلی ==');
+{
+  /* تاریخ‌های مرجع از بخش ۱ (تبدیل‌های راستی‌آزمایی‌شده) */
+  eq(U.jalaliSeason(new Date(2025, 2, 21, 12)), 'spring', '۱ فروردین ۱۴۰۴ → بهار');
+  eq(U.jalaliSeason(new Date(2025, 5, 21, 12)), 'spring', '۳۱ خرداد ۱۴۰۴ (روز آخر بهار) → بهار');
+  eq(U.jalaliSeason(new Date(2026, 6, 2, 12)), 'summer', '۱۱ تیر ۱۴۰۵ → تابستان');
+  eq(U.jalaliSeason(new Date(2025, 8, 23, 12)), 'autumn', '۱ مهر ۱۴۰۴ → پاییز');
+  eq(U.jalaliSeason(new Date(2026, 11, 12, 12)), 'autumn', '۲۱ آذر ۱۴۰۵ (روز آخر پاییز) → پاییز');
+  eq(U.jalaliSeason(new Date(2025, 11, 22, 12)), 'winter', '۱ دی ۱۴۰۴ → زمستان');
+  /* نگاشت فصل → تم */
+  eq(U.SEASON_THEMES[U.jalaliSeason(new Date(2025, 2, 21, 12))], 'spring', 'بهار → تم بهار');
+  eq(U.SEASON_THEMES[U.jalaliSeason(new Date(2025, 11, 22, 12))], 'winter', 'زمستان → تم زمستان');
+  /* seasonalTemplateId: با رجیستری کامل = تم فصل؛ بدون رجیستری = همان شناسه؛
+     رجیستری خالی → نوروز (سقوط امن) */
+  ok(T.get(U.seasonalTemplateId(T.get)) != null, 'تم فصل جاری در رجیستری موجود است');
+  eq(U.seasonalTemplateId(null), U.SEASON_THEMES[U.jalaliSeason()], 'بدون رجیستری → شناسهٔ فصل جاری');
+  eq(U.seasonalTemplateId(() => null), 'nowruz', 'رجیستری بدون تم فصل → نوروز');
+  ok(T.get(T.defaultId()) != null, 'defaultId (فصلی) همیشه تم واقعی برمی‌گرداند');
+}
+
+/* ================= ۱۴) ناوبری صفحات — حداکثر ۲۰ شماره (v1.4.0 — Section ۳) ================= */
+console.log('\n== ۱۴) پنجرهٔ ناوبری صفحات (حداکثر ۲۰ شماره) ==');
+{
+  const W = U.pageWindowState;
+  eq(U.PAGENAV_MAX, 20, 'سقف نمایش = ۲۰');
+  ok(W(1, 1, 1).single && W(1, 1, 1).start === 1 && W(1, 1, 1).end === 1, '۱ صفحه: تک، بدون بازه');
+  ok(W(20, 1, 1).single && W(20, 1, 1).end === 20 && !W(20, 1, 1).nextRange, '۲۰ صفحه: تک‌بازهٔ کامل ۱..۲۰');
+  ok(!W(21, 1, 1).single && W(21, 1, 1).end === 20 && W(21, 1, 1).nextRange, '۲۱ صفحه: بازهٔ اول ۱..۲۰ + بعدی موجود');
+  ok(W(21, 21, 1).start === 21 && W(21, 21, 1).end === 21 && W(21, 21, 1).prevRange,
+    '۲۱ صفحه، فعال=۲۱: بازهٔ ۲۱..۲۱ + قبلی موجود');
+  ok(W(40, 40, 1).start === 21 && W(40, 40, 1).end === 40, '۴۰ صفحه، فعال=۴۰: بازهٔ دوم ۲۱..۴۰');
+  ok(W(41, 41, 1).start === 41 && W(41, 41, 1).end === 41 && W(41, 41, 1).prevRange,
+    '۴۱ صفحه: بازهٔ سوم تک‌صفحه‌ای ۴۱');
+  ok(W(100, 100, 1).start === 81 && W(100, 100, 1).end === 100, '۱۰۰ صفحه، فعال=۱۰۰: بازهٔ ۸۱..۱۰۰');
+  ok(W(100, 1, 1).first === true && W(100, 100, 1).last === true, 'اول/آخر درست گزارش شد');
+  /* جابه‌جایی بازه با حفظ شمارهٔ فعال (keepWindow) */
+  const k1 = W(45, 25, 21, true);
+  ok(k1.start === 21 && k1.activeInside, 'فعال=۲۵ داخل بازهٔ ۲۱..۴۰');
+  const k2 = W(45, 25, 1, true);
+  ok(k2.start === 1 && k2.end === 20 && !k2.activeInside && k2.active === 25,
+    'بازهٔ قبلی (۱..۲۰) ولی شمارهٔ فعال ۲۵ حفظ شد');
+  const k3 = W(45, 25, 41, true);
+  ok(k3.start === 26 && k3.end === 45 && !k3.activeInside && k3.active === 25,
+    'بازهٔ بعدی (۲۶..۴۵) ولی شمارهٔ فعال ۲۵ حفظ شد');
+  /* بدون keepWindow: بازه خودش به بلوک فعال برمی‌گردد (گذر از مرز با pgPrev/pgNext) */
+  ok(W(45, 25, 1, false).start === 21, 'بدون keepWindow: فعال=۲۵ → بازهٔ ۲۱..۴۰');
+  ok(W(45, 20, 21, false).start === 1, 'عبور از مرز (۲۱→۲۰) → بازه به ۱..۲۰ به‌روز شد');
+  /* تعداد واقعی صفحات محدود نمی‌شود — تابع فقط نمای کنترل است */
+  ok(W(300, 300, 281).end === 300 && W(300, 300, 281).prevRange, '۳۰۰ صفحه هم تا آخر قابل ناوبری است');
 }
 
 

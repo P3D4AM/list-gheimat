@@ -114,12 +114,68 @@
   }
   function jalaliYear(date) { return toJalaali(date || new Date()).jy; }
 
+  /* ---------- فصل شمسی و تم پیش‌فرض فصلی (v1.4.0) ---------- */
+  /* بازه‌ها (Section ۷ مأموریت):
+   * بهار ۱ فروردین–۳۰ خرداد | تابستان ۱ تیر–۳۱ شهریور
+   * پاییز ۱ مهر–۳۰ آذر     | زمستان ۱ دی–۲۹/۳۰ اسفند
+   * تشخیص فقط از تاریخ شمسی محلی سیستم است — نه فصل تقریبی میلادی. */
+  function jalaliSeason(date) {
+  var j = toJalaali(date || new Date());
+  if (j.jm <= 3) return 'spring';
+    if (j.jm <= 6) return 'summer';
+    if (j.jm <= 9) return 'autumn';
+    return 'winter';
+    }
+  var SEASON_NAMES = { spring: 'بهار', summer: 'تابستان', autumn: 'پاییز', winter: 'زمستان' };
+  var SEASON_THEMES = { spring: 'spring', summer: 'summer', autumn: 'autumn', winter: 'winter' };
+  /* شناسهٔ تم فصل جاری؛ getTemplate اختیاری (تابع has/get رجیستری) — اگر تم فصل
+   * در Build نبود، نوروز جایگزین می‌شود تا هرگز مقدار ناموجود برنگردد. */
+  function seasonalTemplateId(getTemplate) {
+  var id = SEASON_THEMES[jalaliSeason()];
+    if (getTemplate && !getTemplate(id)) id = 'nowruz';
+    return id;
+  }
+
+  /* ---------- پنجرهٔ ناوبری صفحات (حداکثر ۲۰ شماره — Section ۳ v1.4.0) ----------
+   * این فقط منطق «نمایش» کنترل ناوبری است؛ تعداد واقعی صفحات خروجی را
+   * محدود نمی‌کند (مثلاً ۴۵ صفحه = همان ۴۵ صفحه در PDF/PNG/ZIP).
+   * total: تعداد کل صفحات، active: صفحهٔ فعال (۱-مبنا)، winStart: شروع بازهٔ قبلی
+   * keepWindow: با true بازه جابه‌جا می‌شود ولی شمارهٔ صفحهٔ فعال حفظ می‌شود (دکمه‌های بازه).
+   * خروجی: { start, end, total, active, single, prevRange, nextRange, first, last, activeInside } */
+  var PAGENAV_MAX = 20;
+  function pageWindowState(total, active, winStart, keepWindow) {
+    total = Math.max(1, Math.round(total) || 1);
+    active = Math.min(total, Math.max(1, Math.round(active) || 1));
+    var maxWin = Math.min(PAGENAV_MAX, total);
+    var start = Math.round(winStart) || 1;
+    /* بازهٔ نمونهٔ قبلی داخل محدودهٔ معقول نگه داشته می‌شود */
+    start = Math.min(Math.max(1, start), Math.max(1, total - maxWin + 1));
+    /* صفحهٔ فعال داخل بازهٔ نمایش دیده می‌شود — مگر keepWindow (جابه‌جایی بازه:
+     * بازه عوض می‌شود، شمارهٔ فعال همان می‌ماند) */
+    if (!keepWindow && (active < start || active > start + maxWin - 1)) {
+      start = Math.floor((active - 1) / maxWin) * maxWin + 1;
+    }
+    var end = Math.min(total, start + maxWin - 1);
+    return {
+      total: total, active: active, start: start, end: end,
+      single: total <= maxWin,
+      prevRange: start > 1, nextRange: end < total,
+      first: active === 1, last: active === total,
+      activeInside: active >= start && active <= end,
+      rangePrevStart: Math.max(1, start - maxWin),
+      rangeNextStart: Math.min(end + 1, total),
+    };
+  }
+
   function hex(n) { return String(n).replace('#', ''); }
 
   g.PriceUtils = {
     toJalaali: toJalaali, jalaliShort: jalaliShort, jalaliLong: jalaliLong, jalaliYear: jalaliYear,
+    jalaliSeason: jalaliSeason, seasonalTemplateId: seasonalTemplateId,
+    SEASON_NAMES: SEASON_NAMES, SEASON_THEMES: SEASON_THEMES,
     J_MONTHS: J_MONTHS, faDigits: faDigits, enDigits: enDigits,
     CURRENCIES: CURRENCIES, fmtPrice: fmtPrice, fmtPriceShort: fmtPriceShort,
+    pageWindowState: pageWindowState, PAGENAV_MAX: PAGENAV_MAX,
     hex: hex,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

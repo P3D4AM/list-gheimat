@@ -19,6 +19,7 @@ import (
         "path/filepath"
         "strings"
         "testing"
+        "time"
 )
 
 var testLogger = log.New(io.Discard, "", 0)
@@ -351,11 +352,16 @@ func TestValidateStateV2Whitelists(t *testing.T) {
         if !ok {
                 t.Fatalf("state معتبر رد شد")
         }
-        if st.Settings.Template != "nowruz" {
-                t.Fatalf("شناسهٔ تم ناامن باید به پیش‌فرض برگردد: %q", st.Settings.Template)
+        /* v1.4.0: سقوط امن تم = فصل جاری (تقویم شمسی) — هم‌ارز JS */
+        if st.Settings.Template != seasonalTemplateNow() {
+                t.Fatalf("شناسهٔ تم ناامن باید به فصل جاری برگردد: %q (انتظار %q)", st.Settings.Template, seasonalTemplateNow())
         }
-        if st.Settings.Format != "a4p" {
-                t.Fatalf("قالب‌بندی نامعتبر باید به a4p برگردد: %q", st.Settings.Format)
+        /* بدون پرچم mobile و قالب‌بندی نامعتبر → پیش‌فرض جدید لیست: mobile95 */
+        if st.Settings.Format != "mobile95" {
+                t.Fatalf("قالب‌بندی نامعتبر بدون پرچم mobile → mobile95: %q", st.Settings.Format)
+        }
+        if !st.Settings.Mobile {
+                t.Fatalf("فرمت موبایل 9:19.5 باید پرچم mirror را روشن کند")
         }
         if st.Settings.Layout != "editorial" {
                 t.Fatalf("layout=editorial باید پذبرده شود: %q", st.Settings.Layout)
@@ -1196,4 +1202,135 @@ func TestForeignKeyEnforced(t *testing.T) {
                 t.Fatalf("درج سالم نباید خطا بدهد: %v", err)
         }
         var _ = sql.ErrNoRows
+}
+
+/* ================= v1.4.0 — تقویم شمسی + تم فصلی + فرمت mobile95 ================= */
+
+/* مرجع: همان تبدیل‌های تست واحد JS (utils.js — jalaali-js/MIT) */
+func TestJalaliYMD(t *testing.T) {
+	cases := []struct {
+		gy, gm, gd int
+		jy, jm, jd int
+	}{
+		{2025, 3, 21, 1404, 1, 1},   // نوروز
+		{2025, 6, 21, 1404, 3, 31},  // آخر خرداد (روز آخر بهار)
+		{2026, 7, 2, 1405, 4, 11},   // تیر
+		{2025, 9, 23, 1404, 7, 1},   // اول مهر
+		{2026, 12, 12, 1405, 9, 21}, // ۲۱ آذر (روز آخر پاییز)
+		{2025, 12, 22, 1404, 10, 1}, // اول دی
+	}
+	for _, c := range cases {
+		tm := time.Date(c.gy, time.Month(c.gm), c.gd, 12, 0, 0, 0, time.Local)
+		jy, jm, jd := jalaliYMD(tm)
+		if jy != c.jy || jm != c.jm || jd != c.jd {
+			t.Fatalf("%04d-%02d-%02d → %d/%d/%d (انتظار %d/%d/%d)", c.gy, c.gm, c.gd, jy, jm, jd, c.jy, c.jm, c.jd)
+		}
+	}
+}
+
+/* فصل شمسی: بازه‌های مأموریت (۱ فروردین–۳۰ خرداد و …) */
+func TestSeasonalTemplateFor(t *testing.T) {
+	cases := []struct {
+		gy, gm, gd int
+		want       string
+	}{
+		{2025, 3, 21, "spring"},
+		{2025, 6, 21, "spring"},
+		{2026, 7, 2, "summer"},
+		{2025, 9, 23, "autumn"},
+		{2026, 12, 12, "autumn"},
+		{2025, 12, 22, "winter"},
+	}
+	for _, c := range cases {
+		tm := time.Date(c.gy, time.Month(c.gm), c.gd, 12, 0, 0, 0, time.Local)
+		if got := seasonalTemplateFor(tm); got != c.want {
+			t.Fatalf("%04d-%02d-%02d → %q (انتظار %q)", c.gy, c.gm, c.gd, got, c.want)
+		}
+	}
+}
+
+/* چهار قالب‌بندی مستقل: mobile95 حفظ می‌شود + mirror + استقلال themeConfig */
+func TestValidateFormatsV14(t *testing.T) {
+	raw := func(extra map[string]interface{}) map[string]interface{} {
+		base := map[string]interface{}{
+			"company": map[string]interface{}{"name": "ت"},
+			"settings": map[string]interface{}{
+				"template": "yalda-night", "format": "mobile95",
+			},
+			"categories": []interface{}{},
+			"products":   []interface{}{map[string]interface{}{"name": "P"}},
+		}
+		for k, v := range extra {
+			base["settings"].(map[string]interface{})[k] = v
+		}
+		return base
+	}
+	st, _, ok := ValidateState(raw(nil))
+	if !ok || st.Settings.Format != "mobile95" || !st.Settings.Mobile {
+		t.Fatalf("mobile95 باید حفظ و mirror روشن شود: %+v", st.Settings)
+	}
+	if st.Settings.Template != "yalda-night" {
+		t.Fatalf("تم ذخیره‌شده باید دست‌نخورده بماند: %q", st.Settings.Template)
+	}
+	/* legacy: mobile=true → 9:16 */
+	st2, _, ok2 := ValidateState(raw(map[string]interface{}{"format": nil, "mobile": true}))
+	if !ok2 || st2.Settings.Format != "mobile" {
+		t.Fatalf("legacy mobile=true → 9:16: %+v", st2.Settings)
+	}
+	/* legacy: mobile=false → a4p */
+	st3, _, ok3 := ValidateState(raw(map[string]interface{}{"format": nil, "mobile": false}))
+	if !ok3 || st3.Settings.Format != "a4p" || st3.Settings.Mobile {
+		t.Fatalf("legacy mobile=false → a4p: %+v", st3.Settings)
+	}
+	/* themeConfig با اسلات mobile95 و mobile و a4p مستقل — رفت‌وبرگشت کامل */
+	rawCfg := raw(map[string]interface{}{
+		"themeConfig": map[string]interface{}{
+			"nowruz": map[string]interface{}{
+				"mobile95": map[string]interface{}{"bg": map[string]interface{}{"opacity": 0.31}},
+				"mobile":   map[string]interface{}{"bg": map[string]interface{}{"opacity": 0.83}},
+				"a4p":      map[string]interface{}{"bg": map[string]interface{}{"opacity": 0.55}},
+				"a9":       map[string]interface{}{"bg": map[string]interface{}{"opacity": 0.2}}, // ناشناخته → حذف
+			},
+		},
+	})
+	st4, _, ok4 := ValidateState(rawCfg)
+	if !ok4 {
+		t.Fatal("state با themeConfig چهارقالبی رد شد")
+	}
+	tc := st4.Settings.ThemeConfig["nowruz"]
+	if tc["mobile95"]["bg"].(map[string]interface{})["opacity"] != 0.31 ||
+		tc["mobile"]["bg"].(map[string]interface{})["opacity"] != 0.83 ||
+		tc["a4p"]["bg"].(map[string]interface{})["opacity"] != 0.55 {
+		t.Fatalf("استقلال سه فرمت خراب است: %+v", tc)
+	}
+	if _, exists := tc["a9"]; exists {
+		t.Fatal("قالب‌بندی ناشناخته باید حذف شود")
+	}
+	/* پس‌زمینهٔ سفارشی برای mobile95 */
+	st5, _, ok5 := ValidateState(raw(map[string]interface{}{
+		"backgrounds": map[string]interface{}{
+			"nowruz": map[string]interface{}{"mobile95": dataURL(png1x1())},
+		},
+	}))
+	if !ok5 || st5.Settings.Backgrounds["nowruz"]["mobile95"] == "" {
+		t.Fatalf("پس‌زمینهٔ mobile95 باید حفظ شود: %+v", st5.Settings.Backgrounds)
+	}
+}
+
+/* لیست جدید بدون هیچ تنظیمات → تم فصل جاری + mobile95 (هم‌ارز blankState در JS) */
+func TestNewListDefaultsV14(t *testing.T) {
+	st, _, ok := ValidateState(map[string]interface{}{
+		"company":    map[string]interface{}{"name": "جدید"},
+		"categories": []interface{}{},
+		"products":   []interface{}{},
+	})
+	if !ok {
+		t.Fatal("state خالی رد شد")
+	}
+	if st.Settings.Template != seasonalTemplateNow() {
+		t.Fatalf("لیست جدید باید تم فصل جاری بگیرد: %q (انتظار %q)", st.Settings.Template, seasonalTemplateNow())
+	}
+	if st.Settings.Format != "mobile95" {
+		t.Fatalf("لیست جدید باید با mobile95 شروع شود: %q", st.Settings.Format)
+	}
 }

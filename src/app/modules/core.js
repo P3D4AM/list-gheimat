@@ -61,11 +61,16 @@ function icon(name, size) {
 function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 
 function blankState() {
+  /* v1.4.0 (Section ۵ و ۷): لیست جدید از تم فصل جاری (تقویم شمسی) و
+   * قالب‌بندی موبایل 9:19.5 (پیش‌فرض موبایل جدید) شروع می‌شود. لیست‌های
+   * ذخیره‌شده هرگز از این مسیر بازنویسی نمی‌شوند — فقط ساخت لیست تازه. */
+  var U2 = window.PriceUtils, T2 = window.LGTemplates;
+  var tplId = (U2 && U2.seasonalTemplateId) ? (U2.seasonalTemplateId(T2 ? T2.get : null) || 'nowruz') : 'nowruz';
   return {
     v: 3,
     company: { name: '', logo: '', tagline: '', phone: '', mobile: '', email: '', website: '', instagram: '', telegram: '', address: '' },
-    settings: { currency: 'toman', layout: 'table', docTitle: 'لیست قیمت محصولات', mobile: false,
-      template: 'nowruz', format: 'a4p', backgrounds: {}, themeConfig: {},
+    settings: { currency: 'toman', layout: 'table', docTitle: 'لیست قیمت محصولات', mobile: true,
+      template: tplId, format: 'mobile95', backgrounds: {}, themeConfig: {},
       preview: { fontScale: 1, density: 1, contentPad: 1, showBrand: true, showWarranty: true, showUnit: true, showCode: false, showImages: true, showDate: true, currencyWord: true, promo: '' } },
     categories: [],
     products: [],

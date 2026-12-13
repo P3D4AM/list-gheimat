@@ -57,6 +57,9 @@ python3 tests/regression/test_app_full.py || FAIL=1
 step '۸) تست ویژگی‌ها (موبایل/سبک‌ها/جدول)'
 python3 tests/regression/test_features.py || FAIL=1
 
+step '۸.۵) تست‌های پذیرش v1.4.0 (پنل کناری/صفحه‌بندی ۲۰تایی/9:19.5/فصلی/Thumbnail)'
+python3 tests/regression/test_v14.py || FAIL=1
+
 step '۹) تست پروتکل file:// (خروجی تک‌فایلی بدون سرور)'
 python3 tests/regression/test_file_protocol.py "$REPO/list-gheimat.html" || FAIL=1
 

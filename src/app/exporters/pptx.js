@@ -417,8 +417,10 @@
   function build(pptx, state, ctx) {
     var T = ctx.theme || (ctx.template ? ctx.template.palette : null);
     var style = ctx.style || 'modern';
-    /* سه قالب‌بندی مستقل: عمودی/موبایل → اسلایدهای عمودی هم‌اندازهٔ همان فرمت */
+    /* قالب‌بندی‌های مستقل: موبایل/عمودی → اسلایدهای عمودی هم‌اندازهٔ همان فرمت
+     * (9:19.5 → ۵×۱۰٫۸۳ اینچ ؛ 9:16 → ۵×۸٫۸۹ اینچ — buildMobile با kH مقیاس می‌دهد) */
     var fmt = ctx.format || (ctx.mobile ? 'mobile' : 'a4l');
+    if (fmt === 'mobile95') return buildMobile(pptx, state, ctx, 5, 10.83);   /* 9:19.5 */
     if (fmt === 'mobile') return buildMobile(pptx, state, ctx, 5, 8.89);      /* 9:16 */
     if (fmt === 'a4p') return buildMobile(pptx, state, ctx, 8.27, 11.69);     /* A4 عمودی */
     var C = ctx.palette ? paletteColors(ctx.palette) : styleColors(T, style);

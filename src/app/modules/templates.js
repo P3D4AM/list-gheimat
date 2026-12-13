@@ -42,16 +42,25 @@ var FORMATS = {
     w: 1123, h: 794, rw: 3508, rh: 2480,
     pt: 841.89, ptH: 595.28, ratio: 'a4l',
   },
+  /* دو فرمت موبایل مستقل (v1.4.0 — Section ۵): 9:19.5 پیش‌فرض موبایل،
+   * 9:16 برای گوشی‌های قدیمی‌تر؛ تنظیمات/مناطق/خروجی هرکدام جدا است. */
+  mobile95: {
+    key: 'mobile95', name: 'موبایل (۹:۱۹٫۵)', sub: '۱۴۴۰×۳۱۲۰ پیکسل',
+    w: 432, h: 936, rw: 1440, rh: 3120,
+    pt: 324, ptH: 702, ratio: 'mob',
+  },
   mobile: {
     key: 'mobile', name: 'موبایل (۹:۱۶)', sub: '۱۴۴۰×۲۵۶۰ پیکسل',
     w: 432, h: 768, rw: 1440, rh: 2560,
     pt: 324, ptH: 576, ratio: 'mob',
   },
 };
-var FORMAT_KEYS = ['a4p', 'a4l', 'mobile'];
+var FORMAT_KEYS = ['a4p', 'a4l', 'mobile95', 'mobile'];
 
 function fmt(key) { return FORMATS[key] || FORMATS.a4p; }
 function exportScale(key) { var f = fmt(key); return f.rw / f.w; } /* ضریب رندر خروجی */
+/* آیا این قالب‌بندی از خانوادهٔ موبایل است؟ (ردیف کارتی/تایپ درشت/اسلاید عمودی) */
+function isMobileFormat(key) { return key === 'mobile' || key === 'mobile95'; }
 
 /* ============ ۲) مناطق امن محتوا ============ */
 /* مختصات نسبی ۰..۱؛ مستقل از رزولوشن. هر قالب‌بندی مجموعهٔ خودش را دارد.
@@ -73,6 +82,15 @@ var DEFAULT_REGIONS = {
     content: R(0.048, 0.245, 0.904, 0.645),
     promo: R(0.05, 0.90, 0.90, 0.04),
     footer: R(0.05, 0.942, 0.90, 0.05),
+  },
+  mobile95: {
+    /* صفحهٔ بلندتر (۹:۱۹٫۵): سرصفحه همان، بلوک محتوا بلندتر (محصولات بیشتر در هر صفحه)،
+     * پانویس چسبیده به پایین — نسبت ۴۳۲×۹۳۶ = ۹:۱۹٫۵ دقیق (بدون کشیدگی) */
+    logo: R(0.075, 0.042, 0.85, 0.105),
+    meta: R(0.075, 0.155, 0.85, 0.055),
+    content: R(0.07, 0.225, 0.86, 0.68),
+    promo: R(0.075, 0.915, 0.85, 0.04),
+    footer: R(0.075, 0.956, 0.85, 0.042),
   },
   mobile: {
     logo: R(0.075, 0.048, 0.85, 0.115),
@@ -245,12 +263,12 @@ var TEMPLATES = [];
     palette: st.palette,
     fonts: { scale: 1, headScale: 1.06, priceScale: 1.04 },
     spacing: { blockGap: 14, lineGap: 8, radius: 12 },
-    cards: { perRow: { a4p: 3, a4l: 4, mobile: 1 }, imgRatio: 2 / 1 },
+    cards: { perRow: { a4p: 3, a4l: 4, mobile95: 1, mobile: 1 }, imgRatio: 2 / 1 },
     pagination: { keepTitleWithFirst: true, repeatTableHead: true, minFill: 0.35 },
     effects: { shadows: true },
     regions: null,
-    defaults: { base: st.base, a4l: null, mobile: st.mobile || null },
-    compat: { appMin: '1.3.0' },
+    defaults: { base: st.base, a4l: null, mobile: st.mobile || null, mobile95: st.mobile || null },
+    compat: { appMin: '1.4.0' },
   });
 });
 
@@ -264,12 +282,20 @@ function getTemplate(id) {
   return null;
 }
 function defaultTemplateId() {
-  /* نوروز = تم پیش‌فرض؛ اگر در Build نبود، اولین تم موجود */
+  /* v1.4.0 (Section ۷): تم پیش‌فرض = تم فصل جاری از تقویم شمسی (بهار/تابستان/پاییز/زمستان).
+   * این فقط برای «لیست جدید» یا لیستی بدون تم اختصاصی است؛ لیست‌های ذخیره‌شده
+   * همیشه تم ذخیره‌شدهٔ خودشان را بازیابی می‌کنند (validation مسیر مستقل دارد). */
+  var seasonal = (LG_G.PriceUtils && LG_G.PriceUtils.seasonalTemplateId)
+    ? LG_G.PriceUtils.seasonalTemplateId(getTemplate) : null;
+  if (seasonal && getTemplate(seasonal)) return seasonal;
   return getTemplate('nowruz') ? 'nowruz' : (TEMPLATES[0] ? TEMPLATES[0].id : '');
 }
 function safeTemplate(id) {
   var migrated = LG_G.LGThemeCfg ? LG_G.LGThemeCfg.migrateTemplateId(id) : id;
-  return getTemplate(migrated) || getTemplate(defaultTemplateId());
+  var t = getTemplate(migrated);
+  if (t) return t;
+  var def = getTemplate(defaultTemplateId());   /* فصل جاری → نوروز */
+  return def || TEMPLATES[0] || null;            /* سقوط امن نهایی (مخزن خالی) */
 }
 function safeLayoutFor(tpl, layout) {
   if (tpl && tpl.layouts && tpl.layouts.supported && tpl.layouts.supported.indexOf(layout) >= 0) return layout;
@@ -333,6 +359,7 @@ var LGTemplates = {
   FORMAT_KEYS: FORMAT_KEYS,
   fmt: fmt,
   exportScale: exportScale,
+  isMobileFormat: isMobileFormat,
   DEFAULT_REGIONS: DEFAULT_REGIONS,
   resolveRegions: resolveRegions,
   all: function () { return TEMPLATES.slice(); },
