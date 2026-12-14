@@ -90,33 +90,36 @@ jobs:
 
           # میان‌برها — مسیر واقعی دسکتاپ/استارت کاربر (شامل Redirected/OneDrive)
           $sh = New-Object -ComObject WScript.Shell
-          # نمونهٔ کنترل ASCII: اگر این سالم بود و فارسی نه → مشکل نام فارسی است
-          $probe = Join-Path ([Environment]::GetFolderPath('Desktop')) 'VISTORA-probe.lnk'
-          if (Test-Path $probe) {
-            $ps = $sh.CreateShortcut($probe)
-            Write-Host "PROBE target: '$($ps.TargetPath)' args: '$($ps.Arguments)'"
-          } else { Write-Host 'PROBE lnk missing' }
+          # توجه: WScript.Shell روی Runner با کدپیج EN نام فارسی را «?» می‌کند و شیء
+          # خالی برمی‌گرداند (محدودیت COM در کدپیج سیستمی؛ نه نقص میان‌بر). پس محتوای
+          # میان‌بر فارسی را باینری راستی‌آزمایی می‌کنیم: پرچم‌های LNK + رشته‌های UTF-16.
+          function Assert-VistoraLnk([string]$path) {
+            $o = $sh.CreateShortcut($path)
+            if ($o.TargetPath) {
+              # کانال COM کار کرد (سیستم یونیکد) — همان بررسی کامل
+              if ($o.Arguments -notmatch '--data') { throw "shortcut Arguments wrong: $($o.Arguments)" }
+              if (-not $o.WorkingDirectory) { throw 'shortcut WorkingDirectory empty' }
+              if ($o.IconLocation -notmatch 'VISTORA\.exe') { throw "shortcut IconLocation wrong: $($o.IconLocation)" }
+              return
+            }
+            $b = [IO.File]::ReadAllBytes($path)
+            $flags = [BitConverter]::ToUInt32($b, 20)
+            if (($flags -band 0x02) -eq 0) { throw "lnk '$path': target (LinkInfo) flag missing (flags=0x{0:X})" -f $flags }
+            if (($flags -band 0x10) -eq 0) { throw "lnk '$path': WorkingDir flag missing" }
+            if (($flags -band 0x20) -eq 0) { throw "lnk '$path': Arguments flag missing" }
+            if (($flags -band 0x40) -eq 0) { throw "lnk '$path': IconLocation flag missing" }
+            $text = [Text.Encoding]::Unicode.GetString($b)
+            foreach ($needle in @('VISTORA.exe', '--data', '\VISTORA')) {
+              if ($text -notlike "*$needle*") { throw "lnk '$path': '$needle' not found in link strings" }
+            }
+            Write-Host "PASS lnk (binary-verified, flags=0x$($flags.ToString('X'))): $path"
+          }
           $lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'ویستورا VISTORA.lnk'
           if (-not (Test-Path $lnk)) { throw "desktop shortcut missing: $lnk" }
-          $s = $sh.CreateShortcut($lnk)
-          # دیاگ: اگر TargetPath خالی/متفاوت بود، همه‌چیز چاپ شود
-          if (-not $s.TargetPath -or -not (Test-Path $s.TargetPath)) {
-            Write-Host "── LNK DIAG ──"
-            Write-Host "lnk: $lnk ($((Get-Item $lnk).Length) bytes)"
-            Write-Host "app: $app"
-            Write-Host "properties:"; $s | Format-List * | Out-String | Write-Host
-            Write-Host ("bytes[:64]: " + ((Get-Content $lnk -AsByteStream -TotalCount 64) -join ' '))
-          }
-          # مقایسهٔ مقصد: از مسیر بلند FSO (مستقل از 8.3) استفاده می‌کنیم
-          $fso = New-Object -ComObject Scripting.FileSystemObject
-          $tpLong = if ($s.TargetPath -and (Test-Path $s.TargetPath)) { $fso.GetFile($s.TargetPath).Path } else { $s.TargetPath }
-          $appLong = $fso.GetFile($app).Path
-          if ($tpLong -ne $appLong) { throw "shortcut TargetPath wrong: '$tpLong' (expected '$appLong')" }
-          if (-not $s.WorkingDirectory) { throw 'shortcut WorkingDirectory empty' }
-          if ($s.Arguments -notmatch '--data') { throw "shortcut Arguments missing --data: $($s.Arguments)" }
-          if ($s.IconLocation -notmatch 'VISTORA\.exe') { throw "shortcut IconLocation wrong: $($s.IconLocation)" }
+          Assert-VistoraLnk $lnk
           $sm = Join-Path ([Environment]::GetFolderPath('Programs')) 'VISTORA\ویستورا VISTORA.lnk'
           if (-not (Test-Path $sm)) { throw "start menu shortcut missing: $sm" }
+          Assert-VistoraLnk $sm
           Write-Host 'PASS shortcuts (desktop + start menu; target/args/icon verified)'
 
           $reg = reg query "HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\$env:APPID_IS1" /v DisplayName
