@@ -348,7 +348,13 @@ func main() {
                                 fmt.Fprintln(os.Stderr, "حذف کامل داده‌ها نیازمند تأیید است: --exit --purge-data --yes")
                                 os.Exit(1)
                         }
+                        /* ویندوز: فایلِ باز توسط خود این فرایند (engine.log) حذف نمی‌شود —
+                           اول ثبت می‌کنیم، بعد لاگ می‌بندیم و Data پاک می‌شود (کشف E2E ویندوز واقعی) */
                         app.Logf("حذف کامل پوشهٔ Data (درخواست صریح کاربر): %s", root)
+                        if app.LogFile != nil {
+                                _ = app.LogFile.Close()
+                                app.LogFile = nil
+                        }
                         if err := os.RemoveAll(root); err != nil {
                                 fmt.Fprintln(os.Stderr, "حذف Data ناموفق:", err)
                                 os.Exit(1)
