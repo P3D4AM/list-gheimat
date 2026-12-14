@@ -100,9 +100,10 @@ jobs:
             $b = [IO.File]::ReadAllBytes($path)
             $flags = [BitConverter]::ToUInt32($b, 20)
             if (($flags -band 0x02) -eq 0 -or ($flags -band 0x10) -eq 0 -or ($flags -band 0x20) -eq 0 -or ($flags -band 0x40) -eq 0) { throw "lnk flags incomplete: 0x$($flags.ToString('X'))" }
-            $text = [Text.Encoding]::Unicode.GetString($b)
+            $text16 = [Text.Encoding]::Unicode.GetString($b)
+            $textA = [Text.Encoding]::ASCII.GetString($b)
             foreach ($needle in @('VISTORA.exe', '--data')) {
-              if ($text -notlike "*$needle*") { throw "lnk '$path': '$needle' not found" }
+              if ($text16 -notlike "*$needle*" -and $textA -notlike "*$needle*") { throw "lnk '$path': '$needle' not found" }
             }
           }
           $lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'ویستورا VISTORA.lnk'

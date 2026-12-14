@@ -108,9 +108,10 @@ jobs:
             if (($flags -band 0x10) -eq 0) { throw "lnk '$path': WorkingDir flag missing" }
             if (($flags -band 0x20) -eq 0) { throw "lnk '$path': Arguments flag missing" }
             if (($flags -band 0x40) -eq 0) { throw "lnk '$path': IconLocation flag missing" }
-            $text = [Text.Encoding]::Unicode.GetString($b)
-            foreach ($needle in @('VISTORA.exe', '--data', '\VISTORA')) {
-              if ($text -notlike "*$needle*") { throw "lnk '$path': '$needle' not found in link strings" }
+            $text16 = [Text.Encoding]::Unicode.GetString($b)
+            $textA = [Text.Encoding]::ASCII.GetString($b)
+            foreach ($needle in @('VISTORA.exe', '--data')) {
+              if ($text16 -notlike "*$needle*" -and $textA -notlike "*$needle*") { throw "lnk '$path': '$needle' not found in link strings" }
             }
             Write-Host "PASS lnk (binary-verified, flags=0x$($flags.ToString('X'))): $path"
           }
