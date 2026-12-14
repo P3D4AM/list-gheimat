@@ -79,8 +79,10 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $dir = Join-Path $env:RUNNER_TEMP 'vsA'
           $setup = "$PWD\dist\VISTORA-Setup-win64-v$env:APPVER.exe"
-          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"" -Wait -PassThru
+          $logFile = "$env:RUNNER_TEMP\inno-install-a.log"
+          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"",'/LOG',"`"$logFile`"" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "setup exited $($p.ExitCode)" }
+          if (Test-Path $logFile) { Write-Host '── install log (icons/files) ──'; Select-String -Path $logFile -Pattern 'icon|Icon|lnk|VISTORA.lnk|Create' | Select-Object -First 30 | ForEach-Object { Write-Host $_.Line } }
           $app = Join-Path $dir 'VISTORA\VISTORA.exe'
           if (-not (Test-Path $app)) { throw 'install: EXE missing' }
           if (-not (Test-Path (Join-Path $dir 'VISTORA\install.marker'))) { throw 'install: install.marker missing' }
