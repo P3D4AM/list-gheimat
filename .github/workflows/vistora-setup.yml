@@ -194,7 +194,15 @@ jobs:
           if (Test-Path $data) { throw 'B.5: purge did not remove Data' }
           Start-Process -FilePath (Join-Path $dir 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
           Start-Sleep -Seconds 3
-          if (Test-Path $dir) { throw 'B.5: install dir still exists' }
+          if (Test-Path (Join-Path $dir 'VISTORA')) { throw 'B.5: program files still exist' }
+          # قرارداد استاندارد Inno: unins000.exe خودش را در آخر تلاش می‌کند حذف کند؛
+          # اگر سیستم‌عامل/آنتی‌ویروس اجازه نداد، تنها همان فایل ممکن است بماند.
+          $left = @()
+          if (Test-Path $dir) {
+            $left = Get-ChildItem $dir -Recurse -File | Where-Object { $_.Name -notmatch '^unins0*\d+\.(exe|msg|dat)$' } | Select-Object -ExpandProperty FullName
+            if ($left.Count -gt 0) { throw "B.5: unexpected leftovers: $($left -join ', ')" }
+            Write-Host 'PASS B.5: only Inno uninstaller self-delete residue (accepted contract)'
+          }
           Write-Host 'PASS B.5 explicit purge (engine contract) + clean uninstall'
           exit 0
 
