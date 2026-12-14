@@ -727,10 +727,25 @@ func requestEngineExit(root string, lg *log.Logger) {
         req.Header.Set("X-LG-Token", l.Token)
         resp, err := (&http.Client{Timeout: 6 * time.Second}).Do(req)
         if err != nil || resp.StatusCode != http.StatusOK {
+                /* قفل کهنه (موتور کرش/کشته‌شده): اگر پورت هم مرده است، موتور در حال اجرا
+                   نیست — خروج موفق ادامه می‌دهد تا عملیات پس از --exit (مثل --purge-data)
+                   انجام شود؛ خروج 1 فقط برای موتورِ زندهٔ پاسخ‌نگو. */
+                portAlive := false
+                if c, derr := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", l.Port), 700*time.Millisecond); derr == nil {
+                        c.Close()
+                        portAlive = true
+                }
+                if !portAlive {
+                        fmt.Println("موتوری در حال اجرا نیست (فایل قفل قدیمی است) — ادامهٔ عملیات.")
+                        if lg != nil {
+                                lg.Printf("--exit: قفل کهنه (pid=%d, port=%d مرده) — نادیده گرفته شد", l.PID, l.Port)
+                        }
+                        return
+                }
                 if lg != nil {
                         lg.Printf("درخواست خاموشی ناموفق: %v", err)
                 }
-                fmt.Fprintln(os.Stderr, "درخواست خاموشی ناموفق بود — موتور شاید همین حالا بسته شده است.")
+                fmt.Fprintln(os.Stderr, "درخواست خاموشی ناموفق بود — موتور در حال اجراست و پاسخ نمی‌دهد.")
                 if resp != nil {
                         resp.Body.Close()
                 }
