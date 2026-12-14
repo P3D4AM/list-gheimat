@@ -90,6 +90,12 @@ jobs:
 
           # میان‌برها — مسیر واقعی دسکتاپ/استارت کاربر (شامل Redirected/OneDrive)
           $sh = New-Object -ComObject WScript.Shell
+          # نمونهٔ کنترل ASCII: اگر این سالم بود و فارسی نه → مشکل نام فارسی است
+          $probe = Join-Path ([Environment]::GetFolderPath('Desktop')) 'VISTORA-probe.lnk'
+          if (Test-Path $probe) {
+            $ps = $sh.CreateShortcut($probe)
+            Write-Host "PROBE target: '$($ps.TargetPath)' args: '$($ps.Arguments)'"
+          } else { Write-Host 'PROBE lnk missing' }
           $lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'ویستورا VISTORA.lnk'
           if (-not (Test-Path $lnk)) { throw "desktop shortcut missing: $lnk" }
           $s = $sh.CreateShortcut($lnk)

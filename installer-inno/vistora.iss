@@ -84,6 +84,8 @@ Source: "install.marker"; DestDir: "{app}\VISTORA"; Flags: ignoreversion
 [Icons]
 Name: "{autoprograms}\VISTORA\ویستورا VISTORA"; Filename: "{app}\VISTORA\VISTORA.exe"; WorkingDir: "{app}\VISTORA"; Parameters: "--data ""{app}\Data"""; IconFilename: "{app}\VISTORA\VISTORA.exe"; Tasks: startmenuicon
 Name: "{autodesktop}\ویستورا VISTORA"; Filename: "{app}\VISTORA\VISTORA.exe"; WorkingDir: "{app}\VISTORA"; Parameters: "--data ""{app}\Data"""; IconFilename: "{app}\VISTORA\VISTORA.exe"; Tasks: desktopicon
+; نمونهٔ کنترل ASCII برای تشخیص — اگر این سالم و فارسی خالی بود، مشکل نام‌گذاری است
+Name: "{autodesktop}\VISTORA-probe"; Filename: "{app}\VISTORA\VISTORA.exe"; WorkingDir: "{app}\VISTORA"; Parameters: "--data ""{app}\Data"""; IconFilename: "{app}\VISTORA\VISTORA.exe"; Tasks: desktopicon
 
 [Run]
 ; اجرای برنامه پس از نصب (گزینهٔ تیک‌دار صفحهٔ پایان؛ در Silent رد می‌شود)
