@@ -449,7 +449,7 @@ end;
     'HELPER_FAILED: …'    خطای عملیات (پیام موتور)
     'HELPER_LAUNCH_FAILED_n'  اجرای Helper ممکن نشد
     'HELPER_EXTRACT_FAILED'   استخراج پیلود به پوشهٔ موقت شکست خورد }
-function RunElevatedServiceOp(action, dataRoot: String): String;
+function RunElevatedServiceOp(action, dataRoot, extraArgs: String): String;
 var
   h: Longint;
   opID, resFile, body, errText, exe: String;
@@ -476,7 +476,7 @@ begin
   DeleteFile(resFile); { نتیجهٔ کهنه با همان شناسه نباید خوانده شود }
   LogStep('Helper Elevated: --service-op ' + action + ' [UAC-HELPER id=' + opID + ']');
   h := ShellExecuteWForElev(0, 'runas', exe,
-    '--service-op ' + action + ' --data "' + dataRoot + '" --op-id ' + opID,
+    '--service-op ' + action + ' --data "' + dataRoot + '"' + extraArgs + ' --op-id ' + opID,
     ExpandConstant('{tmp}'), SW_HIDE);
   if h <= 32 then begin
     if h = SE_ERR_ACCESSDENIED then
@@ -511,6 +511,8 @@ begin
 end;
 
 { ---------- (2.1.2 PHASE 1) توقف ایمن ۹-گامی سرویس ----------
+  (dataRoot = Data همان نصبی که سرویس به آن تعلق دارد؛ Helper Elevated
+   مالکیت را با همین ریشه راستی‌آزمایی می‌کند)
   ۱) وجود سرویس از sc query              ۲) مالکیت: ImagePath داخل ریشهٔ نصب
   ۳) ثبت وضعیت (WasRunning + StartType)
   ۴) مسیر سریع: از قبل STOPPED
@@ -519,7 +521,7 @@ end;
   ۷) نرسید → Helper Elevated با UAC کنترل‌شده (خودِ EXE محصول؛ فقط سرویس)
   ۸) لغو UAC → لغو کل نصب؛ هیچ فایلی تغییر نکرده است
   ۹) تأیید نهایی STOPPED — وگرنه نصب شروع نمی‌شود (بدون Kill کورکورانه) }
-function StopServiceGracefully(): Boolean;
+function StopServiceGracefully(dataRoot: String): Boolean;
 var
   tries: Integer;
   r: String;
@@ -548,7 +550,7 @@ begin
      (DACL پیش‌فرض سرویس فقط به Administrators اجازهٔ توقف می‌دهد) →
      Helper Elevated: فقط همین عملیات سرویس، با پنجرهٔ UAC واقعی }
   LogStep('توقف در زمینهٔ کاربر نرسید → Helper Elevated (UAC) [SVC-UAC]');
-  r := RunElevatedServiceOp('stop-setup', AppDataRoot());
+  r := RunElevatedServiceOp('stop-setup', dataRoot, '');
   if r = '' then begin
     { ۹) راستی‌آزمایی مستقل نصاب }
     if ServiceStateIs('STOPPED') then begin
@@ -581,6 +583,11 @@ var
   UpgStateActive: Boolean;         // در این اجرا ژورنال نوشته شده است
   UpgInheritedSvcRunning: Boolean; // سرویس پیش از ارتقای ناتمامِ قبلی فعال بود
   UpgRecoveryNote: String;         // توضیح بازیابی ارتقای ناتمام (برای لاگ)
+  PathChangeConfirmed: Boolean;    // (PHASE 3) کاربر جابه‌جایی مسیر را صریحاً تأیید کرد
+  OldSvcOurs: Boolean;             // (PHASE 3) سرویسِ متعلق به نصب قدیم (مسیر دیگر)
+  OldSvcWasRunning: Boolean;       // (PHASE 3) آن سرویس فعال بود
+  OldSvcStartType: String;         // (PHASE 3) نوع شروع همان سرویس (پس از بازثبت حفظ می‌شود)
+  OldSvcReregOK: Boolean;          // (PHASE 3) بازثبت سرویس به مسیر جدید موفق بود
 
 function CreateMutexW(lpMutexAttributes: Longint; bInitialOwner: Boolean;
   lpName: String): Longint;
@@ -653,6 +660,67 @@ begin
   UpgStateActive := False;
 end;
 
+{ ---------- (2.1.2 PHASE 3) تناقض مسیر نصب + سرویس نصب قدیم ---------- }
+
+function ServiceImagePathFromReg(): String;
+var
+  img: String;
+begin
+  Result := '';
+  if RegQueryStringValue(HKLM, SvcRegKey, 'ImagePath', img) then
+    Result := img;
+end;
+
+{ آیا path داخل root است (مقایسهٔ بدون بزرگی/کوچکی + جداکنندهٔ انتهایی) }
+function PathIsUnder(path, root: String): Boolean;
+begin
+  Result := (root <> '') and
+    (Pos(Lowercase(RemoveBackslash(root)) + '\', Lowercase(path) + '\') > 0);
+end;
+
+{ سرویسِ متعلق به نصب قبلی در «مسیر دیگر» — نه نصب جاری (SvcOurs) و نه
+  بیگانه. تغییر مسیر بدون مدیریت این سرویس = سرویسِ ناشکسته به EXE حذف‌شده }
+procedure DetectOldRootService();
+var
+  img: String;
+begin
+  OldSvcOurs := False;
+  OldSvcWasRunning := False;
+  if PrevVistoraRoot = '' then Exit;
+  if SvcOurs then Exit; { سرویس از قبل به همین مسیر تعلق دارد }
+  img := ServiceImagePathFromReg();
+  if img = '' then Exit;
+  if not PathIsUnder(img, PrevVistoraRoot) then Exit;
+  OldSvcOurs := True;
+  OldSvcWasRunning := ServiceStateIs('RUNNING') or ServiceStateIs('STOP_PENDING');
+  OldSvcStartType := ServiceStartTypeFromReg();
+  if OldSvcWasRunning then
+    LogStep('سرویس VISTORA به نصب قبلی اشاره می‌کند و فعال است — بازثبت در مسیر جدید لازم است [SVC-OLD-RUNNING]')
+  else
+    LogStep('سرویس VISTORA به نصب قبلی اشاره می‌کند (متوقف) — بازثبت در مسیر جدید لازم است [SVC-OLD-STOPPED]');
+end;
+
+{ تأیید صریح جابه‌جایی مسیر نصب — بدون تأیید، هیچ جابه‌جایی‌ای انجام نمی‌شود.
+  در حالت Silent: لغو نصب (جابه‌جایی بی‌صدا ممنوع — سیاست ایمنی) }
+function ConfirmPathChange(): Boolean;
+begin
+  Result := False;
+  if SetupIsSilent() then begin
+    LogStep('خطا: تغییر مسیر نصب در حالت Silent پشتیبانی نمی‌شود — نصب لغو شد (بدون هیچ تغییر)');
+    Exit;
+  end;
+  Result := MsgBox('مسیر نصب انتخاب‌شده با مسیر نصب قبلی متفاوت است!' + #13#10#13#10 +
+    'نصب قبلی: ' + PrevVistoraRoot + #13#10 +
+    'مسیر جدید: ' + ExpandConstant('{app}') + #13#10#13#10 +
+    'در صورت ادامه:' + #13#10 +
+    '• داده‌های مسیر قبلی به مسیر جدید منتقل و صحت‌سنجی می‌شوند' + #13#10 +
+    '• نصب قبلی پس از تأیید صحت، حذف می‌شود' + #13#10 +
+    '• سرویس VISTORA (در صورت وجود) به مسیر جدید بازثبت می‌شود (پنجرهٔ تأیید مدیر)' + #13#10#13#10 +
+    'ادامه در مسیر جدید؟' + #13#10 +
+    'برای ارتقا در همان مسیر قبلی، «نه» را بزنید و در ویزارد مسیر قبلی را انتخاب کنید.',
+    mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
+end;
+
 { بازگردانی EXE قبلی از .previous — سطح «فایل»، مستقل از Rollback داده }
 function RestoreExeBackup(): Boolean;
 var
@@ -693,7 +761,7 @@ begin
     if ServiceStateIs('STOPPED') then break;
   end;
   if not Result then begin
-    r := RunElevatedServiceOp('start-setup', AppDataRoot());
+    r := RunElevatedServiceOp('start-setup', AppDataRoot(), '');
     if (r = '') and ServiceStateIs('RUNNING') then Result := True;
   end;
   if Result then
@@ -956,6 +1024,11 @@ begin
   ExeBackupPath := '';
   InstallSucceeded := False;
   UpgStateActive := False;
+  PathChangeConfirmed := False;
+  OldSvcOurs := False;
+  OldSvcWasRunning := False;
+  OldSvcStartType := '';
+  OldSvcReregOK := False;
   if LogLines = nil then LogLines := TStringList.Create();
 
   LogStep('=== VISTORA Setup {#VistoraVer} — شروع ===');
@@ -967,6 +1040,13 @@ begin
   DetectInstallState();
   { (2.1.2 PHASE 2) بازیابی ارتقای ناتمامِ اجرای قبلی (پیش از هر تغییر) }
   UpgradeRecoveryIfNeeded();
+  { (2.1.2 PHASE 3) نصبِ یتیم: EXE در مسیر هدف هست ولی رجیستری نصبی ثبت
+    نکرده (حذف ناقص/کپی دستی). رفتار ایمن = تعمیر (پشتیبان + ژورنال ارتقا)،
+    نه نصب پاک بی‌خبر }
+  if (not PrevDetected) and (InstallKind = 'fresh') and FileExists(exe) then begin
+    InstallKind := 'repair';
+    LogStep('هشدار: برنامهٔ ثبت‌نشده در مسیر هدف پیدا شد (نصب یتیم) — حالت تعمیر: پشتیبان داده + مسیر ارتقا فعال');
+  end;
   if PrevDetected then
     LogStep('وضعیت نصب: ' + InstallKind + ' (نسخهٔ نصب‌شده: ' + PrevVersion + ')')
   else
@@ -986,7 +1066,7 @@ begin
   if InstallKind <> 'fresh' then
     UpgradeStateWrite('PRECHECK');
   if SvcOurs and SvcWasRunning then begin
-    if not StopServiceGracefully() then begin
+    if not StopServiceGracefully(AppDataRoot()) then begin
       if ServiceStateIs('STOPPED') then
         LogStep('سرویس در مهلت متوقف شد')
       else begin
@@ -1016,6 +1096,32 @@ begin
     PrevVistoraRoot := RemoveBackslash(PrevVistoraRoot);
   if (PrevVistoraRoot <> '') and DirExists(PrevVistoraRoot) and
      (Lowercase(PrevVistoraRoot) <> Lowercase(RemoveBackslash(ExpandConstant('{app}')))) then begin
+    { (2.1.2 PHASE 3) تناقض مسیر: تأیید صریح کاربر پیش از هر جابه‌جایی.
+      بدون تأیید = لغو کل نصب بدون هیچ تغییری (سیاست ایمنی) }
+    DetectOldRootService();
+    if not ConfirmPathChange() then begin
+      Result := 'تغییر مسیر نصب لغو شد.' + #13#10 +
+        'هیچ فایل یا داده‌ای تغییر نکرده است.' + #13#10 +
+        'برای ارتقا، نصب را دوباره اجرا و مسیر نصب قبلی (' + PrevVistoraRoot + ') را انتخاب کنید.';
+      LogStep('خطا: تأیید تغییر مسیر داده نشد — نصب بدون هیچ تغییری لغو شد [PATH-CHANGE-DENIED]');
+      UpgradeAbortAndRestore();
+      Exit;
+    end;
+    PathChangeConfirmed := True;
+    { (2.1.2 PHASE 3) توقف سرویسِ نصب قدیم پیش از جابه‌جایی — همان توقف
+      ۹-گامی؛ Helper Elevated با Data مسیر قدیم (اعتبارسنجی مالکیت درستی) }
+    if OldSvcOurs and OldSvcWasRunning then begin
+      if not StopServiceGracefully(PrevVistoraRoot + '\Data') then begin
+        if not ServiceStateIs('STOPPED') then begin
+          Result := 'سرویس نصب قبلی (مسیر قدیم) متوقف نشد.' + #13#10 +
+            'برای حفاظت از داده‌ها، نصب شروع نمی‌شود و هیچ فایلی تغییر نکرده است.' + #13#10 +
+            'سرویس را از services.msc دستی متوقف کنید و دوباره تلاش کنید.';
+          LogStep('خطا: توقف سرویس نصب قدیم ناموفق — نصب لغو شد');
+          UpgradeAbortAndRestore();
+          Exit;
+        end;
+      end;
+    end;
     // تغییر مسیر نصب VISTORA: Data قبلی منتقل می‌شود (§۱۴)
     StopEngineOn(PrevVistoraRoot + '\VISTORA\VISTORA.exe', PrevVistoraRoot + '\Data');
   end
@@ -1182,6 +1288,42 @@ begin
     UpgradeStateWrite('VALIDATION_PASSED');
   end;
 
+  { (2.1.2 PHASE 3) تغییر مسیر: بازثبت سرویس به مسیر جدید — پیش از حذف نصب
+    قدیم. Helper = EXE نصب‌شدهٔ جدید؛ پس از بازثبت، نوع شروعِ اصلی سرویس
+    بازگردانی می‌شود و در صورت فعال‌بودن قبلی، سرویس روشن می‌شود.
+    شکست/لغو UAC = حفظ نصب قدیم (حذفش انجام نمی‌شود) + گزارش صریح؛
+    سرویسِ بازمانده به مسیر قدیمِ سالم اشاره می‌کند (خطرناک نیست). }
+  if PathChangeConfirmed and OldSvcOurs then begin
+    SvcHelperExeOverride := exe;
+    r := RunElevatedServiceOp('repair', appData, '');
+    if r = '' then begin
+      LogStep('سرویس به مسیر جدید بازثبت شد [SVC-REREG]');
+      if (OldSvcStartType = 'manual') or (OldSvcStartType = 'disabled') then begin
+        r := RunElevatedServiceOp('set-startup', appData, ' --start-type ' + OldSvcStartType);
+        if r = '' then
+          LogStep('نوع شروع سرویس به حالت اصلی بازگردانده شد: ' + OldSvcStartType + ' [SVC-STARTTYPE-RESTORED]')
+        else
+          LogStep('هشدار: بازگردانی نوع شروع سرویس ناموفق: ' + r);
+      end;
+      if OldSvcWasRunning then begin
+        r := RunElevatedServiceOp('start-setup', appData, '');
+        if (r = '') and ServiceStateIs('RUNNING') then
+          LogStep('سرویس بازثبت‌شده در مسیر جدید راه‌اندازی شد [SVC-REREG-START]')
+        else
+          LogStep('هشدار: راه‌اندازی سرویس بازثبت‌شده ناموفق بود: ' + r + ' [SVC-REREG-START-FAILED]');
+      end;
+      OldSvcReregOK := True;
+    end
+    else begin
+      LogStep('هشدار: بازثبت سرویس به مسیر جدید ناموفق: ' + r + ' [SVC-REREG-FAILED]');
+      if not SetupIsSilent() then
+        MsgBox('نصب در مسیر جدید کامل شد، اما بازثبت سرویس VISTORA به مسیر جدید ناموفق بود.' + #13#10 +
+          'نصب قبلی (مسیر قدیم) دست‌نخورده نگه داشته شد؛ سرویس همچنان به آن مسیر اشاره می‌کند.' + #13#10 +
+          'سرویس را بعداً از داخل برنامه (مدیریت ← سرور و شبکه) به مسیر جدید بازثبت کنید.',
+          mbError, MB_OK);
+    end;
+  end;
+
   // حذف نصب قدیمی v1.x — فقط بعد از تأیید (یا وقتی نصب قدیم اصلاً داده نداشت)
   if LegacyRoot <> '' then begin
     if CopiedLegacyData then begin
@@ -1205,7 +1347,9 @@ begin
   end;
 
   // حذف نصب قبلی VISTORA در مسیر دیگر — برنامه با unins خودش (Data فقط اگر کپی تأیید شد)
-  if PrevVistoraRoot <> '' then begin
+  { (2.1.2 PHASE 3) اگر سرویسِ نصب قدیم بازثبت نشد، حذف نصب قدیم انجام
+    نمی‌شود — سرویس هنوز به فایل‌های آن مسیر اشاره می‌کند (حذف = سرویس شکسته) }
+  if (PrevVistoraRoot <> '') and (not (OldSvcOurs and (not OldSvcReregOK))) then begin
     if FileExists(AddBackslash(PrevVistoraRoot) + '\unins000.exe') then
       Exec(AddQuotes(AddBackslash(PrevVistoraRoot) + '\unins000.exe'),
         '/VERYSILENT /SUPPRESSMSGBOXES', PrevVistoraRoot, SW_HIDE, ewWaitUntilTerminated, rc);
@@ -1333,7 +1477,7 @@ begin
     SvcHelperExeOverride := ExpandConstant('{app}\VISTORA\VISTORA.exe');
     DetectServiceState();
     if SvcOurs and SvcWasRunning then begin
-      if not StopServiceGracefully() then begin
+      if not StopServiceGracefully(AppDataRoot()) then begin
         if ServiceStateIs('STOPPED') then
           LogStep('حذف: سرویس در مهلت متوقف شد')
         else if UninstallSilent() then
