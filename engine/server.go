@@ -46,6 +46,8 @@ func (a *App) buildHandler() http.Handler {
         /* فاز ۳ VISTORA (§۷/§۸): فعال‌سازی حالت سرور از داخل UI — فقط Loopback */
         mux.HandleFunc("/api/local/server-mode", a.handleLocalServerModeStatus)
         mux.HandleFunc("/api/local/activate-server", a.handleLocalActivateServer)
+        /* (2.1.1 فاز ۳) مرکز راهنما — حالت Local: مالک دستگاه همه را می‌بیند */
+        mux.HandleFunc("/api/help/catalog", a.handleHelpCatalogLocal)
 
         return a.secure(mux)
 }
@@ -92,6 +94,9 @@ func (a *App) buildServerHandler() http.Handler {
         authed.HandleFunc("/api/admin/audit", a.handleAdminAudit)
         authed.HandleFunc("/api/admin/server", a.adminMutationGate(a.handleAdminServer))
         authed.HandleFunc("/api/admin/permissions", a.handleAdminPermissions)
+        /* (2.1.1 فاز ۳) مرکز راهنما — فهرست/محتوای مجاز بر اساس مجوز مؤثر؛
+           موضوع غیرمجاز نه در فهرست می‌آید و نه با شناسه مستقیم. */
+        authed.HandleFunc("/api/help/catalog", a.handleHelpCatalogServer)
         /* (مأموریت GUI ۲.۱–۲.۳) مدیریت چرخهٔ حیات و شبکه از UI */
         authed.HandleFunc("/api/admin/server/restart", a.adminMutationGate(a.handleAdminServerRestart))
         authed.HandleFunc("/api/admin/server/stop", a.adminMutationGate(a.handleAdminServerStop))

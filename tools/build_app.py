@@ -23,6 +23,7 @@
 import argparse
 import base64
 import io
+import json
 import re
 import sys
 from pathlib import Path
@@ -251,6 +252,17 @@ def build(mode='standalone') -> str:
         code = read(p)
         if rel == 'modules/storage.js':
             code = code.replace('__BUILD_MODE__', mode)
+        if rel == 'modules/help.js':
+            # (2.1.1 فاز ۳) کاتالوگ راهنما — منبع واحد engine/help_topics.json:
+            # استندالون = درون‌خطی کامل (تک‌کاربره)؛ engine = null و بارگذاری
+            # از api/help/catalog (در حالت سرور فیلترشده بر اساس مجوز کاربر).
+            help_src = ROOT / 'engine' / 'help_topics.json'
+            if mode == 'standalone':
+                catalog = json.loads(help_src.read_text(encoding='utf-8'))
+                code = code.replace('__HELP_CATALOG__',
+                                    json.dumps(catalog, ensure_ascii=False).replace('</', '<\\/'))
+            else:
+                code = code.replace('__HELP_CATALOG__', 'null')
         parts.append(code)
     html = html.replace('__JS_ALL__', js_safe('\n\n'.join(parts)))
 

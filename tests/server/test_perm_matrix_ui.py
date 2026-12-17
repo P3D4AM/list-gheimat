@@ -298,6 +298,49 @@ def main():
             ok(page.locator("#portableCard").is_hidden(), "کارت پرتابل پنهان است")
             ok(page.locator("#outputCard").is_visible(), "کارت خروجی برای همان کارت سالم است")
 
+            # ---------- ۷) مرکز راهنما هماهنگ با مجوزها ----------
+            print("\n== ۷) مرکز راهنما (فاز ۳) ==")
+            # بینندهٔ خالص: موضوعات مدیریتی/پرتابل در فهرست نیست و جست‌وجو هم پیدا نمی‌کند
+            page.click("#btnHelp")
+            page.wait_for_timeout(1200)
+            titles = page.evaluate("""() => Array.from(document.querySelectorAll('#helpList .hp-item span'))
+                .map(e => e.textContent)""")
+            ok(len(titles) > 0, f"فهرست راهنما بارگذاری شد ({len(titles)} موضوع)")
+            bad = [t for t in titles if "سرور" in t or "پرتابل" in t or "فایروال" in t]
+            ok(not bad, f"موضوع مدیریتی/پرتابل در فهرست بیننده نیست: {bad}")
+            # جست‌وجو فقط در موضوعات مجاز
+            page.fill("#helpSearch", "فایروال")
+            page.wait_for_timeout(600)
+            res_fw = page.evaluate("""() => document.getElementById('helpContent')
+                ? document.getElementById('helpContent').textContent : ''""")
+            ok("فایروال" not in res_fw, "جست‌وجوی «فایروال» محتوای غیرمجاز را نشان نداد")
+            # لینک مستقیم به موضوع غیرمجاز → رد (موضوع دیگری/عمومی باز می‌شود)
+            page.evaluate("() => LGHelp.open('server-network')")
+            page.wait_for_timeout(400)
+            body_txt = page.evaluate("""() => document.getElementById('helpContent')
+                ? document.getElementById('helpContent').textContent : ''""")
+            ok("فایروال" not in body_txt and "CIDR" not in body_txt,
+               "لینک مستقیم به موضوع غیرمجاز رد شد (محتوا افشا نشد)")
+            page.click("#helpClose")
+            # API هم فیلتر شده است (نه فقط JS) — با نشست همین کاربرِ محدود
+            api_ids = page.evaluate("""async () => {
+                const r = await fetch('api/help/catalog');
+                const j = await r.json();
+                return (j.topics || []).map(t => t.id);
+            }""")
+            ok("server-network" not in api_ids, "API راهنما هم موضوع غیرمجاز را نمی‌فرستد")
+            # مدیر کل: همهٔ موضوعات (از جمله موضوعات سرور) — زمینهٔ جدا (کوکی مستقل)
+            ctx2 = browser.new_context()
+            page2 = ctx2.new_page()
+            login(page2, "boss", "pass-pass-pass-1")
+            page2.click("#btnHelp")
+            page2.wait_for_timeout(1200)
+            titles2 = page2.evaluate("""() => Array.from(document.querySelectorAll('#helpList .hp-item span'))
+                .map(e => e.textContent)""")
+            ok(any("سرور" in t or "پرتابل" in t for t in titles2),
+               "مدیر کل موضوعات سرور/پرتابل را می‌بیند")
+            ctx2.close()
+
             browser.close()
         # خاتمهٔ تمیز با SIGTERM (سرور خروج کنترل‌شده دارد؛ آزمون‌شده در
         # تست‌های قبلی — این‌جا فقط فرایند بسته می‌شود)
