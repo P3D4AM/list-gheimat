@@ -205,17 +205,26 @@ var
   ExecSeq: Integer;  // نام یکتا برای فایل‌های موقت خروجی
 
 { اجرای فرمان و گرفتن خروجی (از طریق فایل موقت — Exec خروجی نمی‌گیرد) }
-function ExecCapture(prog, args: String; var output: String): Boolean;
+function ExecCapture(prog, args: String; var outp: String): Boolean;
 var
   tmp: String;
-  rc: Integer;
+  rc, i: Integer;
+  lines: TArrayOfString;
 begin
   ExecSeq := ExecSeq + 1;
   tmp := ExpandConstant('{tmp}') + '\vistora-exec-' + IntToStr(ExecSeq) + '.txt';
-  Result := Exec(ExpandConstant('{cmd}'), '/C ' + AddQuotes(prog) + ' ' + args + ' > "' + tmp + '" 2>&1',
-    '', SW_HIDE, ewWaitUntilTerminated, rc);
-  if Result then begin
-    Result := (rc = 0) and LoadStringFromFile(tmp, output);
+  Result := False;
+  if not Exec(ExpandConstant('{cmd}'), '/C ' + AddQuotes(prog) + ' ' + args + ' > "' + tmp + '" 2>&1',
+    '', SW_HIDE, ewWaitUntilTerminated, rc) then
+    Exit;
+  if rc <> 0 then
+    Exit;
+  { خواندن خروجی با LoadStringsFromFile (امضای پایدار بین نسخه‌های Inno) }
+  outp := '';
+  if LoadStringsFromFile(tmp, lines) then begin
+    for i := 0 to GetArrayLength(lines) - 1 do
+      outp := outp + lines[i] + #13#10;
+    Result := True;
   end;
   DeleteFile(tmp);
 end;
