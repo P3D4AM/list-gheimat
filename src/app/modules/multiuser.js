@@ -507,6 +507,7 @@ var LG_AUTH = (function () {
     ['server', 'سرور و شبکه', 'shield', 'server.status'],
     ['users', 'کاربران', 'building', 'users.view'],
     ['roles', 'نقش‌ها و دسترسی‌ها', 'layers', 'roles.view'],
+    ['whatsapp', 'WhatsApp', 'telegram', 'whatsapp.view'],
     ['sessions', 'نشست‌ها', 'eye', 'sessions.view'],
     ['audit', 'گزارش فعالیت', 'calendar', 'audit.view'],
   ];
@@ -525,6 +526,7 @@ var LG_AUTH = (function () {
       if (s[0] === 'server') inner = '<div id="snMount"></div>';
       if (s[0] === 'users') inner = adminUsersCard();
       if (s[0] === 'roles') inner = adminRolesCard();
+      if (s[0] === 'whatsapp') inner = '<div id="waMount"></div>';
       if (s[0] === 'sessions') inner = adminSessionsCard();
       if (s[0] === 'audit') inner = adminAuditCard();
       return '<div class="admin-section' + (i === 0 ? ' active' : '') + '" data-panel="' + s[0] + '">' + inner + '</div>';
@@ -546,6 +548,7 @@ var LG_AUTH = (function () {
       if (b.dataset.sec === 'users' && sec._refreshUsers) sec._refreshUsers();
       if (b.dataset.sec === 'roles' && sec._refreshRoles) sec._refreshRoles();
       if (b.dataset.sec === 'server' && window.LG_ADMIN) LG_ADMIN.refreshServerBox();
+      if (b.dataset.sec === 'whatsapp' && window.LG_WA) LG_WA.refresh();
     });
 
     bindAdminUsers();
@@ -554,6 +557,10 @@ var LG_AUTH = (function () {
     bindAdminAudit();
     if (avail.some(function (s) { return s[0] === 'server'; }) && window.LG_ADMIN) {
       LG_ADMIN.mount(document.getElementById('snMount'));
+    }
+    /* (2.1.0 فاز ۴) پنل WhatsApp — فقط برای دارندگان whatsapp.view */
+    if (avail.some(function (s) { return s[0] === 'whatsapp'; }) && window.LG_WA) {
+      LG_WA.mount(document.getElementById('waMount'));
     }
   }
 

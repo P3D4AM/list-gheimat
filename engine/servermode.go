@@ -309,6 +309,9 @@ func runServerCore(app *App, root string, portFlag int, extraStop <-chan struct{
         /* پاک‌سازی دوره‌ای نشست‌های منقضی + بازبینی Idle (بخش ۴.۴) */
         go app.sessionJanitor()
 
+        /* (مأموریت 2.1.0 فاز ۴) زمان‌بند ارسال WhatsApp — با خاموشی تمیز متوقف می‌شود */
+        app.startWhatsAppScheduler(app.logg)
+
         serveErr := make(chan error, 1)
         go func() {
                 var err error

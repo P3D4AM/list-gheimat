@@ -207,6 +207,42 @@ var migrations = []migration{
                         value TEXT NOT NULL
                 )`,
         }},
+        /* v4 — (مأموریت 2.1.0 فاز ۴) WhatsApp: کارهای زمان‌بندی‌شدهٔ ارسال
+           و گزارش ارسال با کلید یکتای رخداد (Idempotency). */
+        {version: 4, name: "whatsapp", sql: []string{
+                `CREATE TABLE IF NOT EXISTS whatsapp_jobs (
+                        id            TEXT PRIMARY KEY,
+                        title         TEXT NOT NULL DEFAULT '',
+                        chat_id       TEXT NOT NULL,
+                        chat_name     TEXT NOT NULL DEFAULT '',
+                        kind          TEXT NOT NULL,
+                        time_hhmm     TEXT NOT NULL,
+                        weekdays      TEXT NOT NULL DEFAULT '',
+                        month_day     INTEGER NOT NULL DEFAULT 1,
+                        payload_mode  TEXT NOT NULL DEFAULT 'text',
+                        attachment    TEXT,
+                        caption       TEXT,
+                        header        TEXT,
+                        enabled       INTEGER NOT NULL DEFAULT 1,
+                        created_at    TEXT NOT NULL,
+                        updated_at    TEXT NOT NULL,
+                        last_run_at   TEXT,
+                        last_status   TEXT,
+                        last_message_id TEXT
+                )`,
+                `CREATE INDEX IF NOT EXISTS idx_wa_jobs_enabled ON whatsapp_jobs(enabled)`,
+                `CREATE TABLE IF NOT EXISTS whatsapp_log (
+                        key        TEXT PRIMARY KEY,
+                        job_id     TEXT NOT NULL,
+                        occurrence TEXT NOT NULL,
+                        at         TEXT NOT NULL,
+                        ok         INTEGER NOT NULL DEFAULT 0,
+                        status     TEXT NOT NULL DEFAULT '',
+                        message_id TEXT NOT NULL DEFAULT '',
+                        error      TEXT NOT NULL DEFAULT ''
+                )`,
+                `CREATE INDEX IF NOT EXISTS idx_wa_log_job ON whatsapp_log(job_id, occurrence)`,
+        }},
 }
 
 func (s *Store) migrate(lg *log.Logger) error {

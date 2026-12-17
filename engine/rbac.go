@@ -77,6 +77,9 @@ var permissionCatalog = []permDef{
         {"server.status", "مشاهدهٔ وضعیت سرور", "server"},
         {"server.update", "تغییر تنظیمات عمومی سرور", "server"},
         {"network.manage", "فعال/غیرفعال‌کردن شبکه و TLS", "server"},
+        /* (مأموریت 2.1.0 فاز ۴) WhatsApp */
+        {"whatsapp.view", "مشاهدهٔ وضعیت و زمان‌بندی WhatsApp", "whatsapp"},
+        {"whatsapp.manage", "مدیریت اتصال، زمان‌بندی و ارسال WhatsApp", "whatsapp"},
 }
 
 /* ---------- نقش‌های سیستمی (بخش ۵.۱) ---------- */

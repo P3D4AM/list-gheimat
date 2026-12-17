@@ -102,6 +102,16 @@ func (a *App) buildServerHandler() http.Handler {
         authed.HandleFunc("/api/admin/network/interfaces", a.handleNetworkInterfaces)
         authed.HandleFunc("/api/admin/network/test", a.handleNetworkTest)
         authed.HandleFunc("/api/admin/network/firewall", a.adminMutationGate(a.handleAdminFirewallOp))
+        /* (مأموریت 2.1.0 فاز ۴) مدیریت WhatsApp */
+        authed.HandleFunc("/api/admin/whatsapp/status", a.handleWAStatus)
+        authed.HandleFunc("/api/admin/whatsapp/start-session", a.adminMutationGate(a.handleWAStartSession))
+        authed.HandleFunc("/api/admin/whatsapp/qr", a.handleWAQR)
+        authed.HandleFunc("/api/admin/whatsapp/groups", a.handleWAGroups)
+        authed.HandleFunc("/api/admin/whatsapp/config", a.adminMutationGate(a.handleWAConfig))
+        authed.HandleFunc("/api/admin/whatsapp/jobs", a.adminMutationGate(a.handleWAJobs))
+        authed.HandleFunc("/api/admin/whatsapp/jobs/", a.adminMutationGate(a.handleWAJobItem))
+        authed.HandleFunc("/api/admin/whatsapp/payload", a.adminMutationGate(a.handleWAPayload))
+        authed.HandleFunc("/api/admin/whatsapp/log", a.handleWALog)
         /* (مأموریت GUI ۲.۴) Wizard راه‌اندازی اولیه */
         mux.HandleFunc("/api/setup/status", a.handleSetupStatus)
         mux.HandleFunc("/api/setup/token", a.handleSetupToken)

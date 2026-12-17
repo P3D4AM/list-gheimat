@@ -115,6 +115,10 @@ type App struct {
         elevStore    *elevOpsStore
         elevWatchdog *ElevWatchdog
 
+        /* (مأموریت 2.1.0 فاز ۴) زمان‌بند WhatsApp */
+        waSchedMu      sync.Mutex
+        waSchedStarted bool
+
         stateRevMu sync.Mutex
         stateRev   int64 // نسخهٔ فعلی State (کنترل هم‌زمانی — بخش ۷.۲)
 

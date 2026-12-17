@@ -94,9 +94,16 @@ func sampleState(nProducts int) *State {
 
 func TestDBCreateAndMigrations(t *testing.T) {
         s, root := newTestStore(t)
-        if s.SchemaVersion() != 3 {
-                t.Fatalf("نسخهٔ اسکیما باید ۳ باشد؛ هست %d", s.SchemaVersion())
+        /* (2.1.0 فاز ۴) اسکیما v4 = جداول WhatsApp */
+        if s.SchemaVersion() != 4 {
+                t.Fatalf("نسخهٔ اسکیما باید ۴ باشد؛ هست %d", s.SchemaVersion())
         }
+        var waTables int
+        if err := s.db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type='table'
+                AND name IN ('whatsapp_jobs','whatsapp_log')`).Scan(&waTables); err != nil || waTables != 2 {
+                t.Fatalf("جداول WhatsApp باید ساخته شوند؛ count=%d err=%v", waTables, err)
+        }
+        _ = root
         /* v2: ستون کد کالا باید موجود باشد */
         var hasCode bool
         crows, cerr := s.db.Query("PRAGMA table_info(products)")
@@ -128,7 +135,7 @@ func TestDBCreateAndMigrations(t *testing.T) {
                 t.Fatalf("بازکردن مجدد: %v", err)
         }
         defer s2.Close()
-        if s2.SchemaVersion() != 3 {
+        if s2.SchemaVersion() != 4 {
                 t.Fatalf("بازکردن مجدد نسخه را خراب کرد: %d", s2.SchemaVersion())
         }
 }
