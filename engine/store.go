@@ -243,6 +243,59 @@ var migrations = []migration{
                 )`,
                 `CREATE INDEX IF NOT EXISTS idx_wa_log_job ON whatsapp_log(job_id, occurrence)`,
         }},
+        /* v5 — (مأموریت 2.1.1 فاز ۱+۲) ماتریس کامل مجوزها:
+           نمایش مستقل تب‌ها + ردیف‌های مستقل شرکت/تنظیمات. مجوزهای تازه فقط
+           به نقش‌هایی داده می‌شود که مجوز متناظر قدیمی را داشتند تا رفتار
+           نصب‌های موجود پس از ارتقا بدون پس‌رفت حفظ شود؛ نقش‌های بدون مجوز
+           مبنا، همان‌طور محدود می‌مانند. یک‌بار اجرا (نسخهٔ اسکیما)؛ حذف‌های
+           بعدی مدیر هرگز باز‌نمی‌گردند. */
+        {version: 5, name: "perm-matrix", sql: []string{
+                /* کلیدهای تازه — پیش از اتصال FK باید در permissions باشند */
+                `INSERT OR IGNORE INTO permissions(key,description) VALUES
+                        ('tabs.company','نمایش تب «شرکت و تنظیمات»'),
+                        ('tabs.categories','نمایش تب «دسته‌بندی‌ها»'),
+                        ('tabs.products','نمایش تب «محصولات»'),
+                        ('tabs.preview','نمایش تب «پیش‌نمایش و خروجی»'),
+                        ('tabs.admin','نمایش تب «مدیریت»'),
+                        ('settings.output.view','مشاهدهٔ تنظیمات خروجی'),
+                        ('settings.output.update','تغییر واحد پول و عنوان سند'),
+                        ('data.demo.view','مشاهدهٔ وضعیت داده‌های نمونه'),
+                        ('data.demo.manage','بارگذاری دادهٔ نمونه / شروع از صفر'),
+                        ('data.portable.view','مشاهدهٔ کارت داده‌های پرتابل'),
+                        ('engine.autostart','تغییر اجرای خودکار با ویندوز'),
+                        ('server.activation','فعال‌سازی حالت سرور')`,
+                `INSERT OR IGNORE INTO role_permissions(role_id,permission)
+                        SELECT DISTINCT role_id,'tabs.company' FROM role_permissions WHERE permission='company.view'`,
+                `INSERT OR IGNORE INTO role_permissions(role_id,permission)
+                        SELECT DISTINCT role_id,'tabs.categories' FROM role_permissions WHERE permission='categories.view'`,
+                `INSERT OR IGNORE INTO role_permissions(role_id,permission)
+                        SELECT DISTINCT role_id,'tabs.products' FROM role_permissions WHERE permission='products.view'`,
+                `INSERT OR IGNORE INTO role_permissions(role_id,permission)
+                        SELECT DISTINCT role_id,'tabs.preview' FROM role_permissions WHERE permission IN ('pricelists.view','pricelists.preview','pricelists.publish')`,
+                `INSERT OR IGNORE INTO role_permissions(role_id,permission)
+                        SELECT DISTINCT role_id,'tabs.admin' FROM role_permissions
+                        WHERE permission IN ('users.view','roles.view','audit.view','server.status','sessions.view','whatsapp.view')`,
+                `INSERT OR IGNORE INTO role_permissions(role_id,permission)
+                        SELECT DISTINCT role_id,'settings.output.view' FROM role_permissions WHERE permission='company.view'`,
+                `INSERT OR IGNORE INTO role_permissions(role_id,permission)
+                        SELECT DISTINCT role_id,'settings.output.update' FROM role_permissions WHERE permission='pricelists.format'`,
+                `INSERT OR IGNORE INTO role_permissions(role_id,permission)
+                        SELECT DISTINCT role_id,'data.demo.view' FROM role_permissions WHERE permission='products.view'`,
+                `INSERT OR IGNORE INTO role_permissions(role_id,permission)
+                        SELECT DISTINCT role_id,'data.demo.manage' FROM role_permissions WHERE permission='products.update'`,
+                `INSERT OR IGNORE INTO role_permissions(role_id,permission)
+                        SELECT DISTINCT role_id,'data.portable.view' FROM role_permissions WHERE permission='company.view'`,
+                `INSERT OR IGNORE INTO role_permissions(role_id,permission)
+                        SELECT DISTINCT role_id,'engine.autostart' FROM role_permissions WHERE permission='server.status'`,
+                `INSERT OR IGNORE INTO role_permissions(role_id,permission)
+                        SELECT DISTINCT role_id,'server.activation' FROM role_permissions WHERE permission='server.status'`,
+                /* نقش‌های سیستمی موجود، پیش‌تر پیش‌فرض‌های خود را گرفته‌اند؛
+                   نشانگر seed تا seedDefaultRolePerms پس از ارتقا، مجموعهٔ
+                   فعلی (که مرجع مدیر است) را بازنویسی نکند. */
+                `INSERT OR IGNORE INTO system_settings(key,value)
+                        SELECT 'role_defaults_seeded:'||id,'1' FROM roles
+                        WHERE id IN ('role-admin','role-user')`,
+        }},
 }
 
 func (s *Store) migrate(lg *log.Logger) error {

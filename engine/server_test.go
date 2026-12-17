@@ -435,21 +435,36 @@ func TestServerDiffBasedPermissions(t *testing.T) {
         }
         rev = int64(out2["revision"].(float64))
 
-        /* تغییر محصولات → 403 (products.update ندارد) */
+        /* تغییر محصولات (درخواست جعلی) — styler اصلاً products.view ندارد:
+           (2.1.1) بخش دیده‌نشده هرگز بازنویسی نمی‌شود؛ درخواست 200 می‌گیرد اما
+           محصولات در دیتابیس دقیقاً دست‌نخورده می‌مانند (به‌جای 403 که خودش
+           یک اوراکل افشای تفاوت بود). */
         r, out = putState(t, cStyler, srv, sampleStateJSON(4), &rev)
-        if r.StatusCode != http.StatusForbidden {
-                t.Fatalf("تغییر محصول بدون مجوز باید 403 باشد؛ %d", r.StatusCode)
+        if r.StatusCode != http.StatusOK {
+                t.Fatalf("ذخیرهٔ کاربر بدون products.view: %d %v", r.StatusCode, out)
         }
-        if !strings.Contains(out["error"].(string), "products.update") {
-                t.Fatalf("پیام باید مجوز لازم را نام ببرد؛ %v", out)
+        rev = int64(out["revision"].(float64))
+        st, err := a.Store.LoadState()
+        if err != nil {
+                t.Fatal(err)
+        }
+        if len(st.Products) != 3 {
+                t.Fatalf("محصولات دیده‌نشده باید محفوظ بمانند؛ هست %d", len(st.Products))
         }
 
-        /* تغییر شرکت → 403 (company.update ندارد) */
+        /* تغییر شرکت (درخواست جعلی) — همین‌طور: بخش دیده‌نشده محفوظ */
         withCompany := sampleStateJSON(3)
         withCompany["company"].(map[string]interface{})["phone"] = "021-123"
         r, _ = putState(t, cStyler, srv, withCompany, &rev)
-        if r.StatusCode != http.StatusForbidden {
-                t.Fatalf("تغییر شرکت بدون مجوز: %d", r.StatusCode)
+        if r.StatusCode != http.StatusOK {
+                t.Fatalf("ذخیرهٔ کاربر بدون company.view: %d", r.StatusCode)
+        }
+        st, err = a.Store.LoadState()
+        if err != nil {
+                t.Fatal(err)
+        }
+        if st.Company.Phone == "021-123" {
+                t.Fatal("بخش دیده‌نشدهٔ شرکت نباید تغییر کند")
         }
 }
 
@@ -461,7 +476,12 @@ func permOnlyFormat(t *testing.T, a *App, username, password string) {
                 roleID, "استایلیست", nowRFC3339()); err != nil {
                 t.Fatal(err)
         }
-        a.Store.db.Exec("INSERT INTO role_permissions(role_id,permission) VALUES(?, 'pricelists.format')", roleID)
+        /* (2.1.1) استایلیست واقعی باید بتواند قالب را «ببیند و تغییر دهد»؛
+           بدون دید، تغییر قالب مثل محصولات محفوظ می‌ماند (نمی‌توان چیزی را که
+           نمی‌بینی ویرایش کرد). */
+        for _, p := range []string{"pricelists.view", "tabs.preview", "pricelists.format"} {
+                a.Store.db.Exec("INSERT INTO role_permissions(role_id,permission) VALUES(?, ?)", roleID, p)
+        }
         mkUser(t, a, username, password, roleID, true)
 }
 

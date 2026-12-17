@@ -80,21 +80,52 @@ var LG_AUTH = (function () {
     return !!st.perms[key];
   }
 
-  /* ---------------- پنهان‌سازی بر اساس مجوز (بخش ۱۰.۲) ---------------- */
+  /* ---------------- پنهان‌سازی بر اساس مجوز (بخش ۱۰.۲ + 2.1.1 فاز ۱/۲) ----------------
+   * اصل: پنهان‌سازی فقط UX است؛ اعمال واقعی مجوز در Backend است.
+   * (2.1.1) نمایش هر تب با مجوز مستقل tabs.* کنترل می‌شود — مستقل از مجوزهای
+   * محتوا و عملیات همان تب. ردیف‌ها/کارت‌های تب شرکت نیز مجوز دید مستقل
+   * دارند و «پنهان» می‌شوند (نه صرفاً Disabled). */
   var GATES = [
-    ['company', 'company.view'], ['cats', 'categories.view'],
-    ['products', 'products.view'], ['preview', 'pricelists.view'],
+    ['company', 'tabs.company'], ['cats', 'tabs.categories'],
+    ['products', 'tabs.products'], ['preview', 'tabs.preview'],
   ];
-  var BTN_GATES = [
+  var HIDE_GATES = [
+    /* کارت‌ها/ردیف‌های تب «شرکت و تنظیمات» — پنهان‌سازی کامل کارت (عنوان+توضیح+محتوا) */
+    ['companyCard', 'company.view'],
+    ['outputCard', 'settings.output.view'],
+    ['demoCard', 'data.demo.view'],
+    ['portableCard', 'data.portable.view'],
+    /* گزینه‌ها/دکمه‌های عملیاتی — بدون مجوز، دیده نمی‌شوند */
     ['btnBackup', 'products.export'], ['btnRestore', 'products.import'],
-    ['prodNew', 'products.create'], ['catAdd', 'categories.create'],
+    ['demoSeed', 'data.demo.manage'], ['demoZero', 'data.demo.manage'],
+    ['zipBackup', 'backup.create'], ['zipRestoreBtn', 'backup.restore'],
+    ['legacyWipe', 'backup.restore'],
     ['btnPDF', 'exports.pdf'], ['btnPNG', 'exports.png'], ['btnZIP', 'exports.zip'],
     ['btnPrint', 'exports.print'], ['btnExcel', 'exports.excel'], ['btnPPT', 'exports.pptx'],
     ['btnBackup2', 'products.export'],
-    ['demoSeed', 'products.update'], ['demoZero', 'products.update'],
-    ['zipBackup', 'backup.create'], ['zipRestoreBtn', 'backup.restore'],
-    ['legacyWipe', 'backup.restore'],
   ];
+  var DISABLE_GATES = [
+    /* دکمه‌های «ایجاد» داخل فرم‌ها — در دسترس دیدن محتوا مجاز است؛ عمل ساخت نه */
+    ['prodNew', 'products.create'], ['catAdd', 'categories.create'],
+  ];
+
+  /* آیا این تب برای کاربر جاری قابل نمایش است؟ (دفاع در عمق برای switchTab) */
+  function tabAllowed(name) {
+    var map = {
+      company: 'tabs.company', cats: 'tabs.categories',
+      products: 'tabs.products', preview: 'tabs.preview',
+    };
+    if (map[name]) return can(map[name]);
+    if (name === 'admin') {
+      return can('tabs.admin') && adminHasSection();
+    }
+    return true;
+  }
+
+  function adminHasSection() {
+    return !!(can('users.view') || can('roles.view') || can('audit.view') ||
+      can('server.status') || can('sessions.view') || can('whatsapp.view'));
+  }
 
   function applyPerms() {
     if (!st.serverMode) return;
@@ -102,21 +133,31 @@ var LG_AUTH = (function () {
       var b = document.querySelector('.tab-btn[data-tab="' + g[0] + '"]');
       if (b) b.hidden = !can(g[1]);
     });
-    BTN_GATES.forEach(function (g) {
+    HIDE_GATES.forEach(function (g) {
+      var b = document.getElementById(g[0]);
+      if (b) b.hidden = !can(g[1]);
+    });
+    DISABLE_GATES.forEach(function (g) {
       var b = document.getElementById(g[0]);
       if (b) b.disabled = !can(g[1]);
     });
+    /* تب مدیریت: مجوز مستقل tabs.admin + دست‌کم یک زیربخش مجاز (خودِ هر
+       زیربخش مجوز مشخص خودش را می‌خواهد — مجوز مدیریتی واحد همه را باز نمی‌کند) */
+    var adminTab = document.querySelector('.tab-btn[data-tab="admin"]');
+    if (adminTab) adminTab.hidden = !(can('tabs.admin') && adminHasSection());
+    /* کارت «سرور و شبکه» (فعال‌سازی از حالت Local) در حالت سرور معنا ندارد؛
+       در حالت Local بدون مجوز سرور نمایش داده نمی‌شود (server.activation) */
+    var lsc = document.getElementById('localServerCard');
+    if (lsc && (!can('server.activation') || (window.LGStore && window.LGStore.serverMode))) lsc.hidden = true;
     /* فیلدهای شرکت: بدون company.update فقط خواندنی */
     if (!can('company.update')) {
       ['f-name', 'f-tagline', 'f-phone', 'f-mobile', 'f-email', 'f-website',
-        'f-instagram', 'f-telegram', 'f-address', 'logoPick', 'logoRemove', 'f-currency', 'f-docTitle'
+        'f-instagram', 'f-telegram', 'f-address', 'logoPick', 'logoRemove'
       ].forEach(function (id) { var el = document.getElementById(id); if (el) el.disabled = true; });
     }
-    /* تب مدیریت: با هر مجوز مدیریتی */
-    var adminTab = document.querySelector('.tab-btn[data-tab="admin"]');
-    if (adminTab) {
-      adminTab.hidden = !(can('users.view') || can('roles.view') || can('audit.view') ||
-        can('server.status') || can('sessions.view'));
+    /* (2.1.1) واحد پول/عنوان سند — مجوز مستقل settings.output.update */
+    if (!can('settings.output.update')) {
+      ['f-currency', 'f-docTitle'].forEach(function (id) { var el = document.getElementById(id); if (el) el.disabled = true; });
     }
   }
 
@@ -820,6 +861,10 @@ var LG_AUTH = (function () {
           categories: 'دسته‌بندی‌ها', products: 'محصولات', pricelists: 'لیست‌های قیمت',
           exports: 'خروجی‌ها', company: 'شرکت و تنظیمات', backup: 'پشتیبان‌گیری',
           users: 'کاربران', roles: 'نقش‌ها', audit: 'گزارش فعالیت', server: 'سرور',
+          whatsapp: 'WhatsApp',
+          /* (2.1.1 فاز ۱+۲) گروه‌های تازهٔ ماتریس کامل */
+          tabs: 'نمایش تب‌ها', settings: 'تنظیمات خروجی',
+          data: 'داده‌ها و پرتابل', engine: 'موتور و ویندوز',
         };
         st._roles = roles;
         var html = '';
@@ -1163,6 +1208,8 @@ var LG_AUTH = (function () {
   st.mountAdminPanel = mountAdminPanel;
   st.bindPwModal = bindPwModal;
   st.openPwModal = openPwModal;
+  /* (2.1.1 فاز ۱) دفاع در عمق: switchTab بدون مجوز تب را رد می‌کند */
+  st.tabAllowed = tabAllowed;
   st.serverMode = false;
   return st;
 })();

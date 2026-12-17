@@ -401,25 +401,32 @@ def main():
         st, _ = viewonly.req("GET", "/files/images/products/none.jpg")
         ok(st == 404, "فایل محصول موجود نیست = 404 (مجوز products.view بود، پس از خود فایل)")
 
-        # فقط-ویرایش محصول: تغییر قیمت = 200؛ تغییر شرکت = 403
+        # فقط-ویرایش محصول: تغییر قیمت = 200؛ تغییر شرکت (درخواست جعلی) —
+        # (2.1.1) prodedit شرکت را «نمی‌بیند» (بدون company.view)؛ بخش دیده‌نشده
+        # محفوظ می‌ماند: پاسخ ۲۰۰ اما دیتابیس دست‌نخورده (به‌جای ۴۰۳ که خودش
+        # اوراکل تفاوت بود). صحت با خواندن مجدد راستی‌آزمایی می‌شود.
         st, j = prodedit.req("PUT", "/api/state", {"state": with_edit(
             lambda s: s["products"][0].update(price=123456)), "revision": cur_rev})
         ok(st == 200, "فقط-ویرایش محصول: تغییر قیمت = 200")
         cur_rev = j.get("revision", cur_rev)
         st, j2 = prodedit.req("PUT", "/api/state", {"state": with_edit(
             lambda s: s["company"].update(name="شرکت هکر")), "revision": cur_rev})
-        ok(st == 403 and "company.update" in str(j2.get("error", "")),
-           "فقط-ویرایش محصول: تغییر شرکت = 403 (نام مجوز در پیام)")
+        _, jcur = boss.req("GET", "/api/state")
+        cur_rev = jcur.get("revision", cur_rev)
+        ok(st == 200 and jcur.get("state", {}).get("company", {}).get("name") != "شرکت هکر",
+           "فقط-ویرایش محصول: شرکت دیده‌نشده محفوظ ماند (بازنویسی مسدود)")
 
-        # فقط-مشاهده+خروجی: تغییر محصول = 403 (خروجی PDF در UI است؛ اینجا مجوز API)
-        st, _ = viewexp.req("PUT", "/api/state", {"state": with_edit(
+        # فقط-مشاهده+خروجی: تغییر محصول = 403 (محصول را می‌بیند اما update ندارد)
+        st, jv = viewexp.req("PUT", "/api/state", {"state": with_edit(
             lambda s: s["products"][0].update(price=1)), "revision": cur_rev})
-        ok(st == 403, "مشاهده+خروجی: نوشتن محصول = 403")
+        ok(st == 403, f"مشاهده+خروجی: نوشتن محصول = 403 (گرفت {st})")
 
-        # نقش محدود: فایل محصول = 200 (products.view)؛ تغییر تنظیمات = 403
+        # نقش محدود: تغییر واحد پول (درخواست جعلی) — settings را نمی‌بیند → محفوظ
         st, _ = limited.req("PUT", "/api/state", {"state": with_edit(
             lambda s: s["settings"].update(currency="usd")), "revision": cur_rev})
-        ok(st == 403, "نقش محدود: تغییر تنظیمات = 403")
+        _, jcur2 = boss.req("GET", "/api/state")
+        ok(jcur2.get("state", {}).get("settings", {}).get("currency") != "usd",
+           "نقش محدود: واحد پول دیده‌نشده محفوظ ماند")
 
         # کاربر عادی: ساخت مدیر کل = 403 (بخش ۱۲.۱)
         st, _ = limited.req("POST", "/api/admin/users",

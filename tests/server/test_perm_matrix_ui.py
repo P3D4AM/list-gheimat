@@ -1,0 +1,318 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+تست پذیرش UI ماتریس مجوزهای ۲.۱.۱ (فاز ۱+۲) — مرورگر واقعی روی موتور واقعی
+
+سناریوها:
+  ۱) نقش سفارشی «بدون تب شرکت»: تب شرکت مخفی؛ سایر تب‌ها سالم؛ دادهٔ شرکت
+     از API هم فیلتر شده (نه فقط پنهان‌سازی JS).
+  ۲) نقش «فقط خواندن خروجی»: کارت تنظیمات خروجی دیده می‌شود ولی فیلدها
+     غیرفعال‌اند؛ کارت دادهٔ نمونه پنهان است (نه دکمه‌های Disabled).
+  ۳) کاربر بدون tabs.admin تب مدیریت را نمی‌بیند؛ با دست‌کاری DOM
+     (حذف hidden) هم پنل خالی می‌ماند — محتوا از API نمی‌آید.
+  ۴) نقش با tabs.admin اما فقط users.view: فقط زیربخش کاربران.
+  ۵) تغییر مجوز نقش → ابطال نشست → پس از ورود مجدد، پنهان‌سازی تازه.
+  ۶) admin بدون data.portable.view کارت پرتابل را نمی‌بیند.
+
+اجرا:  python3 tests/server/test_perm_matrix_ui.py
+پیش‌نیاز: Go (GO_BIN) + playwright (chromium).
+"""
+import json
+import os
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+
+REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+ENGINE_BIN = os.environ.get("LG_ENGINE_BIN") or os.path.join(
+    REPO, "dist", "VISTORA-Portable-linux64", "VISTORA", "VISTORA")
+GO_BIN = os.environ.get("GO_BIN", "go")
+
+PASS, FAIL = 0, 0
+
+
+def ok(cond, msg):
+    global PASS, FAIL
+    if cond:
+        PASS += 1
+        print(f"  PASS | {msg}")
+    else:
+        FAIL += 1
+        print(f"  ✗ FAIL | {msg}")
+
+
+def free_port():
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    p = s.getsockname()[1]
+    s.close()
+    return p
+
+
+def build_engine():
+    if os.path.exists(ENGINE_BIN):
+        return True
+    os.makedirs(os.path.dirname(ENGINE_BIN), exist_ok=True)
+    env = dict(os.environ)
+    r = subprocess.run([GO_BIN, "build", "-C", os.path.join(REPO, "engine"),
+                        "-tags", "embed_ui", "-o", ENGINE_BIN, "."], env=env)
+    return r.returncode == 0
+
+
+class HTTP:
+    def __init__(self, base):
+        self.base = base
+        self.cookie = ""
+
+    def req(self, method, path, body=None):
+        data = json.dumps(body).encode() if body is not None else None
+        r = urllib.request.Request(self.base + path, method=method, data=data,
+                                   headers={"Content-Type": "application/json",
+                                            "Cookie": self.cookie} if self.cookie else
+                                   {"Content-Type": "application/json"})
+        try:
+            resp = urllib.request.urlopen(r)
+            st = resp.status
+            try:
+                j = json.loads(resp.read().decode() or "{}")
+            except Exception:
+                j = {}
+            if resp.headers.get("Set-Cookie"):
+                self.cookie = resp.headers.get("Set-Cookie").split(";")[0]
+            return st, j
+        except urllib.error.HTTPError as e:
+            try:
+                j = json.loads(e.read().decode() or "{}")
+            except Exception:
+                j = {}
+            return e.code, j
+
+
+def dismiss_onboarding(pg):
+    """بستن آموزش اولین اجرا (Onboarding) — پس از هر ورود تازه."""
+    for _ in range(8):
+        if pg.is_visible("#onboardBack"):
+            try:
+                pg.click("#obNext", timeout=1200)
+            except Exception:
+                try:
+                    pg.click("#obSkip", timeout=1200)
+                except Exception:
+                    return
+        else:
+            return
+
+
+def wait_health(base, timeout=30):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            with urllib.request.urlopen(base + "/api/health", timeout=2) as r:
+                if r.status == 200:
+                    return json.loads(r.read().decode())
+        except Exception:
+            time.sleep(0.4)
+    return None
+
+
+def main():
+    if not build_engine():
+        print("✗ ساخت موتور ناموفق")
+        return 1
+    from playwright.sync_api import sync_playwright
+
+    tmp = tempfile.mkdtemp(prefix="vistora-permui-")
+    root = os.path.join(tmp, "Data")
+    port = free_port()
+    base = f"http://127.0.0.1:{port}"
+    # توکن یک‌بارمصرف راه‌اندازی (قرارداد --setup-server)
+    r = subprocess.run([ENGINE_BIN, "--data", root, "--setup-server"],
+                       capture_output=True, text=True, timeout=60)
+    token = None
+    for line in r.stdout.splitlines():
+        line = line.strip()
+        if len(line) >= 24 and line.isalnum():
+            token = line
+            break
+    if not token:
+        tf = os.path.join(root, "settings", "setup-token.txt")
+        if os.path.exists(tf):
+            with open(tf) as f:
+                for line in f:
+                    line = line.strip()
+                    if line and len(line) >= 24 and line.isalnum():
+                        token = line
+                        break
+    ok(bool(token), "توکن راه‌اندازی تولید شد")
+
+    proc = subprocess.Popen([ENGINE_BIN, "--data", root, "--server", "--server-port", str(port)],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        h = wait_health(base, timeout=30)
+        ok(h is not None and h.get("mode") == "server", "سرور بالا آمد (mode=server)")
+
+        boss = HTTP(base)
+        # ساخت اولین مدیر کل با توکن یک‌بارمصرف
+        st, j = boss.req("POST", "/api/setup", {"token": token, "username": "boss",
+                                                 "password": "pass-pass-pass-1"})
+        ok(st == 200, "مدیر کل ساخته شد")
+        st, _ = boss.req("POST", "/api/auth/login", {"username": "boss", "password": "pass-pass-pass-1"})
+        ok(st == 200, "ورود مدیر کل")
+
+        # state اولیه با نام شرکت مشخص
+        state = {"v": 2,
+                 "company": {"name": "شرکت مرجع", "phone": "021-000"},
+                 "settings": {"currency": "toman", "docTitle": "لیست مرجع"},
+                 "categories": [], "products": []}
+        st, j = boss.req("PUT", "/api/state", {"state": state})
+        ok(st == 200, "state اولیه ذخیره شد")
+
+        # نقش‌های سفارشی برای سناریوها
+        def mkrole(name, perms):
+            st, j = boss.req("POST", "/api/admin/roles",
+                             {"name": name, "description": "تست", "permissions": perms})
+            ok(st == 200, f"نقش «{name}» ساخته شد")
+            return j.get("id")
+
+        r_noco = mkrole("بدون شرکت", ["products.view", "tabs.products", "categories.view",
+                                       "tabs.categories", "pricelists.view", "tabs.preview"])
+        r_viewout = mkrole("بینندهٔ خروجی", ["settings.output.view", "tabs.company",
+                                              "company.view", "data.demo.view"])
+        r_noadmin = mkrole("بدون مدیریت", ["products.view", "tabs.products"])
+        r_adminusers = mkrole("مدیر کاربران", ["tabs.admin", "users.view", "users.create",
+                                                "users.update", "users.disable"])
+        r_noportable = mkrole("بدون پرتابل", ["tabs.company", "company.view",
+                                               "settings.output.view", "data.demo.view"])
+
+        def mkuser(uname, role):
+            pw = f"{uname}-pw-123456"
+            st, _ = boss.req("POST", "/api/admin/users",
+                             {"username": uname, "password": pw, "role": role, "active": True,
+                              "mustChangePassword": False})
+            ok(st == 200, f"کاربر {uname} ساخته شد")
+            return pw
+
+        pw_noco = mkuser("noco", r_noco)
+        pw_viewout = mkuser("viewout", r_viewout)
+        pw_noadmin = mkuser("noadm", r_noadmin)
+        pw_adminusers = mkuser("usrmgr", r_adminusers)
+        pw_noportable = mkuser("noport", r_noportable)
+
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            ctx = browser.new_context()
+            page = ctx.new_page()
+
+            def login(page_, uname, pw_):
+                page_.goto(base + "/login", wait_until="networkidle")
+                page_.wait_for_timeout(400)
+                page_.fill("#u", uname)
+                page_.fill("#p", pw_)
+                page_.click('button[type="submit"]')
+                page_.wait_for_timeout(2500)
+                dismiss_onboarding(page_)
+
+            # ---------- ۱) بدون تب شرکت ----------
+            print("\n== ۱) نقش بدون tabs.company ==")
+            login(page, "noco", pw_noco)
+            ok(page.locator('button.tab-btn[data-tab="company"]').is_hidden(),
+               "تب شرکت مخفی است")
+            ok(page.locator('button.tab-btn[data-tab="products"]').is_visible(),
+               "تب محصولات سالم است")
+            # دادهٔ شرکت از API هم فیلتر شده (نه فقط CSS)
+            company_name = page.evaluate("""async () => {
+                const r = await fetch('api/state');
+                const j = await r.json();
+                return (j.state && j.state.company && j.state.company.name) || '';
+            }""")
+            ok(company_name == "", f"API هم شرکت را فیلتر کرد (نام: «{company_name}»)")
+
+            # ---------- ۲) بینندهٔ خروجی ----------
+            print("\n== ۲) بینندهٔ خروجی (view بدون update) ==")
+            login(page, "viewout", pw_viewout)
+            ok(page.locator("#outputCard").is_visible(), "کارت تنظیمات خروجی دیده می‌شود")
+            ok(page.locator("#f-currency").is_disabled(), "واحد پول فقط-خواندنی است (Disabled مجاز در view-only)")
+            ok(page.locator("#demoCard").is_visible(), "کارت دادهٔ نمونه با data.demo.view دیده می‌شود")
+            ok(page.locator("#demoSeed").is_hidden(), "دکمهٔ دادهٔ نمونه بدون data.demo.manage پنهان است")
+            ok(page.locator("#portableCard").is_hidden(), "کارت پرتابل بدون data.portable.view پنهان است")
+
+            # ---------- ۳) بدون tabs.admin + دورزدن DOM ----------
+            print("\n== ۳) تب مدیریت: پنهان + مقاوم به دست‌کاری DOM ==")
+            login(page, "noadm", pw_noadmin)
+            ok(page.locator('button.tab-btn[data-tab="admin"]').is_hidden(),
+               "بدون tabs.admin تب مدیریت مخفی است")
+            page.evaluate("""() => {
+                const b = document.querySelector('.tab-btn[data-tab="admin"]');
+                if (b) b.hidden = false;
+                switchTab('admin');
+            }""")
+            page.wait_for_timeout(600)
+            empty = page.evaluate("""() => {
+                const p = document.getElementById('tab-admin');
+                return !p || p.innerHTML.trim() === '';
+            }""")
+            ok(empty, "دست‌کاری DOM محتوای مدیریتی نمی‌سازد (پنل خالی؛ داده از API نمی‌آید)")
+            st_api = page.evaluate("async () => (await fetch('api/admin/users')).status")
+            ok(st_api == 403, f"API مدیریت هم 403 (گرفت {st_api})")
+
+            # ---------- ۴) مدیر کاربران: فقط زیربخش کاربران ----------
+            print("\n== ۴) tabs.admin با users.view: فقط زیربخش کاربران ==")
+            login(page, "usrmgr", pw_adminusers)
+            ok(page.locator('button.tab-btn[data-tab="admin"]').is_visible(),
+               "با tabs.admin تب مدیریت دیده می‌شود")
+            page.click('button.tab-btn[data-tab="admin"]')
+            page.wait_for_timeout(800)
+            ok(page.locator('.admin-subnav button[data-sec="users"]').count() == 1,
+               "زیربخش کاربران موجود است")
+            others = page.evaluate("""() => Array.from(
+                document.querySelectorAll('.admin-subnav button')).map(b => b.dataset.sec)""")
+            ok("server" not in others and "roles" not in others and "audit" not in others,
+               f"سایر زیربخش‌ها بدون مجوزشان نیستند: {others}")
+
+            # ---------- ۵) تغییر مجوز نقش → ابطال نشست → پنهان‌سازی تازه ----------
+            print("\n== ۵) تغییر مجوز نقش در زمان اجرا ==")
+            st, jr = boss.req("GET", "/api/admin/roles")
+            role_id = None
+            for x in jr.get("roles", []):
+                if x.get("name") == "بدون مدیریت":
+                    role_id = x.get("id")
+            perms_now = ["products.view", "tabs.products", "tabs.company", "company.view",
+                        "data.demo.view", "data.portable.view"]
+            st, _ = boss.req("PATCH", "/api/admin/roles/" + (role_id or ""),
+                             {"permissions": perms_now})
+            ok(st == 200, "مجوزهای نقش «بدون مدیریت» گسترده شد")
+            # نشست کاربر باطل شده → ورود مجدد → تب شرکت حالا دیده می‌شود
+            login(page, "noadm", pw_noadmin)
+            ok(page.locator('button.tab-btn[data-tab="company"]').is_visible(),
+               "پس از تغییر نقش و ورود مجدد، تب شرکت دیده می‌شود")
+            ok(page.locator("#portableCard").is_visible(), "کارت پرتابل با مجوز تازه دیده می‌شود")
+
+            # ---------- ۶) کارت پرتابل ----------
+            print("\n== ۶) کارت پرتابل بدون مجوز ==")
+            login(page, "noport", pw_noportable)
+            ok(page.locator("#portableCard").is_hidden(), "کارت پرتابل پنهان است")
+            ok(page.locator("#outputCard").is_visible(), "کارت خروجی برای همان کارت سالم است")
+
+            browser.close()
+        # خاتمهٔ تمیز با SIGTERM (سرور خروج کنترل‌شده دارد؛ آزمون‌شده در
+        # تست‌های قبلی — این‌جا فقط فرایند بسته می‌شود)
+    finally:
+        if proc.poll() is None:
+            proc.send_signal(signal.SIGTERM)
+            try:
+                proc.wait(timeout=10)
+            except Exception:
+                proc.kill()
+        shutil.rmtree(tmp, ignore_errors=True)
+
+    print(f"\n{'✅' if FAIL == 0 else '✗'} نتیجهٔ UI ماتریس مجوز: {PASS} PASS / {FAIL} FAIL")
+    return 0 if FAIL == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

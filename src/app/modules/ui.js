@@ -11,6 +11,12 @@ function qa(sel, root) { return Array.prototype.slice.call((root || document).qu
 
 /* ---------- تب‌ها ---------- */
 function switchTab(name) {
+  /* (2.1.1 فاز ۱) دفاع در عمق: تب بدون مجوز نمایش — حتی با دست‌کاری DOM —
+     باز نمی‌شود؛ مرجع نهایی همچنان Backend است و محتوای API هر تب جداگانه
+     مجوز خودش را می‌خواهد. */
+  if (window.LG_AUTH && window.LG_AUTH.tabAllowed && !window.LG_AUTH.tabAllowed(name)) {
+    name = canTabDefault();
+  }
   qa('.tab-btn').forEach(function (b) { b.classList.toggle('active', b.dataset.tab === name); });
   qa('.panel').forEach(function (p) { p.classList.toggle('active', p.id === 'tab-' + name); });
   document.body.classList.toggle('show-doc', name === 'preview');
@@ -27,6 +33,8 @@ function canTabDefault() {
       var btn = document.querySelector('.tab-btn[data-tab="' + order[i] + '"]');
       if (!btn || !btn.hidden) return order[i];
     }
+    var adm = document.querySelector('.tab-btn[data-tab="admin"]');
+    if (adm && !adm.hidden) return 'admin';
   }
   return 'company';
 }
@@ -1221,12 +1229,18 @@ function offerMigration() {
   });
 }
 
-/* نمایش عناصر مخصوص موتور محلی + وضعیت کارت پرتابل */
+/* نمایش عناصر مخصوص موتور محلی + وضعیت کارت پرتابل
+   (2.1.1 فاز ۲) کارت پرتابل مشمول مجوز دید مستقل است؛ در حالت Local همه‌چیز
+   آزاد است (LG_AUTH.can → true) و در حالت سرور applyPerms پنهان‌سازی را
+   تعیین می‌کند — پس نمایش درخواستی این‌جا فقط با مجوز انجام می‌شود. */
 function applyEngineMode() {
-  ['modeBadge', 'portableCard', 'helpEngine'].forEach(function (id) {
+  ['modeBadge', 'helpEngine'].forEach(function (id) {
     var el = document.getElementById(id);
     if (el) el.hidden = false;
   });
+  var pc = document.getElementById('portableCard');
+  var canPortable = !window.LG_AUTH || window.LG_AUTH.can('data.portable.view');
+  if (pc) pc.hidden = !canPortable;
   refreshPortableStatus();
   initEngineStatusUI();
   initAutostartToggle();
@@ -1238,6 +1252,10 @@ function initLocalServerCard() {
   var card = document.getElementById('localServerCard');
   var btn = document.getElementById('btnActivateServer');
   if (!card || !btn) return;
+  /* (2.1.1 فاز ۲) فعال‌سازی سرور فقط در حالت Local و با مجوز server.activation
+     معنا دارد؛ در حالت سرور کارت هرگز نمایش داده نمی‌شود. */
+  if (Store.serverMode || !window.LG_ADMIN) { card.hidden = true; return; }
+  if (!window.LG_AUTH || !window.LG_AUTH.can('server.activation')) { card.hidden = true; return; }
   card.hidden = false;
   if (btn.dataset.bound === '1') return;
   btn.dataset.bound = '1';
@@ -1319,6 +1337,10 @@ function initAutostartToggle() {
   var row = document.getElementById('autostartRow');
   var cb = document.getElementById('autostartToggle');
   if (!row || !cb || cb.dataset.bound === '1') return;
+  /* (2.1.1 فاز ۲) اجرای خودکار با ویندوز فقط در حالت Local (در حالت سرور
+     PUT /api/prefs ممنوع است) و با مجوز engine.autostart */
+  if (Store.serverMode) return;
+  if (window.LG_AUTH && !window.LG_AUTH.can('engine.autostart')) return;
   cb.dataset.bound = '1';
   Store.prefs().then(function (p) {
     if (!p || !p.autostartSupported) return; /* لینوکس/تست: کلید پنهان می‌ماند */

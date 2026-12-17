@@ -91,7 +91,8 @@ __APP_CSS__
 
     <!-- تب شرکت -->
     <section class="panel active" id="tab-company">
-      <div class="card">
+      <!-- (2.1.1 فاز ۲) هر کارت شناسهٔ مجوز خودش را دارد؛ پنهان‌سازی در multiuser.js -->
+      <div class="card" id="companyCard">
         <h3>__I_BUILDING__ مشخصات شرکت</h3>
         <div class="sub">این مشخصات در سربرگ و پانویس هر صفحهٔ خروجی (PDF، Excel، PowerPoint) نمایش داده می‌شود.</div>
         <div class="form-grid">
@@ -119,7 +120,7 @@ __APP_CSS__
         </div>
       </div>
 
-      <div class="card">
+      <div class="card" id="outputCard">
         <h3>__I_CALENDAR__ تنظیمات خروجی</h3>
         <div class="sub">واحد پول و عنوان سند را تعیین کنید؛ تم گرافیکی، قالب‌بندی صفحه و تنظیمات ظاهری در تب «پیش‌نمایش و خروجی» است.</div>
         <div class="form-grid">
@@ -144,7 +145,7 @@ __APP_CSS__
         </div>
       </div>
 
-            <div class="card">
+            <div class="card" id="demoCard">
         <h3>__I_LAYERS__ داده‌های نمونه و شروع از صفر</h3>
         <div class="sub">دادهٔ نمونهٔ حوزهٔ تجهیزات پزشکی زیبایی را هر وقت خواستید دوباره بارگذاری کنید، یا همهٔ داده‌ها را پاک کنید و لیست قیمت واقعی خودتان را بسازید.</div>
         <div class="demo-manage">

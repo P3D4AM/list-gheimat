@@ -80,6 +80,21 @@ var permissionCatalog = []permDef{
         /* (مأموریت 2.1.0 فاز ۴) WhatsApp */
         {"whatsapp.view", "مشاهدهٔ وضعیت و زمان‌بندی WhatsApp", "whatsapp"},
         {"whatsapp.manage", "مدیریت اتصال، زمان‌بندی و ارسال WhatsApp", "whatsapp"},
+        /* (مأموریت 2.1.1 فاز ۱) نمایش مستقل تب‌های اصلی — مستقل از مجوز محتوا
+           و عملیات؛ فقط «دیدن تب» را کنترل می‌کند. */
+        {"tabs.company", "نمایش تب «شرکت و تنظیمات»", "tabs"},
+        {"tabs.categories", "نمایش تب «دسته‌بندی‌ها»", "tabs"},
+        {"tabs.products", "نمایش تب «محصولات»", "tabs"},
+        {"tabs.preview", "نمایش تب «پیش‌نمایش و خروجی»", "tabs"},
+        {"tabs.admin", "نمایش تب «مدیریت» (هر زیربخش مجوز خودش را می‌خواهد)", "tabs"},
+        /* (مأموریت 2.1.1 فاز ۲) ردیف‌های مستقل شرکت و تنظیمات */
+        {"settings.output.view", "مشاهدهٔ تنظیمات خروجی (واحد پول و عنوان سند)", "settings"},
+        {"settings.output.update", "تغییر واحد پول و عنوان سند", "settings"},
+        {"data.demo.view", "مشاهدهٔ وضعیت داده‌های نمونه", "data"},
+        {"data.demo.manage", "بارگذاری دادهٔ نمونه / شروع از صفر", "data"},
+        {"data.portable.view", "مشاهدهٔ کارت داده‌های پرتابل", "data"},
+        {"engine.autostart", "تغییر اجرای خودکار با ویندوز", "engine"},
+        {"server.activation", "فعال‌سازی حالت سرور (از حالت تک‌کاربره)", "server"},
 }
 
 /* ---------- نقش‌های سیستمی (بخش ۵.۱) ---------- */
@@ -105,6 +120,7 @@ var systemRoles = []systemRole{
 
 /* مجوزهای پیش‌فرض نقش «مدیر» و «کاربر» — مدیر کل بعداً قابل تنظیم می‌کند */
 var defaultAdminPerms = []string{
+        "tabs.company", "tabs.categories", "tabs.products", "tabs.preview", "tabs.admin",
         "categories.view", "categories.create", "categories.update", "categories.delete",
         "products.view", "products.create", "products.update", "products.delete",
         "products.images", "products.import", "products.export",
@@ -112,31 +128,55 @@ var defaultAdminPerms = []string{
         "pricelists.format", "pricelists.preview", "pricelists.publish",
         "exports.pdf", "exports.png", "exports.zip", "exports.excel", "exports.pptx", "exports.print",
         "company.view", "company.update",
+        "settings.output.view", "settings.output.update",
+        "data.demo.view", "data.demo.manage", "data.portable.view",
+        "engine.autostart", "server.activation",
         "backup.view", "backup.create", "backup.download",
         "users.view", "users.create", "users.update", "users.disable", "users.reset",
         "server.status",
 }
 
 var defaultUserPerms = []string{
+        "tabs.company", "tabs.categories", "tabs.products", "tabs.preview",
         "categories.view", "products.view", "pricelists.view",
         "pricelists.preview", "pricelists.publish",
         "exports.pdf", "exports.png", "exports.excel", "exports.print",
         "company.view",
+        "settings.output.view", "data.demo.view", "data.portable.view",
 }
 
-/* seedDefaultRolePerms: مجوزهای پیش‌فرض نقش‌های سیستمی (idempotent؛ فقط سطرهای تازه می‌نویسد)
-   (2.1.0 فاز ۳) نقش حذف‌شده → مجوزها هم دوباره seed نمی‌شوند (بازگشت‌ناپذیری حذف) */
+/* seedDefaultRolePerms: مجوزهای پیش‌فرض نقش‌های سیستمی
+   (2.1.0 فاز ۳) نقش حذف‌شده → مجوزها هم دوباره seed نمی‌شوند (بازگشت‌ناپذیری حذف).
+   (2.1.1 فاز ۲) هر نقش فقط «یک بار» پیش‌فرض می‌گیرد (نشانگر role_defaults_seeded
+   در system_settings). در 2.1.0 این تابع در هر راه‌اندازی مجدداً پیش‌فرض‌ها را
+   درج می‌کرد؛ یعنی حذف یک مجوز پیش‌فرض از نقش سیستمی پس از ری‌استارت
+   بی‌صدا بازمی‌گشت — نقض «اعمال تغییر مجوزها بدون ساخت مجدد نقش».
+   برای نقش‌های موجودِ ارتقا‌یافته، نشانگر در مهاجرت v5 ثبت می‌شود؛ بنابراین
+   فقط نصب تازه seed می‌شود و مجموعهٔ مجوزهای هر نقش پس از اولین seed،
+   قطعیاً در اختیار مدیر است. */
 func (s *Store) seedDefaultRolePerms() error {
         sets := map[string][]string{roleAdmin: defaultAdminPerms, roleUser: defaultUserPerms}
         for role, perms := range sets {
                 if s.roleDeleted(role) || !s.roleExists(role) {
                         continue
                 }
+                var seeded int
+                if err := s.db.QueryRow("SELECT COUNT(*) FROM system_settings WHERE key=?",
+                        "role_defaults_seeded:"+role).Scan(&seeded); err != nil {
+                        return err
+                }
+                if seeded > 0 {
+                        continue /* قبلاً seed شده — تغییرات مدیر مرجع است */
+                }
                 for _, p := range perms {
                         if _, err := s.db.Exec("INSERT INTO role_permissions(role_id,permission) VALUES(?,?) "+
                                 "ON CONFLICT(role_id,permission) DO NOTHING", role, p); err != nil {
                                 return err
                         }
+                }
+                if _, err := s.db.Exec("INSERT INTO system_settings(key,value) VALUES(?,?)",
+                        "role_defaults_seeded:"+role, "1"); err != nil {
+                        return err
                 }
         }
         return nil

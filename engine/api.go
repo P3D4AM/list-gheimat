@@ -27,6 +27,42 @@ func (a *App) stateRevision() int64 {
 
 /* ---------- /api/state ---------- */
 
+/* (مأموریت 2.1.1 فاز ۲) فیلتر بخش‌های بدون مجوز دید — «افشای متقابل
+   بخش‌ها» بسته می‌شود: کاربری که company.view ندارد، اطلاعات شرکت را از
+   هیچ APIای نمی‌گیرد؛ همین‌طور برای محصولات/دسته‌ها/تنظیمات قالب.
+   بخش فیلترشده با مقدار خالی/پیش‌فرض جایش می‌ماند تا اعتبارسنجی سمت
+   کلاینت ساختار کامل ببیند. */
+func (a *App) filterStatePerms(u *SessionUser, st *State) *State {
+        if u == nil {
+                return st
+        }
+        if !u.Can("company.view") {
+                st.Company = Company{}
+        }
+        if !u.Can("categories.view") {
+                st.Categories = []Category{}
+        }
+        if !u.Can("products.view") {
+                st.Products = []Product{}
+        }
+        /* تنظیمات = دو زیرمجموعهٔ مستقل: واحد پول/عنوان سند (settings.output.view)
+           و قالب/تم/چیدمان (pricelists.view) */
+        if !u.Can("settings.output.view") {
+                st.Settings.Currency = ""
+                st.Settings.DocTitle = ""
+        }
+        if !u.Can("pricelists.view") {
+                st.Settings.Layout = ""
+                st.Settings.Mobile = false
+                st.Settings.Template = ""
+                st.Settings.Format = ""
+                st.Settings.Backgrounds = nil
+                st.Settings.Preview = nil
+                st.Settings.ThemeConfig = nil
+        }
+        return st
+}
+
 func (a *App) handleState(w http.ResponseWriter, r *http.Request) {
         switch r.Method {
         case http.MethodGet:
@@ -49,6 +85,10 @@ func (a *App) handleState(w http.ResponseWriter, r *http.Request) {
                         a.Logf("LoadState: %v", err)
                         writeErr(w, 500, "خواندن داده ناموفق")
                         return
+                }
+                /* (2.1.1) بخش‌های بدون مجوز دید هرگز ارسال نمی‌شوند */
+                if a.ServerMode {
+                        st = a.filterStatePerms(userFrom(r), st)
                 }
                 writeJSON(w, 200, map[string]interface{}{"state": st, "revision": a.stateRevision()})
 
@@ -81,9 +121,9 @@ func (a *App) handleState(w http.ResponseWriter, r *http.Request) {
                    با یک نسخه نتوانند هر دو موفق شوند (Lost Update). */
                 if a.ServerMode {
                         a.stateSaveMu.Lock()
-                        defer a.stateSaveMu.Unlock()
                         u := userFrom(r)
                         if u == nil {
+                                a.stateSaveMu.Unlock()
                                 writeErr(w, http.StatusUnauthorized, "ورود لازم است")
                                 return
                         }
@@ -95,24 +135,81 @@ func (a *App) handleState(w http.ResponseWriter, r *http.Request) {
                                 sent, _ = strconv.ParseInt(h, 10, 64)
                         }
                         if sent < 0 && a.Store.hasInitializedState() {
+                                a.stateSaveMu.Unlock()
                                 writeErr(w, 400, "در حالت چندکاربره ذخیره بدون شمارهٔ نسخه مجاز نیست.")
                                 return
                         }
                         if sent != cur && a.Store.hasInitializedState() {
                                 a.Logf("Conflict: revision=%d sent=%d by %s", cur, sent, u.Username)
+                                a.stateSaveMu.Unlock()
                                 writeJSON(w, http.StatusConflict, map[string]interface{}{
                                         "error": "داده‌ها توسط کاربر دیگری تغییر کرده است. آخرین نسخه را بارگذاری کنید و تغییرات خود را دوباره اعمال کنید.",
                                         "code":  "revision_conflict", "revision": cur,
                                 })
                                 return
                         }
-                        /* مجوز بر پایهٔ بخش‌های واقعاً تغییر‌یافته (بخش ۵.۲ — اعمال سمت سرور) */
-                        if missing := a.diffPermMissing(u, payload.State); missing != "" {
-                                writeErr(w, http.StatusForbidden, "برای این ذخیره مجوز «"+missing+"» لازم است.")
+                        /* مجوز بر پایهٔ بخش‌های واقعاً تغییر‌یافته (بخش ۵.۲ — اعمال سمت سرور)
+                           (2.1.1 فاز ۲) پیش از مقایسه، بخش‌هایی که کاربر «نمی‌بیند» به مقدار
+                           جاری بازگردانده می‌شوند؛ یعنی نه دادهٔ دیده‌نشده افشا می‌شود و نه
+                           ذخیرهٔ State کامل توسط کاربر بی‌مجوز می‌تواند آن را بازنویسی کند. */
+                        fail := func(status int, msg string) {
+                                a.stateSaveMu.Unlock()
+                                writeErr(w, status, msg)
+                        }
+                        incoming, rep, ok := ValidateState(payload.State)
+                        if !ok {
+                                fail(400, "ساختار داده با این برنامه سازگار نیست")
                                 return
                         }
-                }
-                a.saveStateCommon(w, payload.State, r)
+                        current, err := a.Store.LoadState()
+                        if err != nil {
+                                a.Logf("LoadState: %v", err)
+                                fail(500, "خواندن داده ناموفق")
+                                return
+                        }
+                        /* (مأموریت ۲.۱) اولین ذخیرهٔ State = راه‌اندازی فضای کاری مشترک */
+                        if !a.Store.hasInitializedState() && !u.IsSuperAdmin && !u.Can("workspace.initialize") {
+                                ip, _ := clientMeta(r)
+                                a.Store.audit(u.ID, u.Username, "perm.denied", "api", "/api/state", ip, "denied", "مجوز: workspace.initialize")
+                                fail(403, "ایجاد اولین فضای کاری مشترک فقط برای مدیر کل یا دارندهٔ مجوز «workspace.initialize» ممکن است.")
+                                return
+                        }
+                        if !u.Can("company.view") {
+                                incoming.Company = current.Company
+                        }
+                        if !u.Can("categories.view") {
+                                incoming.Categories = current.Categories
+                        }
+                        if !u.Can("products.view") {
+                                incoming.Products = current.Products
+                        }
+                        /* Settings = دو زیرمجموعهٔ مستقل؛ هر زیرمجموعه‌ای که
+                           کاربر نمی‌بیند به مقدار جاری برمی‌گردد */
+                        if !u.Can("settings.output.view") {
+                                incoming.Settings.Currency = current.Settings.Currency
+                                incoming.Settings.DocTitle = current.Settings.DocTitle
+                        }
+                        if !u.Can("pricelists.view") {
+                                incoming.Settings.Layout = current.Settings.Layout
+                                incoming.Settings.Mobile = current.Settings.Mobile
+                                incoming.Settings.Template = current.Settings.Template
+                                incoming.Settings.Format = current.Settings.Format
+                                incoming.Settings.Backgrounds = current.Settings.Backgrounds
+                                incoming.Settings.Preview = current.Settings.Preview
+                                incoming.Settings.ThemeConfig = current.Settings.ThemeConfig
+                        }
+                        if missing := a.diffPermMissing(u, current, &incoming); missing != "" {
+                                ip, _ := clientMeta(r)
+                                a.Store.audit(u.ID, u.Username, "perm.denied", "api", "/api/state", ip, "denied", "مجوز: "+missing)
+                                fail(403, "برای این ذخیره مجوز «"+missing+"» لازم است.")
+                                return
+                        }
+                        a.saveValidatedState(w, &incoming, rep, r)
+                        a.stateSaveMu.Unlock()
+                        return
+        }
+        /* حالت موتور محلی (تک‌کاربره): بدون revision/مجوز — مثل قبل */
+        a.saveStateCommon(w, payload.State, r)
 
         default:
                 http.Error(w, "method", http.StatusMethodNotAllowed)
@@ -130,7 +227,13 @@ func (a *App) saveStateCommon(w http.ResponseWriter, raw map[string]interface{},
                 writeErr(w, 400, "ساختار داده با این برنامه سازگار نیست")
                 return
         }
-        res, rev, err := a.Store.SaveStateAtomic(&st, rep, nil)
+        a.saveValidatedState(w, &st, rep, r)
+}
+
+/* saveValidatedState: ذخیرهٔ تراکنشی State ازقبل‌اعتبارسنجی‌شده (2.1.1: مسیر
+   PUT حالت سرور خودش ValidateState + پالایش مجوزها را انجام داده است). */
+func (a *App) saveValidatedState(w http.ResponseWriter, st *State, rep ValidateReport, r *http.Request) {
+        res, rev, err := a.Store.SaveStateAtomic(st, rep, nil)
         if err != nil {
                 a.Logf("SaveState: %v", err)
                 writeErr(w, 500, "ذخیره در پایگاه داده ناموفق: "+err.Error())
@@ -153,33 +256,16 @@ func (a *App) saveStateCommon(w http.ResponseWriter, raw map[string]interface{},
 }
 
 /*
-diffPermMissing: مقایسهٔ State ورودی با نسخهٔ جاری → نخستین مجوزِ لازم برای بخش تغییر‌یافته
+diffPermMissing: مقایسهٔ State ورودی (پس از بازگرداندن بخش‌های دیده‌نشده)
+با نسخهٔ جاری → نخستین مجوزِ لازم برای بخش تغییر‌یافته که این کاربر ندارد.
 
-        که این کاربر ندارد. فلسفه (بخش ۵.۲): کاربری که فقط محصول تغییر داده،
-        نباید بتواند اطلاعات شرکت را بازنویسی کند و برعکس.
-
-(مأموریت ۲.۱) «اولین ذخیرهٔ فضای کاری» هم مجوز می‌خواهد: ایجاد اولین State
-مشترک یعنی ایجاد کل اطلاعات شرکت/محصولات/تنظیمات — فقط مدیر کل یا دارندهٔ
-مجوز صریح workspace.initialize. پیش از این، هر کاربر وارد‌شده‌ای می‌توانست
-با یک PUT اولیه کل Workspace را بسازد (سوراخ مجوز). وضعیت اولیه و وضعیت
-پس از مهاجرت دقیقاً با متای state_initialized تفکیک می‌شود.
+فلسفه (بخش ۵.۲): کاربری که فقط محصول تغییر داده، نباید بتواند اطلاعات شرکت
+را بازنویسی کند و برعکس.
+(2.1.1 فاز ۲) ریزتر شد: واحد پول/عنوان سند → settings.output.update؛
+دادهٔ نمونه (meta.seeded) → data.demo.manage؛
+بقیهٔ تنظیمات ظاهری/قالب همچنان pricelists.format.
 */
-func (a *App) diffPermMissing(u *SessionUser, raw map[string]interface{}) string {
-        if !a.Store.hasInitializedState() {
-                /* اولین ذخیره = راه‌اندازی فضای کاری مشترک → مجوز اختصاصی (مأموریت ۲.۱) */
-                if u.IsSuperAdmin || u.Can("workspace.initialize") {
-                        return ""
-                }
-                return "workspace.initialize"
-        }
-        incoming, _, ok := ValidateState(raw)
-        if !ok {
-                return "products.update"
-        }
-        current, err := a.Store.LoadState()
-        if err != nil {
-                return "products.update" /* عدم توان مقایسه = محافظه‌کارانه رد */
-        }
+func (a *App) diffPermMissing(u *SessionUser, current, incoming *State) string {
         check := func(changed bool, perm string) string {
                 if changed && !u.Can(perm) {
                         return perm
@@ -190,10 +276,12 @@ func (a *App) diffPermMissing(u *SessionUser, raw map[string]interface{}) string
                 changed bool
                 perm    string
         }{
-                {sectionsDifferProducts(current, &incoming), "products.update"},
-                {sectionsDifferCategories(current, &incoming), "categories.update"},
-                {sectionsDifferCompany(current, &incoming), "company.update"},
-                {sectionsDifferSettings(current, &incoming), "pricelists.format"},
+                {sectionsDifferProducts(current, incoming), "products.update"},
+                {sectionsDifferCategories(current, incoming), "categories.update"},
+                {sectionsDifferCompany(current, incoming), "company.update"},
+                {sectionsDifferOutputSettings(current, incoming), "settings.output.update"},
+                {sectionsDifferSettingsRest(current, incoming), "pricelists.format"},
+                {sectionsDifferDemoSeed(current, incoming), "data.demo.manage"},
         } {
                 if m := check(s.changed, s.perm); m != "" {
                         return m
@@ -351,6 +439,11 @@ func (a *App) handleExportJSON(w http.ResponseWriter, r *http.Request) {
         if err != nil {
                 writeErr(w, 500, "خواندن داده ناموفق")
                 return
+        }
+        /* (2.1.1 فاز ۲) خروجی سبک JSON هم مثل GET state فیلتر می‌شود؛ کاربر
+           بدون company.view نباید اطلاعات شرکت را از مسیر خروجی بگیرد. */
+        if a.ServerMode {
+                st = a.filterStatePerms(userFrom(r), st)
         }
         /* عکس‌ها: فایل → Data URL (تا JSON همه‌جا قابل بازیابی باشد) */
         if st.Company.Logo != "" {
