@@ -460,14 +460,23 @@ var
   sr: TFindRec;
   dirs: TStringList;
   i, n: Integer;
+  dbok: Boolean;
 begin
-  if not HasRealData(ExpandConstant('{app}')) then Exit;
+  LogStep('[SBD:0] start');
+  if not HasRealData(ExpandConstant('{app}')) then begin
+    LogStep('[SBD:0] بدون Data واقعی — رد شد');
+    Exit;
+  end;
   ts := GetDateTimeString('yyyymmdd-hhnnss', '-', '');
+  LogStep('[SBD:1] ts=' + ts);
   appd := ExpandConstant('{localappdata}') + '\VISTORA-Backups\' + ts;
   dst := appd + '\Data';
-  if RobocopyTree(ExpandConstant('{app}') + '\Data\database', dst + '\database') and
-     DirExists(ExpandConstant('{app}') + '\Data\settings') then
-    RobocopyTree(ExpandConstant('{app}') + '\Data\settings', dst + '\settings');
+  dbok := RobocopyTree(ExpandConstant('{app}') + '\Data\database', dst + '\database');
+  LogStep('[SBD:2] database robocopy=' + IntToStr(ord(dbok)));
+  if dbok and DirExists(ExpandConstant('{app}') + '\Data\settings') then begin
+    dbok := RobocopyTree(ExpandConstant('{app}') + '\Data\settings', dst + '\settings');
+    LogStep('[SBD:3] settings robocopy=' + IntToStr(ord(dbok)));
+  end;
   DataBackupDir := appd;
   LogStep('پشتیبان ایمن DB+تنظیمات: ' + DataBackupDir);
   { نگهداری فقط ۲ نسخهٔ آخر }
