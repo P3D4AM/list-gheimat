@@ -90,30 +90,28 @@ jobs:
 
           # میان‌برها — مسیر واقعی دسکتاپ/استارت کاربر (شامل Redirected/OneDrive)
           $sh = New-Object -ComObject WScript.Shell
-          # توجه: WScript.Shell روی Runner با کدپیج EN نام فارسی را «?» می‌کند و شیء
-          # خالی برمی‌گرداند (محدودیت COM در کدپیج سیستمی؛ نه نقص میان‌بر). پس محتوای
-          # میان‌بر فارسی را باینری راستی‌آزمایی می‌کنیم: پرچم‌های LNK + رشته‌های UTF-16.
+          # (2.1.0) WScript.Shell با «نام فارسی» روی کدپیج EN شیء خالی/ناقص
+          # برمی‌گرداند؛ و جست‌وجوی خام باینری روی ایمیج‌های تازهٔ Runner شکننده
+          # است (رشتهٔ Arguments پیدا نمی‌شود در حالی که پرچم 0x20 هست).
+          # راه‌حل قطعی: کپی فایل به نام ASCII و خواندن COM کامل + پرچم‌های
+          # باینری به‌عنوان دفاع دوم — همان قدرت راستی‌آزمایی، بدون وابستگی
+          # به کدپیج یا چیدمان رشته‌های داخلی LNK.
           function Assert-VistoraLnk([string]$path) {
-            $o = $sh.CreateShortcut($path)
-            if ($o.TargetPath) {
-              # کانال COM کار کرد (سیستم یونیکد) — همان بررسی کامل
-              if ($o.Arguments -notmatch '--data') { throw "shortcut Arguments wrong: $($o.Arguments)" }
-              if (-not $o.WorkingDirectory) { throw 'shortcut WorkingDirectory empty' }
-              if ($o.IconLocation -notmatch 'VISTORA\.exe') { throw "shortcut IconLocation wrong: $($o.IconLocation)" }
-              return
-            }
-            $b = [IO.File]::ReadAllBytes($path)
+            $script:lnkSeq = 1 + $(if ($script:lnkSeq) { $script:lnkSeq } else { 0 })
+            $tmpL = Join-Path $env:RUNNER_TEMP ("vistora-lnk-$($script:lnkSeq).lnk")
+            Copy-Item -LiteralPath $path -Destination $tmpL -Force
+            $o = $sh.CreateShortcut($tmpL)
+            if ($o.TargetPath -notmatch 'VISTORA\.exe$') { throw "lnk: TargetPath wrong: '$($o.TargetPath)'" }
+            if ($o.Arguments -notmatch '--data') { throw "lnk: Arguments wrong: '$($o.Arguments)'" }
+            if (-not $o.WorkingDirectory) { throw 'lnk: WorkingDirectory empty' }
+            if ($o.IconLocation -notmatch 'VISTORA\.exe') { throw "lnk: IconLocation wrong: '$($o.IconLocation)'" }
+            $b = [IO.File]::ReadAllBytes($tmpL)
             $flags = [BitConverter]::ToUInt32($b, 20)
-            if (($flags -band 0x02) -eq 0) { throw "lnk '$path': target (LinkInfo) flag missing (flags=0x{0:X})" -f $flags }
-            if (($flags -band 0x10) -eq 0) { throw "lnk '$path': WorkingDir flag missing" }
-            if (($flags -band 0x20) -eq 0) { throw "lnk '$path': Arguments flag missing" }
-            if (($flags -band 0x40) -eq 0) { throw "lnk '$path': IconLocation flag missing" }
-            $text16 = [Text.Encoding]::Unicode.GetString($b)
-            $textA = [Text.Encoding]::ASCII.GetString($b)
-            foreach ($needle in @('VISTORA.exe', '--data')) {
-              if ($text16 -notlike "*$needle*" -and $textA -notlike "*$needle*") { throw "lnk '$path': '$needle' not found in link strings" }
+            foreach ($bit in @(0x02, 0x10, 0x20, 0x40)) {
+              if (($flags -band $bit) -eq 0) { throw "lnk: flag 0x$($bit.ToString('X')) missing (flags=0x$($flags.ToString('X')))" }
             }
-            Write-Host "PASS lnk (binary-verified, flags=0x$($flags.ToString('X'))): $path"
+            Write-Host "PASS lnk (COM+binary, flags=0x$($flags.ToString('X'))): $path"
+            Remove-Item -LiteralPath $tmpL -Force
           }
           $lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'ویستورا VISTORA.lnk'
           if (-not (Test-Path $lnk)) { throw "desktop shortcut missing: $lnk" }
