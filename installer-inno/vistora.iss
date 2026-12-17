@@ -250,10 +250,25 @@ begin
     if s[i] = ch then Result := Result + 1;
 end;
 
+{ مقدار عددی بخش idx (۱-مبنا) از رشتهٔ نسخهٔ نقطه‌دار }
+function VersionPart(s: String; idx: Integer): Integer;
+var
+  p, i: Integer;
+begin
+  Result := 0;
+  for i := 1 to idx - 1 do begin
+    p := Pos('.', s);
+    if p <= 0 then exit;
+    s := Copy(s, p + 1, Length(s) - p);
+  end;
+  p := Pos('.', s);
+  if p > 0 then s := Copy(s, 1, p - 1);
+  Result := StrToIntDef(s, 0);
+end;
+
 { مقایسهٔ نسخهٔ سه‌بخشی: -1/0/1 (بخش‌های فراتر نادیده گرفته می‌شوند) }
 function CompareVersions(a, b: String): Integer;
 var
-  pa, pb: TArrayOfString;
   i, va, vb: Integer;
 begin
   Result := 0;
@@ -263,10 +278,8 @@ begin
   { تضمین سه بخش: x.y.z }
   while CountChar(a, '.') < 2 do a := a + '.0';
   while CountChar(b, '.') < 2 do b := b + '.0';
-  pa := SplitString(a, '.');
-  pb := SplitString(b, '.');
-  for i := 0 to 2 do begin
-    va := StrToIntDef(pa[i], 0); vb := StrToIntDef(pb[i], 0);
+  for i := 1 to 3 do begin
+    va := VersionPart(a, i); vb := VersionPart(b, i);
     if va < vb then begin Result := -1; exit; end;
     if va > vb then begin Result := 1; exit; end;
   end;
