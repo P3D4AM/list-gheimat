@@ -172,23 +172,18 @@ jobs:
           $sums = 'dist/CHECKSUMS-SHA256.txt'
           $ver = $env:APPVER
           $sizeMB = [Math]::Round((Get-Item $setup).Length / 1MB, 1)
-          # (2.1.0) بدنه با الحاق رشته — here-string تورفتگی‌دار در YAML متغیرها
-          # را تحت‌اللفظی می‌گذاشت (نقص آرایشی نسخهٔ قبل)
+          # (2.1.1) بدنه از سند رسمی RELEASE-NOTES.md ساخته می‌شود — دیگر
+          # هیچ متن نسخه‌ای در Workflow هاردکد نمی‌شود (خطای 2.1.0)
           $nl = [char]10
-          $body = 'ویستورا VISTORA ' + $ver + ' — کنترل سیستم کامل، نقش‌ها و WhatsApp' + $nl + $nl +
-            'تنها فایل عمومی این انتشار، نصاب رسمی محصول است: نسخهٔ ' + $ver + ' (' + $sizeMB + ' MB).' + $nl +
+          $notes = Get-Content docs/RELEASE-NOTES.md -Raw -Encoding UTF8
+          $body = 'ویستورا VISTORA ' + $ver + $nl + $nl +
+            'تنها فایل عمومی این انتشار، نصب رسمی محصول است: نسخهٔ ' + $ver + ' (' + $sizeMB + ' MB).' + $nl +
             'همهٔ اجزا درون خودش است؛ بدون نیاز به اینترنت، Node، NET یا نصب دستی پیش‌نیاز —' + $nl +
-            'نصب استاندارد ویندوز (per-user، بدون Administrator).' + $nl + $nl +
-            'جدیدهای این نسخه:' + $nl +
-            '• فایروال/UAC با ماشین حالت کامل و راستی‌آزمایی واقعی پس از هر عملیات' + $nl +
-            '• سرویس ویندوز هم‌خوان با SCM + نوع شروع مستقل (خودکار/دستی/غیرفعال) + PID' + $nl +
-            '• نقش‌ها: تغییرنام و حذف همهٔ نقش‌ها با حفاظت اتمیک آخرین مدیر کل' + $nl +
-            '• ارسال خودکار WhatsApp به گروه‌های واقعی (WAHA): QR، زمان‌بندی روزانه/هفتگی/ماهانه، ضد تکرار' + $nl + $nl +
-            'پس از نصب، همهٔ امکانات Local و Server از داخل همان برنامه در دسترس است.' + $nl +
-            'نصب‌های قدیمی List Gheimat (v1.5–v1.7) هنگام نصب با صحت‌سنجی کامل مهاجرت می‌کنند.' + $nl + $nl +
+            'نصب استاندارد ویندوز (per-user، بدون Administrator؛ Installer خودش نصب قبلی را تشخیص می‌دهد و ارتقا می‌دهد).' + $nl + $nl +
+            $notes + $nl +
             'SHA-256 در فایل CHECKSUMS-SHA256.txt.'
           gh release create "$env:TAG" "$setup" "$sums" `
-            --title "VISTORA $env:APPVER — کنترل سیستم کامل، نقش‌ها و WhatsApp" `
+            --title "VISTORA $env:APPVER — ماتریس کامل مجوزها، راهنمای هماهنگ و Installer هوشمند" `
             --notes "$body" --target develop/professional-foundation
           if ($LASTEXITCODE -ne 0) { throw 'gh release create failed' }
           $assets = gh release view "$env:TAG" --json assets --jq '.assets[].name'
