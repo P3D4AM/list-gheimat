@@ -612,8 +612,9 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 var
-  rc: Integer;
+  rc, tries: Integer;
   exe, appData: String;
+  restartOK: Boolean;
 begin
   if CurStep = ssInstall then begin
     LogStep('کپی فایل‌های برنامه آغاز شد');
@@ -686,7 +687,16 @@ begin
     Startup Type هیچ‌وقت تغییر نکرده (سرویس بازسازی نشدن). شکست Start =
     گزارش صریح جدا از موفقیت نصب. }
   if SvcOurs and SvcWasRunning then begin
-    if RunHidden('sc.exe', 'start ' + SvcName, True) and ServiceStateIs('RUNNING') then
+    { راه‌اندازی مجدد + انتظار واقعی برای RUNNING (سرویس ممکن است چند ثانیه
+      START_PENDING بماند — بررسی آنی مسابقه می‌سازد) }
+    RunHidden('sc.exe', 'start ' + SvcName, False);
+    restartOK := False;
+    for tries := 1 to 21 do begin
+      Sleep(700);
+      if ServiceStateIs('RUNNING') then begin restartOK := True; break; end;
+      if ServiceStateIs('STOPPED') then break;
+    end;
+    if restartOK then
       LogStep('سرویس پس از نصب مجدداً راه‌اندازی شد [SVC-RESTART]')
     else begin
       LogStep('هشدار: راه‌اندازی مجدد سرویس ناموفق بود [SVC-RESTART-FAILED]');
