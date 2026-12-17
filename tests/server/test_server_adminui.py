@@ -279,6 +279,40 @@ def main():
             page.wait_for_timeout(1000)
             ok(True, "ویرایش نقش از UI (افزودن مجوز) انجام شد")
 
+            # ---------- (2.1.0 فاز ۳) تغییرنام نقش مدیر کل — امن و مجاز ----------
+            super_card = page.locator('.role-card[data-id="role-superadmin"]')
+            ok(super_card.count() == 1, "کارت نقش مدیر کل موجود است")
+            page.click('.role-card[data-id="role-superadmin"] button[data-act="editRole"]')
+            page.wait_for_timeout(500)
+            ok(page.is_visible("#arForm"), "ادیتور نقش مدیر کل باز شد")
+            ok(page.locator('#arForm .perm-tbl').count() == 0,
+               "ادیتور مدیر کل ماتریس مجوز نشان نمی‌دهد (تغییرناپذیری قدرت)")
+            page.fill("#ar-name", "مدیر ارشد")
+            page.click('#arForm button[type="submit"]')
+            page.wait_for_timeout(1000)
+            ok(page.is_visible("text=مدیر ارشد"), "تغییرنام نقش مدیر کل از UI انجام شد")
+            # مدیر همچنان superadmin است: تب WhatsApp (مجوزدار همه) دیده می‌شود
+            ok(page.locator('.admin-subnav button[data-sec="whatsapp"]').count() == 1,
+               "مدیر کل تب WhatsApp را می‌بیند (قدرت به id گره خورده، نه نام)")
+
+            # ---------- (2.1.0 فاز ۴) پنل WhatsApp ----------
+            print("\n== ۴.۵) پنل WhatsApp ==")
+            page.click('.admin-subnav button[data-sec="whatsapp"]')
+            page.wait_for_timeout(1200)
+            ok(page.is_visible("#waBox"), "پنل WhatsApp بارگذاری شد")
+            ok(page.is_visible("#waUrl"), "فرم پیکربندی WAHA موجود است")
+            ok(page.locator("#waJobsBox").count() == 1, "بخش زمان‌بندی موجود است")
+            # فعال‌سازی بدون WAHA → وضعیت صادقانه «در دسترس نیست» و نه موفقیت فیک
+            page.click('label.switch:has(#waEnabled)')
+            page.click("#waSave")
+            page.wait_for_timeout(1500)
+            unreachable = page.locator("#waBox").get_by_text("در دسترس نیست").count() > 0
+            ok(unreachable, "بدون WAHA واقعی، وضعیت صادقانه «در دسترس نیست» است (بدون موفقیت فیک)")
+            # بازگرداندن به غیرفعال برای بقیهٔ تست
+            page.click('label.switch:has(#waEnabled)')
+            page.click("#waSave")
+            page.wait_for_timeout(800)
+
             # ---------- ۵) نشست‌ها ----------
             print("\n== ۵) نشست‌های فعال ==")
             page.click('.admin-subnav button[data-sec="sessions"]')
