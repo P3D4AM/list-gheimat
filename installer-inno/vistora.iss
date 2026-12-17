@@ -1226,7 +1226,7 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 var
-  rc, tries: Integer;
+  rc: Integer;
   exe, appData, r: String;
   restartOK, valOK: Boolean;
 begin
