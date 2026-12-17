@@ -3,12 +3,14 @@
 // svc_mgmt_setup_windows_test.go — (2.1.2 PHASE 1) تست ویندوزی فعل‌های Helper نصاب
 //
 // پوشش (در CI ویندوز که Elevated اجرا می‌شود):
-//   ۱) stop-setup روی سرویس متعلق به root دیگر → رد با خطای مالکیت
+//   ۱) stop-setup روی سرویسِ متعلق به نصبِ دیگر → رد با خطای مالکیت
 //      (حتی اگر سرویس متوقف باشد — اعتبارسنجی پیش از هر کاری)
-//   ۲) stop-setup روی سرویسِ همین root (از قبل متوقف) → موفق بدون تغییر وضعیت
+//   ۲) stop-setup روی سرویسِ همین نصب (از قبل متوقف) → موفق بدون تغییر وضعیت
 //   ۳) فعل خارج از فهرست سفید → رد صریح
-// مسیر UAC تعاملی (پنجرهٔ تأیید با کاربر استاندارد واقعی) در CI قابل
-// اتوماسیون نیست → NOT TESTED (ثبت در گزارش نهایی).
+// نکتهٔ طراحی تست: سرویس باید واقعاً «همین نصب» باشد — یعنی EXE سرویس داخل
+// ریشهٔ برنامه و --data همان Data نصب. برای همین، EXE تست در پوشهٔ برنامهٔ
+// آزمایشی کپی می‌شود (سرویس هرگز اجرا نمی‌شود؛ فقط ImagePath آن سنجیده
+// می‌شود). مسیر UAC تعاملی در CI قابل اتوماسیون نیست → NOT TESTED.
 package main
 
 import (
@@ -56,23 +58,48 @@ func TestSetupHelperOwnershipGate(t *testing.T) {
 	if !isElevated() {
 		t.Skip("نیازمند Elevated — در CI ویندوز اجرا می‌شود")
 	}
-	ourRoot := filepath.Join(os.TempDir(), "vistora-setup-test-our", "Data")
-	foreignRoot := filepath.Join(os.TempDir(), "vistora-setup-test-foreign", "Data")
+	base := t.TempDir()
+	/* نصبِ «خودی»: ریشهٔ برنامه با EXE واقعی داخلش (کپی EXE تست) */
+	ourApp := filepath.Join(base, "VISTORA")
+	if err := os.MkdirAll(filepath.Join(ourApp, "VISTORA"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	selfExe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	selfBin, err := os.ReadFile(selfExe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ourExe := filepath.Join(ourApp, "VISTORA", "VISTORA.exe")
+	if err := os.WriteFile(ourExe, selfBin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ourRoot := filepath.Join(ourApp, "Data")
+	foreignRoot := filepath.Join(base, "foreign", "Data")
 
-	/* ۱) سرویس با Data بیگانه → رد حتی وقتی متوقف است */
-	mkSvcForTest(t, os.Args[0], foreignRoot)
-	err := performServiceOp("stop-setup", "", ourRoot)
+	/* سرویس متعلق به نصبِ خودی (متوقف، هرگز اجرا نمی‌شود) */
+	mkSvcForTest(t, ourExe, ourRoot)
+
+	/* ۱) Data بیگانه → رد مالکیت حتی وقتی سرویس متوقف است */
+	err = performServiceOp("stop-setup", "", foreignRoot)
 	if err == nil || !strings.Contains(err.Error(), "متعلق به این نصب نیست") {
-		t.Fatalf("stop-setup روی سرویس بیگانه باید رد شود؛ خطا: %v", err)
+		t.Fatalf("stop-setup با Data بیگانه باید رد شود؛ خطا: %v", err)
+	}
+	/* ۱-ب) سرویس دست‌نخورده ماند */
+	st := serviceStatusInfo()
+	if state, _ := st["state"].(string); state != "stopped" {
+		t.Fatalf("سرویس پس از رد مالکیت باید همچنان متوقف باشد؛ وضعیت: %v", state)
 	}
 
-	/* ۲) سرویس همین root (متوقف) → توقفِ تکرار = موفق */
-	if err := performServiceOp("stop-setup", "", foreignRoot); err != nil {
+	/* ۲) ریشهٔ خودی (سرویس از قبل متوقف) → توقفِ تکرار = موفق */
+	if err := performServiceOp("stop-setup", "", ourRoot); err != nil {
 		t.Fatalf("stop-setup روی سرویس متوقفِ خودی باید موفق باشد: %v", err)
 	}
 
 	/* ۳) فعل خارج از فهرست سفید Helper */
-	if err := performServiceOp("explode-setup", "", foreignRoot); err == nil || !strings.Contains(err.Error(), "عملیات ناشناخته") {
+	if err := performServiceOp("explode-setup", "", ourRoot); err == nil || !strings.Contains(err.Error(), "عملیات ناشناخته") {
 		t.Fatalf("فعل ناشناخته باید رد شود؛ خطا: %v", err)
 	}
 }

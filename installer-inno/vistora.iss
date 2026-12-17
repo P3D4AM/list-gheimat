@@ -842,8 +842,11 @@ begin
   end;
 end;
 
-{ استقرار پیلود نسخهٔ جدید در پوشهٔ موقت + اثبات درستی آن (نسخه) — بدون
-  دست‌زدن به نصب. خروجی False = پیلود خراب/ناخوانا → نصب شروع نمی‌شود }
+{ استقرار پیلود نسخهٔ جدید در پوشهٔ موقت + اثبات هویت و سلامت آن — بدون
+  دست‌زدن به نصب. معیار: پیلود باید اجرا شود و هویت موتور VISTORA را چاپ
+  کند (نسخهٔ EXE از make_syso/ldflags می‌آید و با نسخهٔ نمایشیِ نصاب یکی
+  نیست لزوماً — به‌طرح آزمون‌های ارتقا نگاه کنید). خروجی False = پیلود
+  خراب/ناخوانا → نصب شروع نمی‌شود }
 function StagePayloadAndVerify(): Boolean;
 var
   outp: String;
@@ -859,11 +862,11 @@ begin
     LogStep('خطا: اجرای پیلود جدید برای تعیین نسخه ناموفق [STAGE-FAIL]');
     Exit;
   end;
-  if Pos('{#VistoraVer}', outp) = 0 then begin
-    LogStep('خطا: نسخهٔ پیلود استخراج‌شده با نسخهٔ نصاب یکی نیست [STAGE-VER]');
+  if Pos('VISTORA Engine', outp) = 0 then begin
+    LogStep('خطا: پیلود استخراج‌شده هویت موتور VISTORA را نشان نداد [STAGE-VER]: ' + outp);
     Exit;
   end;
-  LogStep('پیلود جدید در پوشهٔ موقت استقرار و راستی‌آزمایی شد (نسخه ' + '{#VistoraVer}' + ') [STAGE-OK]');
+  LogStep('پیلود جدید استقرار و راستی‌آزمایی شد: ' + Trim(outp) + ' [STAGE-OK]');
   Result := True;
 end;
 
