@@ -59,12 +59,18 @@ def main():
             ls = page.evaluate("localStorage.getItem('pricelist_help_onboard_v1')")
             ok(ls == '1', 'onboarding marked as seen')
 
-            # ۲) مرکز راهنما: ۲۲ موضوع
+            # ۲) مرکز راهنما: ۳۰ موضوع
             page.click('#btnHelp')
             page.wait_for_timeout(500)
             ok(page.is_visible('#helpBack.open'), 'help center opens')
-            n = page.evaluate("window.LGHelp ? LGHelp.topics.length : -1")
-            ok(n == 30, f'30 topics (got {n})')  # v1.7.0: + سرور/شبکه و حذف برنامه
+            # (2.1.2) LGHelp.topics آرایهٔ صادرشدهٔ قدیمی است (applyCatalog متغیر
+            # درون‌ماژول را بازمی‌بندد) — مرجع واقعی: DOM رندرشده + کاتالوگ API
+            n = page.evaluate("document.querySelectorAll('#helpList .hp-item').length")
+            n_api = page.evaluate(
+                """async () => { const j = await (await fetch('api/help/catalog')).json();
+                                     return (j.topics || []).length; }""")
+            ok(n == 30, f'30 topics rendered (got {n})')  # v1.7.0: + سرور/شبکه و حذف برنامه
+            ok(n_api == 30, f'30 topics in catalog API (got {n_api})')
 
             # ۳) جست‌وجو با نرمال‌سازی فارسی
             page.fill('#helpSearch', 'پشتیبان')
