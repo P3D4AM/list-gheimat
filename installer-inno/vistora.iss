@@ -563,6 +563,232 @@ begin
   LogStep('Helper Elevated نتیجه داد: ' + r);
 end;
 
+{ ---------- (2.1.2 PHASE 2) ماشین حالت تراکنشی ارتقا ---------- }
+{ ژورنال ماندگار: upgrade-state.txt در پوشهٔ برنامه کنار EXE (همان‌جا که
+  موتور هم می‌خواندش). زنجیرهٔ حالت‌ها:
+    PRECHECK → SERVICE_STOPPED → BACKUP_CREATED → FILES_STAGED →
+    FILES_REPLACED → MIGRATION_COMPLETED → VALIDATION_PASSED →
+    SERVICE_RESTORED → COMMITTED (حذف ژورنال)
+  پایان‌های ناموفق: ABORTED / ROLLED_BACK (حذف ژورنال).
+  قرارداد موتور (engine/upgrade_state.go): تا وقتی ژورنال در حالت فعال است،
+  اجرای عادی موتور/سرور رد می‌شود (قفل ارتقا)؛ یک‌بار‌اجراها مجازند. }
+
+const
+  UpgradeStateFileName = 'upgrade-state.txt';
+  ERROR_ALREADY_EXISTS_MUTEX = 183;
+
+var
+  UpgStateActive: Boolean;         // در این اجرا ژورنال نوشته شده است
+  UpgInheritedSvcRunning: Boolean; // سرویس پیش از ارتقای ناتمامِ قبلی فعال بود
+  UpgRecoveryNote: String;         // توضیح بازیابی ارتقای ناتمام (برای لاگ)
+
+function CreateMutexW(lpMutexAttributes: Longint; bInitialOwner: Boolean;
+  lpName: String): Longint;
+  external 'CreateMutexW@kernel32.dll stdcall';
+function GetLastErrorW(): Longint;
+  external 'GetLastError@kernel32.dll stdcall';
+
+function UpgradeStatePath(): String;
+begin
+  Result := ExpandConstant('{app}\VISTORA\') + UpgradeStateFileName;
+end;
+
+{ نوشتن اتمیک ژورنال (tmp + تغییرنام) — خواننده هرگز نیم‌خط نمی‌بیند }
+procedure UpgradeStateWrite(st: String);
+var
+  body, p: String;
+begin
+  p := UpgradeStatePath();
+  if not DirExists(ExpandConstant('{app}\VISTORA')) then
+    CreateDir(ExpandConstant('{app}\VISTORA'));
+  if SvcWasRunning then body := 'svcwasrunning=1' else body := 'svcwasrunning=0';
+  body := 'state=' + st + #13#10 +
+    'version=' + '{#VistoraVer}' + #13#10 +
+    'app=' + ExpandConstant('{app}') + #13#10 +
+    'kind=' + InstallKind + #13#10 +
+    'svcstarttype=' + SvcStartTypeSaved + #13#10 +
+    body + #13#10;
+  DeleteFile(p + '.tmp');
+  if SaveStringToFile(p + '.tmp', body, False) then begin
+    DeleteFile(p);
+    RenameFile(p + '.tmp', p);
+    UpgStateActive := True;
+  end
+  else
+    LogStep('هشدار: نوشتن ژورنال ارتقا ناموفق: ' + p);
+  LogStep('ارتقا: حالت=' + st + ' [UPG-STATE]');
+end;
+
+function UpgradeStateRead(key: String; var val: String): Boolean;
+var
+  lines: TArrayOfString;
+  i: Integer;
+begin
+  Result := False;
+  val := '';
+  if not FileExists(UpgradeStatePath()) then Exit;
+  if not LoadStringsFromFile(UpgradeStatePath(), lines) then Exit;
+  for i := 0 to GetArrayLength(lines) - 1 do begin
+    if Pos(key + '=', lines[i]) = 1 then begin
+      val := Copy(lines[i], Length(key) + 2, Length(lines[i]));
+      Result := True;
+      Exit;
+    end;
+  end;
+end;
+
+function UpgradeStateCurrent(): String;
+var
+  v: String;
+begin
+  if UpgradeStateRead('state', v) then Result := v else Result := '';
+end;
+
+procedure UpgradeStateDelete();
+begin
+  if FileExists(UpgradeStatePath()) then begin
+    DeleteFile(UpgradeStatePath());
+    LogStep('ارتقا: ژورنال پاک شد — پایان ارتقا [UPG-CLEAR]');
+  end;
+  UpgStateActive := False;
+end;
+
+{ بازگردانی EXE قبلی از .previous — سطح «فایل»، مستقل از Rollback داده }
+function RestoreExeBackup(): Boolean;
+var
+  exe, prev: String;
+  tries: Integer;
+begin
+  Result := True;
+  exe := ExpandConstant('{app}\VISTORA\VISTORA.exe');
+  prev := exe + '.previous';
+  if not FileExists(prev) then Exit; // چیزی برای بازگردانی نیست
+  for tries := 1 to LockTries do begin
+    if FileExists(exe) then DeleteFile(exe);
+    if RenameFile(prev, exe) then begin
+      LogStep('Rollback: EXE قبلی بازیابی شد [UPG-ROLLBACK-EXE]');
+      ExeBackupPath := '';
+      Exit;
+    end;
+    Sleep(1500);
+  end;
+  Result := False;
+  LogStep('خطا: Rollback EXE ناموفق — فایل پشتیبان باقی است: ' + prev);
+end;
+
+{ راه‌اندازی مجدد سرویس — تلاش زمینهٔ کاربر، سپس Helper Elevated (UAC) }
+function RestartServiceBestEffort(context: String): Boolean;
+var
+  tries: Integer;
+  r: String;
+begin
+  Result := False;
+  if not SvcOurs then Exit;
+  if not SvcWasRunning then Exit;
+  if ServiceStateIs('RUNNING') then begin Result := True; Exit; end;
+  RunHidden('sc.exe', 'start ' + SvcName, False);
+  for tries := 1 to 21 do begin
+    Sleep(700);
+    if ServiceStateIs('RUNNING') then begin Result := True; break; end;
+    if ServiceStateIs('STOPPED') then break;
+  end;
+  if not Result then begin
+    r := RunElevatedServiceOp('start-setup', AppDataRoot());
+    if (r = '') and ServiceStateIs('RUNNING') then Result := True;
+  end;
+  if Result then
+    LogStep('سرویس راه‌اندازی شد (' + context + ') [SVC-RESTART]')
+  else
+    LogStep('هشدار: راه‌اندازی سرویس در «' + context + '» ناموفق ماند [SVC-RESTART-FAILED]');
+end;
+
+{ لغو نصب پیش از تعویض فایل‌ها: بازگردانی کامل به وضعیت قبل (EXE + سرویس) }
+procedure UpgradeAbortAndRestore();
+begin
+  RestoreExeBackup();
+  RestartServiceBestEffort('لغو نصب');
+  UpgradeStateDelete();
+  LogStep('ارتقا: لغو شد — سیستم به وضعیت پیش از نصب بازگشت [UPG-ABORT]');
+end;
+
+{ کشف و بازیابی ارتقای ناتمامِ اجرای قبلی — پیش از شروع کار در همین اجرا.
+  اصل: «فایل‌ها هنوز عوض نشده‌اند» = بازگردانی EXE و ادامه؛
+  «فایل‌های جدید کامل‌اند» = Roll-Forward (ادامهٔ نصب از سر) }
+procedure UpgradeRecoveryIfNeeded();
+var
+  st, v: String;
+  exe, prev: String;
+begin
+  UpgInheritedSvcRunning := False;
+  UpgRecoveryNote := '';
+  if not FileExists(UpgradeStatePath()) then Exit;
+  st := UpgradeStateCurrent();
+  if st = '' then begin
+    LogStep('ژورنال ارتقای ناتمام بدون حالت معتبر — پاک شد و ادامهٔ نصب پاک');
+    UpgradeStateDelete();
+    Exit;
+  end;
+  LogStep('کشف ارتقای ناتمامِ اجرای قبلی (حالت: ' + st + ') — بازیابی [UPG-RECOVER]');
+  if UpgradeStateRead('svcwasrunning', v) then
+    UpgInheritedSvcRunning := (v = '1');
+  UpgRecoveryNote := 'ارتقای ناتمام قبلی (حالت ' + st + ') شناسایی و بازیابی شد؛';
+  exe := ExpandConstant('{app}\VISTORA\VISTORA.exe');
+  prev := exe + '.previous';
+  if (st = 'PRECHECK') or (st = 'SERVICE_STOPPED') or (st = 'BACKUP_CREATED') or (st = 'FILES_STAGED') then begin
+    { فایل‌های برنامه هنوز تعویض نشده‌اند؛ اگر EXE به .previous تغییرنام
+      یافته ولی نسخهٔ جدید کپی نشده (کرش نصاب) → نصبِ قبلی شکسته است:
+      بازگردانی EXEِ سالم }
+    if FileExists(prev) and (not FileExists(exe)) then begin
+      if RenameFile(prev, exe) then begin
+        LogStep('بازیابی: EXE سالمِ قبلی بازگردانده شد [UPG-RESTORE-EXE]');
+        ExeBackupPath := '';
+      end
+      else
+        LogStep('خطای بازیابی: بازگردانی EXE ناموفق — ادامهٔ نصب/تعمیر آن را بازسازی می‌کند');
+    end;
+    { سرویسِ متوقف‌مانده از اجرای قبلی: تلاش برای روشن‌کردن (بدون UAC) }
+    if UpgInheritedSvcRunning and ServiceStateIs('STOPPED') then begin
+      RunHidden('sc.exe', 'start ' + SvcName, False);
+      Sleep(2100);
+      if ServiceStateIs('RUNNING') then
+        LogStep('بازیابی: سرویس دوباره راه‌اندازی شد [UPG-RESTORE-SVC]')
+      else
+        LogStep('بازیابی: راه‌اندازی سرویس با دسترسی کاربر نرسید — پس از نصب بازسازی می‌شود');
+    end;
+  end
+  else begin
+    { FILES_REPLACED / MIGRATION_COMPLETED / VALIDATION_PASSED / SERVICE_RESTORED:
+      Inno مجموعهٔ کامل فایل‌ها را کپی کرده است (برنامهٔ تک‌EXE) → Roll-Forward؛
+      .previous حفظ می‌شود تا در شکست همین اجرا، Rollback ممکن بماند }
+    LogStep('بازیابی: فایل‌های جدید کامل‌اند — تکمیل ارتقا از سر (Roll-Forward)');
+  end;
+end;
+
+{ استقرار پیلود نسخهٔ جدید در پوشهٔ موقت + اثبات درستی آن (نسخه) — بدون
+  دست‌زدن به نصب. خروجی False = پیلود خراب/ناخوانا → نصب شروع نمی‌شود }
+function StagePayloadAndVerify(): Boolean;
+var
+  outp: String;
+begin
+  Result := False;
+  try
+    ExtractTemporaryFile('VISTORA.exe');
+  except
+    LogStep('خطا: استخراج پیلود به پوشهٔ موقت ناموفق [STAGE-FAIL]');
+    Exit;
+  end;
+  if not ExecCapture(ExpandConstant('{tmp}\VISTORA.exe'), '--version', outp) then begin
+    LogStep('خطا: اجرای پیلود جدید برای تعیین نسخه ناموفق [STAGE-FAIL]');
+    Exit;
+  end;
+  if Pos('{#VistoraVer}', outp) = 0 then begin
+    LogStep('خطا: نسخهٔ پیلود استخراج‌شده با نسخهٔ نصاب یکی نیست [STAGE-VER]');
+    Exit;
+  end;
+  LogStep('پیلود جدید در پوشهٔ موقت استقرار و راستی‌آزمایی شد (نسخه ' + '{#VistoraVer}' + ') [STAGE-OK]');
+  Result := True;
+end;
+
 { آیا سرویس VISTORA «متعلق به همین نصب» است؟ نام تنها کافی نیست —
   ImagePath باید داخل ریشهٔ نصب قبلی/جاری باشد. }
 procedure DetectServiceState();
@@ -594,42 +820,70 @@ begin
     LogStep('سرویس: StartupType=' + qcOut);
 end;
 
-{ اثبات آزادشدن قفل فایل: تغییرنام EXE جاری با چند تلاش }
+{ اثبات آزادشدن قفل فایل: تغییرنام EXE جاری با چند تلاش.
+  (2.1.2 PHASE 2 — رفع حذف زودهنگام) ترتیب امن: اول تغییرنام EXE به نام
+  موقت (اثبات قفل‌نبودن)؛ فقط پس از موفقیت، پشتیبان قبلی حذف و موقت به
+  .previous تبدیل می‌شود. اگر تغییرنام شکست بخورد، لایهٔ Rollback قبلی
+  دست‌نخورده می‌ماند (شکست = نصب شروع نمی‌شود). }
 function ReleaseExeLock(exe: String; var backup: String): Boolean;
 var
   tries: Integer;
+  tmp: String;
 begin
   Result := False;
   backup := exe + '.previous';
   if not FileExists(exe) then begin Result := True; backup := ''; exit; end;
-  DeleteFile(backup); // فقط یک لایهٔ Rollback نگه می‌داریم
+  tmp := exe + '.locktest';
+  DeleteFile(tmp);
   for tries := 1 to LockTries do begin
-    if RenameFile(exe, backup) then begin Result := True; exit; end;
+    if RenameFile(exe, tmp) then begin
+      if FileExists(backup) then begin
+        { (2.1.2) اجرای مجدد پس از ارتقای ناتمام: .previous موجود همان
+          لایهٔ Rollback عمیق‌تر (نسخهٔ قدیمی‌تر از اجرای خراب‌شده) است —
+          حفظ می‌شود؛ EXE جاری (کپیِ همان پیلود ناقص) دور ریخته می‌شود }
+        DeleteFile(tmp);
+        Result := True;
+        exit;
+      end;
+      if RenameFile(tmp, backup) then begin Result := True; exit; end;
+      { بازگشت اضطراری: فایل موقت همان EXE سالم قبلی است }
+      RenameFile(tmp, exe);
+      exit;
+    end;
     Sleep(1500);
   end;
 end;
 
-{ پشتیبان ایمن دیتابیس + تنظیمات (نه تصاویر — حجم)؛ فقط ۲ نسخهٔ آخر نگه می‌ماند }
-procedure SafetyBackupData();
+{ (2.1.2 PHASE 2) پشتیبان ایمن دیتابیس + تنظیمات (نه تصاویر — حجم)؛ فقط
+  ۲ نسخهٔ آخر نگه می‌ماند. الگو: «اول بساز، بعد راستی‌آزمایی، بعد ثبت» —
+  کپی robocopy در backup-N.tmp ساخته، دیتابیسِ آن با EXE جدید
+  (--verify-data = PRAGMA integrity_check) تأیید، و فقط پس از تأیید به نام
+  نهایی backup-N «ثبت» می‌شود. شکست = حذف tmp و False (نصب شروع نمی‌شود). }
+function SafetyBackupData(): Boolean;
 var
-  dst, old, appd: String;
+  dst, old, appd, final: String;
   sr: TFindRec;
   dirs: TStringList;
   i, n: Integer;
   dbok: Boolean;
+  rc: Integer;
 begin
+  Result := False;
   LogStep('[SBD:0] start');
   if not HasRealData(ExpandConstant('{app}')) then begin
-    LogStep('[SBD:0] بدون Data واقعی — رد شد');
+    LogStep('[SBD:0] بدون Data واقعی — رد شد (موفق: چیزی برای پشتیبان نیست)');
+    Result := True;
     Exit;
   end;
   { نام یکتای پشتیبان با شمارنده (بدون GetDateTimeString — در Inno 6.7
     با Type Mismatch زمان‌اجرا شکست می‌خورد؛ این مسیر فقط Pos/DirExists است) }
   appd := ExpandConstant('{localappdata}') + '\VISTORA-Backups\backup';
   n := 1;
-  while DirExists(appd + '-' + IntToStr(n)) do
+  while DirExists(appd + '-' + IntToStr(n)) or DirExists(appd + '-' + IntToStr(n) + '.tmp') do
     n := n + 1;
   appd := appd + '-' + IntToStr(n);
+  final := appd;
+  appd := appd + '.tmp'; { مرحلهٔ موقت — تا راستی‌آزمایی «ثبت» نمی‌شود }
   LogStep('[SBD:1] dir=' + appd);
   dst := appd + '\Data';
   dbok := RobocopyTree(ExpandConstant('{app}') + '\Data\database', dst + '\database');
@@ -638,8 +892,34 @@ begin
     dbok := RobocopyTree(ExpandConstant('{app}') + '\Data\settings', dst + '\settings');
     if dbok then LogStep('[SBD:3] settings robocopy=OK') else LogStep('[SBD:3] settings robocopy=FAILED');
   end;
-  DataBackupDir := appd;
-  LogStep('پشتیبان ایمن DB+تنظیمات: ' + DataBackupDir);
+  { راستی‌آزمایی پشتیبان با خود EXE جدید (پیلود استقراریافته در پوشهٔ موقت) }
+  if dbok and FileExists(ExpandConstant('{tmp}\VISTORA.exe')) then begin
+    if Exec(AddQuotes(ExpandConstant('{tmp}\VISTORA.exe')), '--verify-data --data "' + dst + '"',
+        ExpandConstant('{tmp}'), SW_HIDE, ewWaitUntilTerminated, rc) and (rc = 0) then
+      LogStep('[SBD:4] verify backup=OK (integrity_check)')
+    else begin
+      dbok := False;
+      LogStep('[SBD:4] verify backup=FAILED — پشتیبان ثبت نمی‌شود');
+    end;
+  end;
+  if not dbok then begin
+    DelTree(appd, True, True, True);
+    LogStep('[SBD:5] پشتیبان موقت حذف شد — بدون پشتیبان معتبر، ارتقا ممنوع');
+    Exit;
+  end;
+  { ثبت: فقط پس از تأیید، نام نهایی می‌گیرد }
+  if DirExists(final) then begin
+    LogStep('[SBD:5] برخورد نام یکتای پشتیبان — tmp حذف شد');
+    DelTree(appd, True, True, True);
+    Exit;
+  end;
+  if not RenameFile(appd, final) then begin
+    LogStep('[SBD:5] ثبت پشتیبان (تغییرنام) ناموفق');
+    DelTree(appd, True, True, True);
+    Exit;
+  end;
+  DataBackupDir := final;
+  LogStep('پشتیبان معتبر DB+تنظیمات (ثبت‌شده): ' + DataBackupDir);
   { نگهداری فقط ۲ نسخهٔ آخر }
   dirs := TStringList.Create();
   try
@@ -659,6 +939,7 @@ begin
   finally
     dirs.Free();
   end;
+  Result := True;
 end;
 
 { ---------- ۱) پیش از کپی فایل‌ها: تشخیص حالت + توقف ایمن + پشتیبان ---------- }
@@ -674,6 +955,7 @@ begin
   CopiedPrevData := False;
   ExeBackupPath := '';
   InstallSucceeded := False;
+  UpgStateActive := False;
   if LogLines = nil then LogLines := TStringList.Create();
 
   LogStep('=== VISTORA Setup {#VistoraVer} — شروع ===');
@@ -683,6 +965,8 @@ begin
   else
     LogStep('زمینهٔ نصاب: کاربر عادی — عملیات سرویس در صورت نیاز با UAC انجام می‌شود');
   DetectInstallState();
+  { (2.1.2 PHASE 2) بازیابی ارتقای ناتمامِ اجرای قبلی (پیش از هر تغییر) }
+  UpgradeRecoveryIfNeeded();
   if PrevDetected then
     LogStep('وضعیت نصب: ' + InstallKind + ' (نسخهٔ نصب‌شده: ' + PrevVersion + ')')
   else
@@ -690,6 +974,17 @@ begin
 
   { ---------- الحاقیه B: توقف ایمنِ همهٔ پردازش‌های این نصب ---------- }
   DetectServiceState();
+  { (2.1.2 PHASE 2) وراثت وضعیت سرویس از ارتقای ناتمامِ قبلی: اگر آن ارتقا
+    سرویس را متوقف کرده و رها شده، «قصدِ روشن‌بودن» حفظ می‌شود تا پس از این
+    نصب بازیابی شود }
+  if UpgInheritedSvcRunning and (not SvcWasRunning) then begin
+    SvcWasRunning := True;
+    LogStep('وراثت: سرویس پیش از ارتقای ناتمامِ قبلی فعال بود — پس از نصب بازگردانی می‌شود [UPG-INHERIT]');
+  end;
+  { (2.1.2 PHASE 2) ژورنال ارتقا — PRECHECK پیش از هر تغییری (وضعیت سرویس
+    ثبت‌شده است؛ پس از PRECHECK تمام گذارها اتمیک نوشته می‌شوند) }
+  if InstallKind <> 'fresh' then
+    UpgradeStateWrite('PRECHECK');
   if SvcOurs and SvcWasRunning then begin
     if not StopServiceGracefully() then begin
       if ServiceStateIs('STOPPED') then
@@ -700,6 +995,7 @@ begin
             'برای حفاظت از دیتابیس و فایل‌ها، نصب شروع نمی‌شود و هیچ فایلی تغییر نکرده است.' + #13#10 +
             'دوباره تلاش کنید و پنجرهٔ تأیید را بپذیرید، یا سرویس VISTORA را از services.msc دستی متوقف کنید.';
           LogStep('خطا: لغو UAC توقف سرویس — نصب بدون هیچ تغییری لغو شد [UAC-CANCELLED]');
+          UpgradeAbortAndRestore();
         end
         else begin
           Result := 'سرویس ویندوز VISTORA در مهلت ' + IntToStr(SvcStopPolls * 7 div 10) +
@@ -707,6 +1003,7 @@ begin
             'برای حفاظت از دیتابیس و فایل‌ها، نصب شروع نمی‌شود.' + #13#10 +
             'سرویس را از services.msc (سرویس VISTORA Server) دستی متوقف کنید و دوباره تلاش کنید.';
           LogStep('خطا: توقف سرویس ناموفق — نصب لغو شد');
+          UpgradeAbortAndRestore();
         end;
         Exit;
       end;
@@ -735,26 +1032,34 @@ begin
     StopEngineOn(AddBackslash(LegacyRoot) + 'ListGheimat\ListGheimat.exe', legacyData);
   end;
 
-  { الحاقیه B: اثبات آزادشدن قفل فایل اجرایی — اگر پردازشی از ما مانده باشد
-    (سرویس/موتور نیمه‌بسته) این‌جا آشکار می‌شود؛ نصبِ روی فایل قفل‌شده ممنوع. }
-  if (InstallKind <> 'fresh') and FileExists(exe) then begin
-    if not ReleaseExeLock(exe, ExeBackupPath) then begin
-      Result := 'فایل اجرایی VISTORA هنوز توسط پردازش دیگری قفل است و پس از ' +
-        IntToStr(LockTries * 3 div 2) + ' ثانیه آزاد نشد.' + #13#10 +
-        'دیتابیس و داده‌ها دست‌نخورده‌اند و هیچ چیز نصب نشده است.' + #13#10 +
-        'برنامه را کامل ببندید (آیکون کنار ساعت ← خروج) و نصب را دوباره اجرا کنید.';
-      LogStep('خطا: قفل فایل اجرایی آزاد نشد — نصب لغو شد');
-      Exit;
-    end;
-    if ExeBackupPath <> '' then
-      LogStep('EXE قبلی برای Rollback: ' + ExeBackupPath)
-    else
-      LogStep('EXE قبلی موجود نبود (نصب/تعمیر فایل تازه)');
+  { (2.1.2 PHASE 2) حالت: همهٔ پردازش‌های این نصب متوقف شدند }
+  if InstallKind <> 'fresh' then
+    UpgradeStateWrite('SERVICE_STOPPED');
+
+  { (2.1.2 PHASE 2) استقرار پیلود جدید در پوشهٔ موقت + تعیین هویت (نسخه) —
+    پیش از هر پشتیبان/تغییر؛ پیلودِ خراب یعنی نصب از ابتدا شروع نمی‌شود }
+  if (InstallKind <> 'fresh') and (not StagePayloadAndVerify()) then begin
+    Result := 'فایل برنامهٔ نسخهٔ جدید سالم به نظر نمی‌رسد (استخراج/نسخه ناموفق).' + #13#10 +
+      'هیچ فایلی از نصب شما تغییر نکرده و داده‌ها سالم‌اند.' + #13#10 +
+      'فایل Setup را دوباره دانلود کنید و از سلامت آن مطمئن شوید.';
+    UpgradeAbortAndRestore();
+    Exit;
   end;
 
-  { الحاقیه A: پشتیبان ایمن داده‌ها پیش از ارتقا/تعمیر/downgrade اضطراری }
-  if InstallKind <> 'fresh' then
-    SafetyBackupData();
+  { (2.1.2 PHASE 2 — الحاقیه A) پشتیبان ایمن داده‌ها پیش از ارتقا/تعمیر:
+    «اول بساز، بعد راستی‌آزمایی با خود EXE جدید، بعد ثبت» — پشتیبانِ
+    ثبت‌شده فقط پشتیبانِ معتبر است }
+  if InstallKind <> 'fresh' then begin
+    if not SafetyBackupData() then begin
+      Result := 'پشتیبان ایمن از دیتابیس/تنظیمات پیش از ارتقا ساخته یا تأیید نشد.' + #13#10 +
+        'برای حفاظت از داده‌ها، نصب شروع نمی‌شود و هیچ فایلی تغییر نکرده است.' + #13#10 +
+        'مطمئن شوید دیسک پر نیست و دوباره تلاش کنید.';
+      LogStep('خطا: پشتیبان معتبر پیش از ارتقا در دسترس نیست — نصب لغو شد');
+      UpgradeAbortAndRestore();
+      Exit;
+    end;
+    UpgradeStateWrite('BACKUP_CREATED');
+  end;
 
   { ---------- مهاجرت Data نسخهٔ قدیمی/v1.x — فقط وقتی مقصد خالی است ---------- }
   if (LegacyRoot <> '') and HasRealData(LegacyRoot) and (not HasRealData(ExpandConstant('{app}'))) then begin
@@ -762,6 +1067,7 @@ begin
       Result := 'کپی داده‌های نسخهٔ قدیمی به مسیر جدید ناموفق بود.' + #13#10 +
         'نصب متوقف شد؛ نسخهٔ قدیمی و داده‌های شما دست‌نخورده باقی مانده‌اند.' + #13#10 +
         'مسیرها: ' + legacyData + '  ←  ' + appData;
+      UpgradeAbortAndRestore();
       Exit;
     end;
     CopiedLegacyData := True;
@@ -773,9 +1079,30 @@ begin
       Result := 'کپی داده‌ها از مسیر نصب قبلی VISTORA ناموفق بود.' + #13#10 +
         'نصب متوقف شد؛ داده‌های شما در مسیر قبلی دست‌نخورده است.' + #13#10 +
         'مسیرها: ' + prevData + '  ←  ' + appData;
+      UpgradeAbortAndRestore();
       Exit;
     end;
     CopiedPrevData := True;
+  end;
+
+  { الحاقیه B: اثبات آزادشدن قفل فایل اجرایی — اگر پردازشی از ما مانده باشد
+    (سرویس/موتور نیمه‌بسته) این‌جا آشکار می‌شود؛ نصبِ روی فایل قفل‌شده ممنوع.
+    (2.1.2 PHASE 2) پس از پشتیبان — تغییرنام EXE یعنی ورود به مرحلهٔ FILES_STAGED }
+  if (InstallKind <> 'fresh') and FileExists(exe) then begin
+    if not ReleaseExeLock(exe, ExeBackupPath) then begin
+      Result := 'فایل اجرایی VISTORA هنوز توسط پردازش دیگری قفل است و پس از ' +
+        IntToStr(LockTries * 3 div 2) + ' ثانیه آزاد نشد.' + #13#10 +
+        'دیتابیس و داده‌ها دست‌نخورده‌اند و هیچ چیز نصب نشده است.' + #13#10 +
+        'برنامه را کامل ببندید (آیکون کنار ساعت ← خروج) و نصب را دوباره اجرا کنید.';
+      LogStep('خطا: قفل فایل اجرایی آزاد نشد — نصب لغو شد');
+      UpgradeAbortAndRestore();
+      Exit;
+    end;
+    if ExeBackupPath <> '' then
+      LogStep('EXE قبلی برای Rollback: ' + ExeBackupPath)
+    else
+      LogStep('EXE قبلی موجود نبود (نصب/تعمیر فایل تازه)');
+    UpgradeStateWrite('FILES_STAGED');
   end;
 end;
 
@@ -785,7 +1112,7 @@ procedure CurStepChanged(CurStep: TSetupStep);
 var
   rc, tries: Integer;
   exe, appData, r: String;
-  restartOK: Boolean;
+  restartOK, valOK: Boolean;
 begin
   if CurStep = ssInstall then begin
     LogStep('کپی فایل‌های برنامه آغاز شد');
@@ -796,32 +1123,64 @@ begin
   exe := ExpandConstant('{app}\VISTORA\VISTORA.exe');
   appData := AppDataRoot();
 
+  { (2.1.2 PHASE 2) کپی فایل‌های برنامه کامل شد (تک‌EXE) }
+  if InstallKind <> 'fresh' then
+    UpgradeStateWrite('FILES_REPLACED');
+
+  { (2.1.2 PHASE 2) شکست پس از کپی = بازگردانی کامل + گزارش صریح (Abort) }
+  valOK := True;
+
   // صحت‌سنجی کپی Data با خود EXE جدید (§۱۴: هر حذفی فقط بعد از تأیید)
   if (CopiedLegacyData or CopiedPrevData) and HasRealData(ExpandConstant('{app}')) then begin
     if not Exec(AddQuotes(exe), '--verify-data --data "' + appData + '"',
         ExtractFilePath(exe), SW_HIDE, ewWaitUntilTerminated, rc) or (rc <> 0) then begin
-      { شکست صحت‌سنجی = توقف با گزارش صریح؛ نصب قدیمی دست‌نخورده می‌ماند }
-      { Rollback EXE قبلی هم انجام می‌شود تا نصب نیمه‌کاره نماند }
-      if ExeBackupPath <> '' then begin
-        DeleteFile(exe);
-        if RenameFile(ExeBackupPath, exe) then
-          LogStep('Rollback: EXE قبلی بازیابی شد (شکست صحت‌سنجی مهاجرت)');
-      end;
+      { شکست صحت‌سنجی مهاجرت: دادهٔ اصلی و نسخهٔ قدیمی دست‌نخورده‌اند؛
+        نصب نیمه‌کاره نمی‌ماند — Rollback کامل + لغو نصب }
+      RestoreExeBackup();
+      RestartServiceBestEffort('شکست صحت‌سنجی مهاجرت');
+      UpgradeStateDelete();
       MsgBox('صحت‌سنجی دادهٔ منتقل‌شده ناموفق بود.' + #13#10 +
         'هیچ داده‌ای حذف نشده است: نسخهٔ قدیمی دست‌نخورده و کپیِ تازه هم در ' + appData +
         ' موجود است.' + #13#10 +
-        'نصب را دوباره اجرا کنید یا از بازیابی پشتیبان (VISTORA.exe --restore) استفاده کنید.',
+        'نصب به نسخهٔ قبلی بازگردانده شد. دوباره تلاش کنید یا از بازیابی پشتیبان (VISTORA.exe --restore) استفاده کنید.',
         mbError, MB_OK);
-      Log('Migration verify failed — install aborted (old install intact).');
+      Log('Migration verify failed — install rolled back (old install intact).');
       Abort;
     end;
   end;
+  if valOK and (InstallKind <> 'fresh') then
+    UpgradeStateWrite('MIGRATION_COMPLETED');
 
-  InstallSucceeded := True;
-  LogStep('نصب فایل‌ها کامل شد');
-  { نصب موفق: پشتیبان Rollback EXE دیگر لازم نیست؛ حذف می‌شود تا نصب
-    «تمیز» بماند (در شکست، همان مسیر بازیابی خودکار دارد) }
-  if ExeBackupPath <> '' then DeleteFile(ExeBackupPath);
+  { (2.1.2 PHASE 2) اعتبارسنجی نصب جدید: هویت EXE نصب‌شده (نسخه) + صحت
+    دیتابیس همین Data — پیش از راه‌اندازی سرویس و پیش از COMMIT }
+  if InstallKind <> 'fresh' then begin
+    valOK := False;
+    if Exec(AddQuotes(exe), '--version', ExtractFilePath(exe), SW_HIDE,
+        ewWaitUntilTerminated, rc) and (rc = 0) then
+      valOK := True
+    else
+      LogStep('خطا: EXE نصب‌شده جدید اجرا نمی‌شود [VAL-EXE]');
+    if valOK and HasRealData(ExpandConstant('{app}')) then begin
+      if not Exec(AddQuotes(exe), '--verify-data --data "' + appData + '"',
+          ExtractFilePath(exe), SW_HIDE, ewWaitUntilTerminated, rc) or (rc <> 0) then begin
+        valOK := False;
+        LogStep('خطا: صحت دیتابیس پس از نصب تأیید نشد [VAL-DATA]');
+      end;
+    end;
+    if not valOK then begin
+      RestoreExeBackup();
+      RestartServiceBestEffort('شکست اعتبارسنجی نصب');
+      UpgradeStateDelete();
+      if not SetupIsSilent() then
+        MsgBox('فایل‌های نسخهٔ جدید پس از نصب، درستی خودشان را نشان ندادند.' + #13#10 +
+          'برای ایمنی داده‌ها، نصب به نسخهٔ قبلیِ سالم بازگردانده شد.' + #13#10 +
+          'هیچ داده‌ای حذف نشده است. لطفاً دوباره تلاش کنید یا فایل Setup تازه‌ای دانلود کنید.',
+          mbError, MB_OK);
+      Log('Post-install validation failed — rolled back to previous EXE.');
+      Abort;
+    end;
+    UpgradeStateWrite('VALIDATION_PASSED');
+  end;
 
   // حذف نصب قدیمی v1.x — فقط بعد از تأیید (یا وقتی نصب قدیم اصلاً داده نداشت)
   if LegacyRoot <> '' then begin
@@ -854,43 +1213,33 @@ begin
       DelTree(AddBackslash(PrevVistoraRoot) + '\Data', True, True, True);
   end;
 
-  { الحاقیه B: راه‌اندازی مجدد سرویس فقط اگر قبل از نصب فعال بود.
-    Startup Type هیچ‌وقت تغییر نکرده (سرویس بازسازی نشدن). شکست Start =
-    گزارش صریح جدا از موفقیت نصب. }
-  if SvcOurs and SvcWasRunning then begin
-    { راه‌اندازی مجدد + انتظار واقعی برای RUNNING (سرویس ممکن است چند ثانیه
-      START_PENDING بماند — بررسی آنی مسابقه می‌سازد) }
-    RunHidden('sc.exe', 'start ' + SvcName, False);
-    restartOK := False;
-    for tries := 1 to 21 do begin
-      Sleep(700);
-      if ServiceStateIs('RUNNING') then begin restartOK := True; break; end;
-      if ServiceStateIs('STOPPED') then break;
-    end;
-    { (2.1.2 PHASE 1) راه‌اندازی با دسترسی کاربر شکست خورد (کاربر استاندارد:
-      Access Denied) → همان Helper Elevated؛ لغو UAC این‌جا «حذف نصب» نمی‌کند —
-      نصب سالم است؛ فقط گزارش صریح (شکست راه‌اندازی جدا از موفقیت نصب) }
-    if not restartOK then begin
-      LogStep('راه‌اندازی با دسترسی کاربر نرسید → Helper Elevated (UAC) [SVC-UAC-START]');
-      r := RunElevatedServiceOp('start-setup', appData);
-      if r = '' then begin
-        restartOK := True;
-        LogStep('سرویس با Helper Elevated راه‌اندازی مجدد شد [SVC-RESTART-ELEV]');
-      end
-      else
-        LogStep('هشدار: Helper Elevated راه‌اندازی ناموفق بود: ' + r + ' [SVC-RESTART-FAILED]');
-    end;
-    if restartOK then
-      LogStep('سرویس پس از نصب مجدداً راه‌اندازی شد [SVC-RESTART]')
+  { (2.1.2 PHASE 2) بازگردانی سرویس — فقط اگر قبل از نصب فعال بود (شکست
+    راه‌اندازی جدا از موفقیت نصب گزارش می‌شود) }
+  if InstallKind <> 'fresh' then begin
+    if SvcOurs and SvcWasRunning then
+      restartOK := RestartServiceBestEffort('پایان ارتقا')
     else begin
-      LogStep('هشدار: راه‌اندازی مجدد سرویس ناموفق بود [SVC-RESTART-FAILED]');
-      if not SetupIsSilent() then
-        MsgBox('نصب با موفقیت انجام شد، اما راه‌اندازی مجدد سرویس VISTORA ناموفق بود.' + #13#10 +
-          'سرویس را از services.msc دستی اجرا کنید (VISTORA Server).', mbError, MB_OK);
+      restartOK := True;
+      if SvcOurs then
+        LogStep('سرویس قبل از نصب متوقف بود — بدون تغییر (Stopped) باقی ماند [SVC-KEPT-STOPPED]');
     end;
-  end else if SvcOurs then begin
-    LogStep('سرویس قبل از نصب متوقف بود — بدون تغییر (Stopped) باقی ماند [SVC-KEPT-STOPPED]');
+    if not restartOK and (not SetupIsSilent()) then
+      MsgBox('نصب با موفقیت انجام شد، اما راه‌اندازی مجدد سرویس VISTORA ناموفق بود.' + #13#10 +
+        'سرویس را از services.msc دستی اجرا کنید (VISTORA Server).', mbError, MB_OK);
+    UpgradeStateWrite('SERVICE_RESTORED');
   end;
+
+  { (2.1.2 PHASE 2) COMMIT — نقطهٔ بی‌بازگشت: فقط اکنون پشتیبان Rollback
+    EXE حذف می‌شود (رفع حذف زودهنگام .previous) و ژورنال پایان می‌یابد }
+  if ExeBackupPath <> '' then begin
+    if DeleteFile(ExeBackupPath) then
+      LogStep('COMMIT: پشتیبان EXE قدیمی حذف شد [UPG-COMMIT]')
+    else
+      LogStep('هشدار: حذف پشتیبان EXE ناموفق — UninstallDelete آن را پاک می‌کند');
+  end;
+  UpgradeStateDelete();
+  InstallSucceeded := True;
+  LogStep('نصب کامل و COMMIT شد [UPG-COMMITTED]');
 end;
 
 { ---------- ۳) پایان نصب: لاگ خلاصه + پاک‌سازی پشتیبان EXE ---------- }
@@ -905,9 +1254,17 @@ begin
       Log('VISTORA: ' + LogLines[i]);
     Log('VISTORA: --- پایان ---');
   end;
-  { شکست نصب پس از کپی فایل‌ها (نادر) → EXE قبلی برای Rollback نگه داشته
-    می‌شود (UninstallDelete آن را پاک می‌کند)؛ نصب بعدی (تعمیر) فایل‌ها را
-    بازسازی می‌کند. }
+  { (2.1.2 PHASE 2) شکست/لغو نصب پس از شروع کپی فایل‌ها (لغو کاربر، خطای
+    دیسک، کرش کنترل‌شدهٔ Inno): نصب نیمه‌کاره نمی‌ماند — EXE قبلی از پشتیبان
+    بازگردانی می‌شود، سرویس (اگر فعال بود) دوباره روشن می‌شود و ژورنال
+    پاک می‌شود. توجه: مسیرهای لغو در PrepareToInstall خودشان بازیابی
+    کرده‌اند (UpgStateActive=False) و این‌جا کاری برایشان نمی‌ماند. }
+  if (not InstallSucceeded) and UpgStateActive then begin
+    Log('VISTORA: نصب ناتمام پایان یافت — بازگردانی به نسخهٔ قبلی');
+    RestoreExeBackup();
+    RestartServiceBestEffort('شکست نصب');
+    UpgradeStateDelete();
+  end;
 end;
 
 { ---------- InitializeSetup: بلوکهٔ Downgrade (الحاقیه A §۴) ---------- }
@@ -915,8 +1272,22 @@ end;
 function InitializeSetup(): Boolean;
 var
   allow: Boolean;
+  mtx: Longint;
 begin
   Result := True;
+  { (2.1.2 PHASE 2) قفل تک‌نصاب: دو Installer هم‌زمان ممنوع — mutex ویندوز
+    (مرگ فرایند قفل را آزاد می‌کند؛ هیچ قفلِ یتیم نمی‌ماند) }
+  mtx := CreateMutexW(0, False, 'Local\\VISTORA-Setup-2A3F5E21-9C47-4B6A-8E2D-1F0A5C93B7D4');
+  if (mtx <> 0) and (GetLastErrorW() = ERROR_ALREADY_EXISTS_MUTEX) then begin
+    Log('VISTORA: نصاب دیگری از قبل در حال اجراست — نصاب دوم مسدود شد (mutex)');
+    if not SetupIsSilent() then
+      MsgBox('نصاب VISTORA از قبل در حال اجراست.' + #13#10 +
+        'لطفاً پنجرهٔ نصاب دیگر را کامل کنید یا ببندید، بعد دوباره تلاش کنید.' + #13#10 +
+        'اگر نصب قبلی نیمه‌کاره رها شده، همین نصاب جدید آن را تشخیص و بازیابی می‌کند.',
+        mbError, MB_OK);
+    Result := False;
+    Exit;
+  end;
   DetectInstallState();
   if InstallKind <> 'downgrade' then Exit;
   allow := HasParam('ALLOWDOWNGRADE');
