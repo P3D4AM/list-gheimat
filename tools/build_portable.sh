@@ -15,7 +15,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 REPO="$(pwd)"
 GO_BIN="${GO_BIN:-go}"
-APPVER="${LG_APPVER:-2.0.0}"
+APPVER="${LG_APPVER:-2.1.0}"
 DIST="$REPO/dist"
 ENGINE="$REPO/engine"
 
