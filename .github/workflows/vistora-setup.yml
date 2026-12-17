@@ -317,7 +317,10 @@ jobs:
 
           # ۳) ارتقا با Installer نسخهٔ بالاتر در حالی که سرویس فعال است
           $p = Start-Process -FilePath $newSetup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"",('/LOG=' + "`"$logF`"") -Wait -PassThru
-          if ($p.ExitCode -ne 0) { throw "E: upgrade with running service exited $($p.ExitCode)" }
+          if ($p.ExitCode -ne 0) {
+            if (Test-Path $logF) { Get-Content $logF | Select-String 'VISTORA:' | ForEach-Object { Write-Host $_ } }
+            throw "E: upgrade with running service exited $($p.ExitCode)"
+          }
           Write-Host 'PASS E.2 upgrade with running service succeeded'
 
           # ۴) سرویس پس از ارتقا دوباره فعال است و Startup Type حفظ شده
@@ -417,7 +420,10 @@ jobs:
           # ۴) اجرای مجدد نصاب همان نسخهٔ بالاتر → بازیابی خودکار (Restore EXE → Roll-Forward)
           $logF = "$env:RUNNER_TEMP\inno-recovery.log"
           $p = Start-Process -FilePath $newSetup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"",('/LOG=' + "`"$logF`"") -Wait -PassThru
-          if ($p.ExitCode -ne 0) { throw "F: recovery setup exited $($p.ExitCode)" }
+          if ($p.ExitCode -ne 0) {
+            if (Test-Path $logF) { Get-Content $logF | Select-String 'VISTORA:' | ForEach-Object { Write-Host $_ } }
+            throw "F: recovery setup exited $($p.ExitCode)"
+          }
           if (-not (Test-Path $app)) { throw 'F: EXE not restored/reinstalled' }
           if (Test-Path $stateF) { throw 'F: journal still present after recovery+commit' }
           if (Test-Path "$app.previous") { throw 'F: .previous still present after commit' }
@@ -509,7 +515,8 @@ jobs:
           #    همچنان RUNNING (دست‌نخورده)
           $foreign = Join-Path $env:RUNNER_TEMP 'vsG-foreign-Data'
           $opId3 = 'ci-stop-denied'
-          $resF3 = Join-Path $data "settings\elevops\$opId3.result.json"
+          # فایل نتیجه زیر همان Dataای نوشته می‌شود که به Helper داده شده (بیگانه)
+          $resF3 = Join-Path $foreign "settings\elevops\$opId3.result.json"
           $h3 = Start-Process -FilePath $app -ArgumentList '--service-op','stop-setup','--data',"$foreign",'--op-id',$opId3 -Wait -PassThru -WindowStyle Hidden
           if ($h3.ExitCode -eq 0) { throw 'G: foreign stop-setup must fail' }
           if (-not (Test-Path $resF3)) { throw 'G: denial result file missing' }
