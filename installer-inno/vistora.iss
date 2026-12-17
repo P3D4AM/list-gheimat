@@ -1,23 +1,44 @@
 ﻿; vistora.iss — VISTORA-Setup (نصاب رسمی و عمومی محصول — Inno Setup)
 ; ============================================================================
-; معماری (VISTORA-PLAN.md §۴ و §۵):
+; معماری (VISTORA-PLAN.md §۴ و §۵ + الحاقیه‌های 2.1.1):
 ;
 ;   %LOCALAPPDATA%\VISTORA\            ← {app} = ریشهٔ نصب (انتخابی کاربر)
 ;       VISTORA\VISTORA.exe            ← فایل‌های برنامه (هرگز Data داخلش نیست)
-;       VISTORA\install.marker          ← قرارداد مسیر Data موتور (../Data)
-;       Data\                           ← دادهٔ کاربر — در لاگ نصب «ثبت نمی‌شود»
+;       VISTORA\install.marker         ← قرارداد مسیر Data موتور (../Data)
+;       VISTORA\VISTORA.exe.previous   ← نسخهٔ پشتیبان EXE قبلی هنگام ارتقا
+;       Data\                          ← دادهٔ کاربر — در لاگ نصب «ثبت نمی‌شود»
 ;       unins000.exe
+;   %LOCALAPPDATA%\VISTORA-Backups\    ← پشتیبان ایمنی ارتقا (DB+تنظیمات؛
+;                                         فقط ۲ نسخهٔ آخر نگه داشته می‌شود)
 ;
 ;   • per-user (بدون Administrator)؛ سرویس/فایروال فقط هنگام استفاده،
 ;     از داخل برنامه و فقط همان عملیات با UAC.
-;   • ارتقا: موتور تمیز متوقف می‌شود؛ فقط فایل‌های برنامه عوض می‌شوند؛
-;     Data هرگز لمس نمی‌شود.
-;   • حذف: پیش‌فرض = حفظ Data؛ حذف کامل داده فقط با انتخاب صریح کاربر و
-;     تأیید دوم (هرگز در حالت Silent رخ نمی‌دهد).
+;
+;   • (2.1.1 الحاقیه A) تشخیص چهار حالت نصب از رجیستری Uninstall معتبر
+;     (AppId ثابت + InstallLocation + DisplayVersion):
+;         Fresh  → نصب عادی
+;         Upgrade→ نسخه‌ها نمایش داده می‌شود؛ مسیر قبلی حفظ؛ Data محفوظ
+;         Repair → اجرای مجدد همان نسخه؛ بازسازی فایل‌های برنامه
+;         Downgrade → رد صریح (مگر /ALLOWDOWNGRADE اضطراری + پشتیبان + تأیید)
+;
+;   • (2.1.1 الحاقیه B) پیش از هر عملیات نصب/ارتقا/تعمیر:
+;         ۱) شناسایی سرویس ویندوز VISTORA از رجیستری + اعتبارسنجی ImagePath
+;            (متعلق به همین نصب؛ نام تنها کافی نیست)
+;         ۲) توقف کنترل‌شده از طریق Service Control Manager + انتظار STOPPED
+;         ۳) توقف موتور standalone با پروتکل تمیز --exit
+;         ۴) اثبات آزادشدن قفل فایل: تغییرنام EXE قدیمی (retry با مهلت)
+;         ۵) اگر چیزی متوقف نشد → نصب شروع نمی‌شود (بدون Kill کورکورانه)
+;         ۶) پس از نصب: سرویس فقط اگر قبل نصب فعال بود راه‌اندازی می‌شود؛
+;            Startup Type هیچ‌وقت تغییر نمی‌کند (سرویس بازسازی نمی‌شود)
+;         ۷) شکست راه‌اندازی مجدد = گزارش صریح، جدا از موفقیت نصب
+;
+;   • ارتقا: فایل‌های اجرایی/کتابخانه‌ها عوض می‌شوند؛ Data هرگز لمس
+;     نمی‌شود؛ پشتیبان ایمن DB+تنظیمات پیش از عملیات.
+;   • Rollback: EXE قبلی قابل بازیابی؛ شکست صحت‌سنجی = بازگرداندن خودکار.
+;   • حذف: پیش‌فرض = حفظ Data؛ حذف کامل داده فقط با انتخاب صریح و تأیید دوم.
 ;   • مهاجرت نصب قدیمی ListGheimat (v1.5–v1.7): توقف موتور قدیم ← کپی
 ;     Data (robocopy) ← صحت‌سنجی با EXE جدید (--verify-data) ← فقط پس از
-;     تأیید، حذف کامل نصب قدیمی با Uninstall.exe خودش (قرارداد موجود).
-;     هر شکست = توقف با گزارش؛ نصب قدیمی همیشه تا تأیید نهایی دست‌نخورده.
+;     تأیید، حذف کامل نصب قدیمی با Uninstall.exe خودش.
 ;   • Silent: /VERYSILENT /SUPPRESSMSGBOXES /NORESTART  (تست واقعی در CI)
 ;
 ; Build: tools/build_inno.sh (لینوکس/CI — ISCC لازم است)
@@ -63,7 +84,7 @@ VersionInfoProductName=VISTORA
 LicenseFile=license-fa.txt
 Compression=lzma2/max
 SolidCompression=yes
-; توقف/راه‌اندازی برنامهٔ در حال اجرا را خودمان (تمیز، با پروتکل موتور)
+; توقف/راه‌اندازی برنامهٔ در حال اجرا را خودمان (تمیز، با پروتکل موتور و SCM)
 ; انجام می‌دهیم — نه با Restart Manager
 CloseApplications=no
 RestartApplications=no
@@ -95,7 +116,7 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 [Messages]
 ; فارس‌سازی صفحات کلیدی ویزارد (بقیهٔ متن‌های فرعی انگلیسی استاندارد Inno می‌مانند)
 WelcomeLabel1=به نصب ویستورا خوش آمدید
-WelcomeLabel2=این نصب‌کننده، [name/ver] را روی رایانهٔ شما نصب می‌کند.%n%nتوصیه می‌شود پیش از ادامه، نسخهٔ قبلی برنامه را از منوی ترِی (کنار ساعت) کاملاً ببندید.
+WelcomeLabel2=این نصب‌کننده، [name/ver] را روی رایانهٔ شما نصب می‌کند.%n%nاگر نسخهٔ قبلی در حال اجراست، نصب‌کننده خودش آن را تمیز متوقف می‌کند؛ لازم نیست چیزی را ببندید.
 SelectDirDesc=نصب در کدام پوشه انجام شود؟
 SelectDirLabel3=نصب [name] در پوشهٔ زیر انجام می‌شود:
 SelectDirBrowseLabel=برای ادامه «بعدی» را بزنید، یا برای انتخاب پوشهٔ دیگری «مرور…» را بزنید.
@@ -118,7 +139,7 @@ SelectTasksLabel2=گزینه‌های دلخواه (پیش‌فرض هر دو ر
 ButtonNext=&بعدی >
 ButtonInstall=&نصب
 ButtonFinish=&پایان
-ButtonCancel=&لغو
+ButtonCancel=لغو
 ButtonBack=< &قبلی
 ButtonBrowse=&مرور…
 StatusClosingApplications=
@@ -131,14 +152,39 @@ UninstallAppTitle=حذف VISTORA
 [Code]
 const
   LegacyUninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\ListGheimat';
+  VistoraUninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#VistoraAppId}_is1';
+  SvcRegKey = 'SYSTEM\CurrentControlSet\Services\VISTORA';
+  SvcName = 'VISTORA';
+  // مهلت‌ها (میلی‌ثانیه) — الحاقیه B: توقف کنترل‌شده با مهلت و تلاش مجدد
+  SvcStopTimeoutMs  = 30000;
+  LockReleaseWaitMs  = 15000;
 
 var
-  LegacyRoot: String;      // ریشهٔ نصب قدیمی v1.x ('' = موجود نیست)
-  PrevVistoraRoot: String; // ریشهٔ نصب قبلی VISTORA در مسیر دیگر (تغییر مسیر نصب)
-  CopiedLegacyData: Boolean; // در «این اجرا» کپی Data قدیم انجام و تأیید شد
-  CopiedPrevData: Boolean;   // در «این اجرا» کپی Data نصب قبلی (تغییر مسیر) شد
+  LegacyRoot: String;        // ریشهٔ نصب قدیمی v1.x ('' = موجود نیست)
+  PrevVistoraRoot: String;   // ریشهٔ نصب قبلی VISTORA در مسیر دیگر
+  CopiedLegacyData: Boolean;  // در «این اجرا» کپی Data قدیم انجام و تأیید شد
+  CopiedPrevData: Boolean;    // در «این اجرا» کپی Data نصب قبلی شد
+  // (2.1.1 الحاقیه A) وضعیت نصب قبلی
+  PrevDetected: Boolean;      // نصب قبلی از رجیستری تشخیص شد؟
+  PrevVersion: String;       // نسخهٔ نصب‌شدهٔ فعلی
+  InstallKind: String;       // 'fresh' | 'upgrade' | 'repair' | 'downgrade'
+  // (2.1.1 الحاقیه B) چرخهٔ حیات سرویس
+  SvcOurs: Boolean;          // سرویس VISTORAِ همین نصب وجود دارد
+  SvcWasRunning: Boolean;    // قبل از نصب فعال بود؟
+  SvcStartup: Integer;       // ۲=اتوماتیک ۳=دستی ۴=غیرفعال
+  // (2.1.1) پشتیبان/Rollback
+  ExeBackupPath: String;     // EXE قبلی که با تغییرنام کنار گذاشتیم
+  DataBackupDir: String;     // پشتیبان ایمن DB+تنظیمات همین ارتقا
+  InstallSucceeded: Boolean; // پرچم پایان موفق (برای Rollback در شکست)
+  LogLines: TStringList;     // لاگ گام‌ها → انتهای لاگ Inno
 
 { ---------- کمکی‌ها ---------- }
+
+procedure LogStep(msg: String);
+begin
+  Log('VISTORA: ' + msg);
+  if LogLines <> nil then LogLines.Add(msg);
+end;
 
 function AppDataRoot(): String;
 begin
@@ -148,6 +194,81 @@ end;
 function HasRealData(root: String): Boolean;
 begin
   Result := FileExists(AddBackslash(root) + 'Data\database\list-gheimat.db');
+end;
+
+{ اجرای فرمان و گرفتن خروجی (از طریق فایل موقت — Exec خروجی نمی‌گیرد) }
+function ExecCapture(prog, args: String; var output: String): Boolean;
+var
+  tmp: String;
+  rc: Integer;
+begin
+  tmp := ExpandConstant('{tmp}') + '\vistora-exec-' + IntToStr(GetTickCount()) + '.txt';
+  Result := Exec(ExpandConstant('{cmd}'), '/C ' + AddQuotes(prog) + ' ' + args + ' > "' + tmp + '" 2>&1',
+    '', SW_HIDE, ewWaitUntilTerminated, rc);
+  if Result then begin
+    Result := (rc = 0) and LoadStringFromFile(tmp, output);
+  end;
+  DeleteFile(tmp);
+end;
+
+{ اجرای ساده بدون خروجی }
+function RunHidden(prog, args: String; wait: Boolean): Boolean;
+var
+  rc: Integer;
+  flags: TExecWait;
+begin
+  if wait then flags := ewWaitUntilTerminated else flags := ewNoWait;
+  Result := Exec(prog, args, '', SW_HIDE, flags, rc);
+  if Result and wait then Result := (rc = 0);
+end;
+
+{ شمارش یک نویسه در رشته }
+function CountChar(s: String; ch: Char): Integer;
+var
+  i: Integer;
+begin
+  Result := 0;
+  for i := 1 to Length(s) do
+    if s[i] = ch then Result := Result + 1;
+end;
+
+{ مقایسهٔ نسخهٔ سه‌بخشی: -1/0/1 (بخش‌های فراتر نادیده گرفته می‌شوند) }
+function CompareVersions(a, b: String): Integer;
+var
+  pa, pb: TArrayOfString;
+  i, va, vb: Integer;
+begin
+  Result := 0;
+  { فقط بخش اصلی نسخه (پیش از تیره) }
+  if Pos('-', a) > 0 then a := Copy(a, 1, Pos('-', a) - 1);
+  if Pos('-', b) > 0 then b := Copy(b, 1, Pos('-', b) - 1);
+  { تضمین سه بخش: x.y.z }
+  while CountChar(a, '.') < 2 do a := a + '.0';
+  while CountChar(b, '.') < 2 do b := b + '.0';
+  pa := SplitString(a, '.');
+  pb := SplitString(b, '.');
+  for i := 0 to 2 do begin
+    va := StrToIntDef(pa[i], 0); vb := StrToIntDef(pb[i], 0);
+    if va < vb then begin Result := -1; exit; end;
+    if va > vb then begin Result := 1; exit; end;
+  end;
+end;
+
+{ پارامتر بولی خط فرمان؟ (مثل /ALLOWDOWNGRADE) }
+function HasParam(name: String): Boolean;
+var
+  i: Integer;
+begin
+  Result := False;
+  for i := 1 to ParamCount do
+    if Lowercase(ParamStr(i)) = '/' + Lowercase(name) then Result := True;
+end;
+
+{ آیا Installer Silent اجرا شده است؟ (/SILENT یا /VERYSILENT) — بدون وابستگی
+  به نسخهٔ Inno؛ پیام‌های تعاملی در Silent نمایش داده نمی‌شوند }
+function SetupIsSilent(): Boolean;
+begin
+  Result := HasParam('SILENT') or HasParam('VERYSILENT');
 end;
 
 { توقف تمیز موتور روی یک ریشهٔ Data (پروتکل --exit موتور؛ سریع برمی‌گردد) }
@@ -175,7 +296,7 @@ end;
 
 procedure UpdateInstallLog();
 begin
-  // نقطهٔ هوک برای لاگ گام‌ها در نسخه‌های بعد (فعلاً عمداً خالی)
+  // لاگ واقعی گام‌ها در LogStep انجام می‌شود (خط لاگ Inno)
 end;
 
 { ریشهٔ نصب قدیمی: اول رجیستری v1.x، بعد مسیر پیش‌فرض }
@@ -192,47 +313,239 @@ begin
       Result := ExpandConstant('{localappdata}') + '\ListGheimat';
 end;
 
-{ ---------- ۱) پیش از کپی فایل‌ها: توقف موتورها + کپی Data (اگر لازم) ---------- }
+{ ---------- (2.1.1 الحاقیه A) تشخیص وضعیت نصب از رجیستری معتبر ---------- }
+
+procedure DetectInstallState();
+var
+  loc, ver: String;
+begin
+  PrevDetected := False;
+  PrevVersion := '';
+  InstallKind := 'fresh';
+  loc := ''; ver := '';
+  if RegQueryStringValue(HKCU, VistoraUninstallKey, 'InstallLocation', loc) then
+    loc := RemoveBackslash(loc)
+  else
+    loc := '';
+  RegQueryStringValue(HKCU, VistoraUninstallKey, 'DisplayVersion', ver);
+  { معتبربودن: مسیر ثبت‌شده باید واقعاً برنامهٔ ما را داشته باشد؛
+    ناقص/ناسازگار = نصب قبلی سالم نیست → به‌جای عملیات مخرب، مسیر Fresh با
+    هشدار در لاگ ادامه می‌دهیم و فایل‌های نصب در همان مسیر بازسازی می‌شوند. }
+  if (loc <> '') and FileExists(AddBackslash(loc) + 'VISTORA\VISTORA.exe') then begin
+    PrevDetected := True;
+    PrevVersion := ver;
+    if CompareVersions(ver, '{#VistoraVer}') < 0 then
+      InstallKind := 'upgrade'
+    else if CompareVersions(ver, '{#VistoraVer}') = 0 then
+      InstallKind := 'repair'
+    else
+      InstallKind := 'downgrade';
+  end else begin
+    if loc <> '' then
+      LogStep('نصب قبلی ثبت‌شده در «' + loc + '» معتبر نیست (فایل اجرایی نیست) — نصب پاک/تعمیر انجام می‌شود');
+    { مسیر پیش‌فرض اگر برنامه دارد ولی رجیستری نیست (نصب ناقص قبلی) }
+    if FileExists(ExpandConstant('{app}') + '\VISTORA\VISTORA.exe') then begin
+      PrevDetected := True;
+      PrevVersion := ver; // شاید خالی
+      InstallKind := 'repair';
+      LogStep('EXE بدون رجیستری یافت شد — حالت تعمیر فایل‌ها');
+    end;
+  end;
+end;
+
+{ ---------- (2.1.1 الحاقیه B) چرخهٔ حیات سرویس ویندوز ---------- }
+
+{ وضعیت جاری سرویس از خروجی sc query (STATE خط) }
+function ServiceStateIs(stateWord: String): Boolean;
+var
+  outp: String;
+begin
+  Result := False;
+  if ExecCapture('sc.exe', 'query ' + SvcName, outp) then
+    Result := Pos(' ' + stateWord, outp) > 0;
+end;
+
+{ توقف سرویس از طریق SCM + انتظار قطعی با مهلت — Kill کورکورانه ممنوع }
+function StopServiceGracefully(): Boolean;
+var
+  deadline: Int64;
+begin
+  Result := not ServiceStateIs('STOPPED');
+  if not Result then Exit; // از قبل متوقف است
+  LogStep('توقف سرویس از طریق Service Control Manager… [SVC-STOP]');
+  RunHidden('sc.exe', 'stop ' + SvcName, False);
+  deadline := GetTickCount() + SvcStopTimeoutMs;
+  while GetTickCount() < deadline do begin
+    Sleep(700);
+    if ServiceStateIs('STOPPED') then begin Result := True; LogStep('سرویس متوقف شد (SCM) [SVC-STOPPED]'); exit; end;
+    if not ServiceStateIs('STOP_PENDING') then break; // وضعیت عوض شد
+  end;
+  Result := False;
+end;
+
+{ آیا سرویس VISTORA «متعلق به همین نصب» است؟ نام تنها کافی نیست —
+  ImagePath باید داخل ریشهٔ نصب قبلی/جاری باشد. }
+procedure DetectServiceState();
+var
+  img, loc: String;
+begin
+  SvcOurs := False;
+  SvcWasRunning := False;
+  SvcStartup := 0;
+  img := '';
+  if not RegQueryStringValue(HKLM, SvcRegKey, 'ImagePath', img) then
+    Exit; // سرویس نصب نیست
+  { ImagePath مثل: "C:\...\VISTORA\VISTORA.exe" --server --data "C:\...\Data" }
+  loc := ExpandConstant('{app}');
+  LogStep('سرویس VISTORA در رجیستری یافت شد: ' + img);
+  if Pos(Lowercase(RemoveBackslash(loc)) + '\', Lowercase(img) + '\') > 0 then
+    SvcOurs := True
+  else
+    LogStep('سرویس VISTORA به این نصب تعلق ندارد (ImagePath بیرون از مسیر نصب) — دست نمی‌خورد');
+  if not SvcOurs then Exit;
+  RegQueryIntegerValue(HKLM, SvcRegKey, 'Start', SvcStartup);
+  SvcWasRunning := ServiceStateIs('RUNNING') or ServiceStateIs('STOP_PENDING');
+  LogStep('سرویس: StartType=' + IntToStr(SvcStartup) + ' WasRunning=' + IntToStr(ord(SvcWasRunning)));
+end;
+
+{ اثبات آزادشدن قفل فایل: تغییرنام EXE جاری با چند تلاش }
+function ReleaseExeLock(exe: String; var backup: String): Boolean;
+var
+  tries: Integer;
+begin
+  Result := False;
+  backup := exe + '.previous';
+  if not FileExists(exe) then begin Result := True; backup := ''; exit; end;
+  DeleteFile(backup); // فقط یک لایهٔ Rollback نگه می‌داریم
+  for tries := 1 to 10 do begin
+    if RenameFile(exe, backup) then begin Result := True; exit; end;
+    Sleep(1500);
+  end;
+end;
+
+{ پشتیبان ایمن دیتابیس + تنظیمات (نه تصاویر — حجم)؛ فقط ۲ نسخهٔ آخر نگه می‌ماند }
+procedure SafetyBackupData();
+var
+  ts, dst, old, appd: String;
+  sr: TFindRec;
+  dirs: TStringList;
+  i, n: Integer;
+begin
+  if not HasRealData(ExpandConstant('{app}')) then Exit;
+  ts := GetDateTimeString('yyyymmdd-hhnnss', '-', '');
+  appd := ExpandConstant('{localappdata}') + '\VISTORA-Backups\' + ts;
+  dst := appd + '\Data';
+  if RobocopyTree(ExpandConstant('{app}') + '\Data\database', dst + '\database') and
+     DirExists(ExpandConstant('{app}') + '\Data\settings') then
+    RobocopyTree(ExpandConstant('{app}') + '\Data\settings', dst + '\settings');
+  DataBackupDir := appd;
+  LogStep('پشتیبان ایمن DB+تنظیمات: ' + DataBackupDir);
+  { نگهداری فقط ۲ نسخهٔ آخر }
+  dirs := TStringList.Create();
+  try
+    if FindFirst(ExpandConstant('{localappdata}') + '\VISTORA-Backups\*', sr) then begin
+      repeat
+        if (sr.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0 then
+          if (sr.Name <> '.') and (sr.Name <> '..') then dirs.Add(sr.Name);
+      until not FindNext(sr);
+    end;
+    FindClose(sr);
+    dirs.Sort();
+    n := dirs.Count;
+    for i := 0 to n - 3 do begin
+      old := ExpandConstant('{localappdata}') + '\VISTORA-Backups\' + dirs[i];
+      if DelTree(old, True, True, True) then LogStep('پشتیبان قدیمی حذف شد: ' + dirs[i]);
+    end;
+  finally
+    dirs.Free();
+  end;
+end;
+
+{ ---------- ۱) پیش از کپی فایل‌ها: تشخیص حالت + توقف ایمن + پشتیبان ---------- }
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
-  appData, legacyData, prevData: String;
+  appData, legacyData, prevData, exe: String;
 begin
   Result := '';
   appData := AppDataRoot();
+  exe := ExpandConstant('{app}\VISTORA\VISTORA.exe');
   CopiedLegacyData := False;
   CopiedPrevData := False;
+  ExeBackupPath := '';
+  InstallSucceeded := False;
+  if LogLines = nil then LogLines := TStringList.Create();
+
+  LogStep('=== VISTORA Setup {#VistoraVer} — شروع ===');
+  DetectInstallState();
+  if PrevDetected then
+    LogStep('وضعیت نصب: ' + InstallKind + ' (نسخهٔ نصب‌شده: ' + PrevVersion + ')')
+  else
+    LogStep('وضعیت نصب: ' + InstallKind + ' (بدون نصب قبلی)');
+
+  { ---------- الحاقیه B: توقف ایمنِ همهٔ پردازش‌های این نصب ---------- }
+  DetectServiceState();
+  if SvcOurs and SvcWasRunning then begin
+    if not StopServiceGracefully() then begin
+      if ServiceStateIs('STOPPED') then
+        LogStep('سرویس در مهلت متوقف شد')
+      else begin
+        Result := 'سرویس ویندوز VISTORA در مهلت ' + IntToStr(SvcStopTimeoutMs div 1000) +
+          ' ثانیه متوقف نشد.' + #13#10 +
+          'برای حفاظت از دیتابیس و فایل‌ها، نصب شروع نمی‌شود.' + #13#10 +
+          'سرویس را از services.msc (سرویس VISTORA Server) دستی متوقف کنید و دوباره تلاش کنید.';
+        LogStep('خطا: توقف سرویس ناموفق — نصب لغو شد');
+        Exit;
+      end;
+    end;
+  end;
 
   LegacyRoot := DetectLegacyRoot();
   PrevVistoraRoot := '';
-  if RegQueryStringValue(HKCU,
-      'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#VistoraAppId}_is1',
-      'InstallLocation', PrevVistoraRoot) and
-     DirExists(PrevVistoraRoot) and
-     (Lowercase(RemoveBackslash(PrevVistoraRoot)) <> Lowercase(RemoveBackslash(ExpandConstant('{app}')))) then
-  begin
+  if RegQueryStringValue(HKCU, VistoraUninstallKey, 'InstallLocation', PrevVistoraRoot) then
+    PrevVistoraRoot := RemoveBackslash(PrevVistoraRoot);
+  if (PrevVistoraRoot <> '') and DirExists(PrevVistoraRoot) and
+     (Lowercase(PrevVistoraRoot) <> Lowercase(RemoveBackslash(ExpandConstant('{app}')))) then begin
     // تغییر مسیر نصب VISTORA: Data قبلی منتقل می‌شود (§۱۴)
     StopEngineOn(PrevVistoraRoot + '\VISTORA\VISTORA.exe', PrevVistoraRoot + '\Data');
   end
   else
     PrevVistoraRoot := '';
 
-  // توقف موتور همین مسیر (ارتقای هم‌مسیر)
-  StopEngineOn(ExpandConstant('{app}\VISTORA\VISTORA.exe'), appData);
+  // توقف موتور standalone همین مسیر (ارتقای هم‌مسیر)
+  StopEngineOn(exe, appData);
 
   // توقف موتور قدیمی v1.x
   legacyData := '';
-  if LegacyRoot <> '' then
-  begin
+  if LegacyRoot <> '' then begin
     legacyData := AddBackslash(LegacyRoot) + 'Data';
     StopEngineOn(AddBackslash(LegacyRoot) + 'ListGheimat\ListGheimat.exe', legacyData);
   end;
 
-  // کپی Data — فقط وقتی مقصد خالی است (idempotent؛ تعارض = بدون حذف)
-  if (LegacyRoot <> '') and HasRealData(LegacyRoot) and (not HasRealData(ExpandConstant('{app}'))) then
-  begin
-    if not RobocopyTree(legacyData, appData) then
-    begin
+  { الحاقیه B: اثبات آزادشدن قفل فایل اجرایی — اگر پردازشی از ما مانده باشد
+    (سرویس/موتور نیمه‌بسته) این‌جا آشکار می‌شود؛ نصبِ روی فایل قفل‌شده ممنوع. }
+  if (InstallKind <> 'fresh') and FileExists(exe) then begin
+    if not ReleaseExeLock(exe, ExeBackupPath) then begin
+      Result := 'فایل اجرایی VISTORA هنوز توسط پردازش دیگری قفل است و پس از ' +
+        IntToStr(LockReleaseWaitMs div 1000) + ' ثانیه آزاد نشد.' + #13#10 +
+        'دیتابیس و داده‌ها دست‌نخورده‌اند و هیچ چیز نصب نشده است.' + #13#10 +
+        'برنامه را کامل ببندید (آیکون کنار ساعت ← خروج) و نصب را دوباره اجرا کنید.';
+      LogStep('خطا: قفل فایل اجرایی آزاد نشد — نصب لغو شد');
+      Exit;
+    end;
+    if ExeBackupPath <> '' then
+      LogStep('EXE قبلی برای Rollback: ' + ExeBackupPath)
+    else
+      LogStep('EXE قبلی موجود نبود (نصب/تعمیر فایل تازه)');
+  end;
+
+  { الحاقیه A: پشتیبان ایمن داده‌ها پیش از ارتقا/تعمیر/downgrade اضطراری }
+  if InstallKind <> 'fresh' then
+    SafetyBackupData();
+
+  { ---------- مهاجرت Data نسخهٔ قدیمی/v1.x — فقط وقتی مقصد خالی است ---------- }
+  if (LegacyRoot <> '') and HasRealData(LegacyRoot) and (not HasRealData(ExpandConstant('{app}'))) then begin
+    if not RobocopyTree(legacyData, appData) then begin
       Result := 'کپی داده‌های نسخهٔ قدیمی به مسیر جدید ناموفق بود.' + #13#10 +
         'نصب متوقف شد؛ نسخهٔ قدیمی و داده‌های شما دست‌نخورده باقی مانده‌اند.' + #13#10 +
         'مسیرها: ' + legacyData + '  ←  ' + appData;
@@ -241,11 +554,9 @@ begin
     CopiedLegacyData := True;
   end;
 
-  if (PrevVistoraRoot <> '') and HasRealData(PrevVistoraRoot) and (not HasRealData(ExpandConstant('{app}'))) then
-  begin
+  if (PrevVistoraRoot <> '') and HasRealData(PrevVistoraRoot) and (not HasRealData(ExpandConstant('{app}'))) then begin
     prevData := AddBackslash(PrevVistoraRoot) + 'Data';
-    if not RobocopyTree(prevData, appData) then
-    begin
+    if not RobocopyTree(prevData, appData) then begin
       Result := 'کپی داده‌ها از مسیر نصب قبلی VISTORA ناموفق بود.' + #13#10 +
         'نصب متوقف شد؛ داده‌های شما در مسیر قبلی دست‌نخورده است.' + #13#10 +
         'مسیرها: ' + prevData + '  ←  ' + appData;
@@ -255,51 +566,58 @@ begin
   end;
 end;
 
-{ ---------- ۲) پس از نصب فایل‌ها: صحت‌سنجی + پاک‌سازی قدیم ---------- }
+{ ---------- ۲) پس از نصب فایل‌ها: صحت‌سنجی + پاک‌سازی قدیم + سرویس ---------- }
 
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   rc: Integer;
   exe, appData: String;
 begin
+  if CurStep = ssInstall then begin
+    LogStep('کپی فایل‌های برنامه آغاز شد');
+    Exit;
+  end;
   if CurStep <> ssPostInstall then
     Exit;
   exe := ExpandConstant('{app}\VISTORA\VISTORA.exe');
   appData := AppDataRoot();
 
   // صحت‌سنجی کپی Data با خود EXE جدید (§۱۴: هر حذفی فقط بعد از تأیید)
-  if (CopiedLegacyData or CopiedPrevData) and HasRealData(ExpandConstant('{app}')) then
-  begin
+  if (CopiedLegacyData or CopiedPrevData) and HasRealData(ExpandConstant('{app}')) then begin
     if not Exec(AddQuotes(exe), '--verify-data --data "' + appData + '"',
-        ExtractFilePath(exe), SW_HIDE, ewWaitUntilTerminated, rc) or (rc <> 0) then
-    begin
+        ExtractFilePath(exe), SW_HIDE, ewWaitUntilTerminated, rc) or (rc <> 0) then begin
       { شکست صحت‌سنجی = توقف با گزارش صریح؛ نصب قدیمی دست‌نخورده می‌ماند }
+      { Rollback EXE قبلی هم انجام می‌شود تا نصب نیمه‌کاره نماند }
+      if ExeBackupPath <> '' then begin
+        DeleteFile(exe);
+        if RenameFile(ExeBackupPath, exe) then
+          LogStep('Rollback: EXE قبلی بازیابی شد (شکست صحت‌سنجی مهاجرت)');
+      end;
       MsgBox('صحت‌سنجی دادهٔ منتقل‌شده ناموفق بود.' + #13#10 +
         'هیچ داده‌ای حذف نشده است: نسخهٔ قدیمی دست‌نخورده و کپیِ تازه هم در ' + appData +
         ' موجود است.' + #13#10 +
         'نصب را دوباره اجرا کنید یا از بازیابی پشتیبان (VISTORA.exe --restore) استفاده کنید.',
         mbError, MB_OK);
-      Log('Migration verify failed — aborting install (old install intact).');
+      Log('Migration verify failed — install aborted (old install intact).');
       Abort;
     end;
   end;
 
+  InstallSucceeded := True;
+  LogStep('نصب فایل‌ها کامل شد');
+
   // حذف نصب قدیمی v1.x — فقط بعد از تأیید (یا وقتی نصب قدیم اصلاً داده نداشت)
-  if LegacyRoot <> '' then
-  begin
-    if CopiedLegacyData then
-    begin
+  if LegacyRoot <> '' then begin
+    if CopiedLegacyData then begin
       // کپی تأییدشده داریم → حذف کامل قدیم (برنامه + Data قدیم) با Uninstall.exe خودش
-      if FileExists(AddBackslash(LegacyRoot) + '\Uninstall.exe') then
-      begin
+      if FileExists(AddBackslash(LegacyRoot) + '\Uninstall.exe') then begin
         Exec(AddQuotes(AddBackslash(LegacyRoot) + '\Uninstall.exe'),
           '--uninstall --purge-data --yes --silent', LegacyRoot,
           SW_HIDE, ewWaitUntilTerminated, rc);
         Sleep(4000); // Helper خودحذف پس از خروج
       end;
     end
-    else
-    begin
+    else begin
       // نصب قدیم داده نداشت یا Data جدید از قبل موجود بود → فقط برنامهٔ قدیم را تمیز کن
       if FileExists(AddBackslash(LegacyRoot) + '\Uninstall.exe') then
         Exec(AddQuotes(AddBackslash(LegacyRoot) + '\Uninstall.exe'),
@@ -311,15 +629,82 @@ begin
   end;
 
   // حذف نصب قبلی VISTORA در مسیر دیگر — برنامه با unins خودش (Data فقط اگر کپی تأیید شد)
-  if PrevVistoraRoot <> '' then
-  begin
+  if PrevVistoraRoot <> '' then begin
     if FileExists(AddBackslash(PrevVistoraRoot) + '\unins000.exe') then
       Exec(AddQuotes(AddBackslash(PrevVistoraRoot) + '\unins000.exe'),
         '/VERYSILENT /SUPPRESSMSGBOXES', PrevVistoraRoot, SW_HIDE, ewWaitUntilTerminated, rc);
     if CopiedPrevData and DirExists(AddBackslash(PrevVistoraRoot) + '\Data') then
       DelTree(AddBackslash(PrevVistoraRoot) + '\Data', True, True, True);
   end;
+
+  { الحاقیه B: راه‌اندازی مجدد سرویس فقط اگر قبل از نصب فعال بود.
+    Startup Type هیچ‌وقت تغییر نکرده (سرویس بازسازی نشدن). شکست Start =
+    گزارش صریح جدا از موفقیت نصب. }
+  if SvcOurs and SvcWasRunning then begin
+    if RunHidden('sc.exe', 'start ' + SvcName, True) and ServiceStateIs('RUNNING') then
+      LogStep('سرویس پس از نصب مجدداً راه‌اندازی شد [SVC-RESTART]')
+    else begin
+      LogStep('هشدار: راه‌اندازی مجدد سرویس ناموفق بود [SVC-RESTART-FAILED]');
+      if not SetupIsSilent() then
+        MsgBox('نصب با موفقیت انجام شد، اما راه‌اندازی مجدد سرویس VISTORA ناموفق بود.' + #13#10 +
+          'سرویس را از services.msc دستی اجرا کنید (VISTORA Server).', mbError, MB_OK);
+    end;
+  end else if SvcOurs then begin
+    LogStep('سرویس قبل از نصب متوقف بود — بدون تغییر (Stopped) باقی ماند [SVC-KEPT-STOPPED]');
+  end;
 end;
+
+{ ---------- ۳) پایان نصب: لاگ خلاصه + پاک‌سازی پشتیبان EXE ---------- }
+
+procedure DeinitializeSetup();
+var
+  i: Integer;
+begin
+  if LogLines <> nil then begin
+    Log('VISTORA: --- خلاصهٔ گام‌ها ---');
+    for i := 0 to LogLines.Count - 1 do
+      Log('VISTORA: ' + LogLines[i]);
+    Log('VISTORA: --- پایان ---');
+  end;
+  { شکست نصب پس از کپی فایل‌ها (نادر) → EXE قبلی برای Rollback نگه داشته
+    می‌شود؛ نصب بعدی (تعمیر) آن را بازنویسی می‌کند. موفق = حذف پشتیبان
+    قبلی انجام نمی‌شود تا یک لایهٔ بازیابی باقی بماند (فایل کوچک است). }
+end;
+
+{ ---------- InitializeSetup: بلوکهٔ Downgrade (الحاقیه A §۴) ---------- }
+
+function InitializeSetup(): Boolean;
+var
+  allow: Boolean;
+begin
+  Result := True;
+  DetectInstallState();
+  if InstallKind <> 'downgrade' then Exit;
+  allow := HasParam('ALLOWDOWNGRADE');
+  if allow then begin
+    LogStep('هشدار: Downgrade اضطراری با پارامتر صریح ALLOWDOWNGRADE');
+    if not SetupIsSilent() then
+      Result := MsgBox('شما در حال نصب نسخهٔ قدیمی‌تر هستید!' + #13#10#13#10 +
+        'نسخهٔ نصب‌شدهٔ فعلی: ' + PrevVersion + #13#10 +
+        'نسخهٔ Installer: {#VistoraVer}' + #13#10#13#10 +
+        'پیش از ادامه، از دیتابیس و تنظیمات پشتیبان تهیه می‌شود، اما مهاجرت‌های دیتابیسِ نسخهٔ جدید ممکن است قابل بازگشت نباشند.' + #13#10#13#10 +
+        'مطمئنید ادامه می‌کنید؟', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
+    Exit;
+  end;
+  if SetupIsSilent() then begin
+    Log('VISTORA: نصب رد شد — Downgrade بدون پارامتر ALLOWDOWNGRADE مجاز نیست');
+  end else begin
+    MsgBox('نصب نسخهٔ قدیمی‌تر مجاز نیست.' + #13#10#13#10 +
+      'نسخهٔ نصب‌شدهٔ فعلی: ' + PrevVersion + #13#10 +
+      'نسخهٔ این Installer: {#VistoraVer}' + #13#10#13#10 +
+      'برای ارتقا، آخرین نسخهٔ VISTORA را از صفحهٔ انتشار رسمی دانلود کنید.' + #13#10 +
+      'اگر Downgrade اضطراری لازم است، Installer را با پارامتر «/ALLOWDOWNGRADE» اجرا کنید (پشتیبان‌گیری خودکار انجام می‌شود).',
+      mbError, MB_OK);
+  end;
+  Result := False;
+end;
+
+{ ---------- حذف برنامه (سیاست Data بدون تغییر — §۱۳) ---------- }
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
@@ -327,9 +712,13 @@ var
   rc: Integer;
   wantDelete: Boolean;
 begin
-  // ۱) پیش از حذف فایل‌ها: موتور در حال اجرا باید تمیز خاموش شود
+  // ۱) پیش از حذف فایل‌ها: سرویس و موتور در حال اجرا باید تمیز خاموش شوند
   if CurUninstallStep = usUninstall then
   begin
+    // سرویس: اگر متعلق به همین مسیر است و فعال است → توقف SCM
+    DetectServiceState();
+    if SvcOurs and SvcWasRunning then
+      StopServiceGracefully();
     exe := ExpandConstant('{app}\VISTORA\VISTORA.exe');
     appData := AppDataRoot();
     StopEngineOn(exe, appData);
@@ -359,10 +748,10 @@ begin
       Exit;
     end;
     wantDelete := MsgBox('هشدار: این کار «همهٔ» داده‌های ویستورا را برای همیشه حذف می‌کند:' + #13#10 +
-        appData + #13#10#13#10 +
-        'این عمل قابل بازگشت نیست. پیش از تأیید، از داخل برنامه پشتیبان ZIP تهیه کنید.' + #13#10#13#10 +
-        'همچنان حذف کامل انجام شود؟',
-        mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
+      appData + #13#10#13#10 +
+      'این عمل قابل بازگشت نیست. پیش از تأیید، از داخل برنامه پشتیبان ZIP تهیه کنید.' + #13#10#13#10 +
+      'همچنان حذف کامل انجام شود؟',
+      mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
     if wantDelete then
     begin
       if DelTree(appData, True, True, True) then

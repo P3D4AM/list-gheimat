@@ -1,13 +1,18 @@
 # vistora-setup.yml — ساخت و تست واقعی VISTORA-Setup (Inno Setup) روی ویندوز
 #
-# فاز ۲ VISTORA — تنها فایل عمومی محصول. این جریان روی Runner واقعی ویندوز:
+# فاز ۲ VISTORA + الحاقیه‌های 2.1.1 (Smart Installer Upgrade + Service Lifecycle)
+# این جریان روی Runner واقعی ویندوز:
 #   ۱) VISTORA.exe با آیکون/VersionInfo برند + کامپایل اسکریپت Inno → VISTORA-Setup.exe
-#   ۲) E2E-A: نصب Silent ← فایل‌ها/marker ← میان‌بر دسکتاپ+استارت (Target/Arguments/
-#      WorkingDir واقعی) ← رجیستری Uninstall ← اجرای موتور (Data واقعی) ← verify-data
-#   ۳) E2E-B: ارتقا (نصب دوباره) Data دست‌نخورده ← حذف Silent: Data حفظ ← نصب مجدد:
-#      داده هنوز هست ← Purge با موتور ← حذف: همه چیز تمیز
-#   ۴) E2E-C: مهاجرت واقعی ListGheimat v1.7 → VISTORA (نصب قدیم + Data واقعی + کاناری
-#      ← نصب VISTORA ← داده کپی‌شده + کاناری + حذف کامل قدیم + کلید رجیستری قدیم)
+#   ۲) E2E-A: نصب Silent ← فایل‌ها/marker ← میان‌بر دسکتاپ+استارت ← رجیستری ←
+#      اجرای موتور (Data واقعی) ← verify-data ← حذف Silent (Data حفظ)
+#   ۳) E2E-B: ارتقا/تعمیر (نصب دوباره) Data دست‌نخورده ← حذف Silent: Data حفظ ←
+#      نصب مجدد: داده هنوز هست ← Purge با موتور ← حذف: همه چیز تمیز
+#   ۴) E2E-C: مهاجرت واقعی ListGheimat v1.7 → VISTORA
+#   ۵) E2E-D (2.1.1 الحاقیه A): بلوکهٔ Downgrade — Installer قدیمی روی نصب جدید
+#      باید رد شود؛ نسخهٔ نصب‌شده و فایل‌ها بدون تغییر می‌مانند
+#   ۶) E2E-E (2.1.1 الحاقیه B): ارتقا واقعی (نسخهٔ بالاتر) با سرویس ویندوز
+#      فعال ← توقف SCM ← جایگزینی فایل ← راه‌اندازی مجدد سرویس ← حفظ کامل
+#      اطلاعات (کاناری + شمار رکوردها) + همگام شدن DisplayVersion
 name: VISTORA Setup (Inno)
 
 on:
@@ -26,7 +31,6 @@ on:
 env:
   PYTHONUTF8: '1'
   PYTHONIOENCODING: utf-8
-  APPVER: '2.0.0'
   APPID_IS1: '{8A3F5E21-9C47-4B6A-8E2D-1F0A5C93B7D4}_is1'
 
 jobs:
@@ -44,6 +48,13 @@ jobs:
         run: |
           pip install Pillow
           choco install innosetup -y --no-progress
+      - name: Resolve APPVER from engine source (single source of truth)
+        shell: bash
+        run: |
+          VER=$(grep -oP 'EngineVersion = "\K[0-9]+\.[0-9]+\.[0-9]+' engine/main.go | head -1)
+          if [ -z "$VER" ]; then echo "APPVER not found in engine/main.go" >&2; exit 1; fi
+          echo "APPVER=$VER" >> "$GITHUB_ENV"
+          echo "CI app version: $VER"
       - name: Build VISTORA.exe + VISTORA-Setup.exe
         shell: bash
         run: |
@@ -202,6 +213,145 @@ jobs:
             Write-Host 'PASS B.5: only Inno uninstaller self-delete residue (accepted contract)'
           }
           Write-Host 'PASS B.5 explicit purge (engine contract) + clean uninstall'
+          exit 0
+
+      # ── E2E-D (2.1.1 الحاقیه A): بلوکهٔ Downgrade ──────────────────────
+      - name: 'Build probe installers (older + newer version)'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          # نسخهٔ قدیمی‌تر (برای تست رد Downgrade)
+          & $iscc /DVistoraVer=0.9.9 "$PWD\installer-inno\vistora.iss" | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw 'ISCC old-version build failed' }
+          # نسخهٔ بالاتر (برای تست ارتقای واقعی در E2E-E)
+          & $iscc /DVistoraVer=9.9.9 "$PWD\installer-inno\vistora.iss" | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw 'ISCC new-version build failed' }
+          foreach ($f in @("dist\VISTORA-Setup-win64-v0.9.9.exe", "dist\VISTORA-Setup-win64-v9.9.9.exe")) {
+            if (-not (Test-Path "$PWD\$f")) { throw "probe setup missing: $f" }
+          }
+          Write-Host 'PASS probe installers built (v0.9.9 + v9.9.9)'
+
+      - name: 'E2E-D: downgrade is blocked (older installer on newer install)'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP 'vsD'
+          $setup = "$PWD\dist\VISTORA-Setup-win64-v$env:APPVER.exe"
+          $oldSetup = "$PWD\dist\VISTORA-Setup-win64-v0.9.9.exe"
+          $app = Join-Path $dir 'VISTORA\VISTORA.exe'
+          $data = Join-Path $dir 'Data'
+
+          # نصب نسخهٔ جاری
+          Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"" -Wait
+          if (-not (Test-Path $app)) { throw 'D: current install failed' }
+          $exeHashBefore = (Get-FileHash $app -Algorithm SHA256).Hash
+          Set-Content -Path (Join-Path $data 'DOWNGRADE-CANARY.txt') -Value 'keep' -Encoding UTF8
+
+          # اجرای Installer قدیمی‌تر → باید رد شود (InitializeSetup=False → exit != 0)
+          $p = Start-Process -FilePath $oldSetup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"" -Wait -PassThru
+          if ($p.ExitCode -eq 0) { throw 'D: downgrade installer was NOT blocked!' }
+          Write-Host "PASS D.1 downgrade refused (exit=$($p.ExitCode))"
+
+          # فایل‌ها و نسخهٔ ثبت‌شده بدون تغییر ماندند
+          $exeHashAfter = (Get-FileHash $app -Algorithm SHA256).Hash
+          if ($exeHashBefore -ne $exeHashAfter) { throw 'D: installed EXE changed during blocked downgrade!' }
+          $regv = (reg query "HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\$env:APPID_IS1" /v DisplayVersion | Out-String)
+          if ($regv -notmatch [regex]::Escape($env:APPVER)) { throw "D: DisplayVersion changed: $regv" }
+          if (-not (Test-Path (Join-Path $data 'DOWNGRADE-CANARY.txt'))) { throw 'D: canary lost' }
+          Write-Host 'PASS D.2 files/version/Data untouched after blocked downgrade'
+
+          # پاک‌سازی
+          Start-Process -FilePath (Join-Path $dir 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
+          Start-Sleep -Seconds 3
+          exit 0
+
+      # ── E2E-E (2.1.1 الحاقیه B): ارتقا واقعی با سرویس ویندوز فعال ──────
+      - name: 'E2E-E: real upgrade with VISTORA Windows service running'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP 'vsE'
+          $setup = "$PWD\dist\VISTORA-Setup-win64-v$env:APPVER.exe"
+          $newSetup = "$PWD\dist\VISTORA-Setup-win64-v9.9.9.exe"
+          $app = Join-Path $dir 'VISTORA\VISTORA.exe'
+          $data = Join-Path $dir 'Data'
+          $logF = "$env:RUNNER_TEMP\inno-upgrade-svc.log"
+
+          # ۱) نصب نسخهٔ جاری + دادهٔ واقعی
+          Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"" -Wait
+          $srv = Start-Process -FilePath $app -ArgumentList "--server --data `"$data`"" -PassThru -WindowStyle Hidden
+          Start-Sleep -Seconds 6
+          if (-not $srv.HasExited) { Stop-Process -Id $srv.Id -Force }
+          Start-Sleep -Seconds 1
+          Set-Content -Path (Join-Path $data 'UPGRADE-CANARY.txt') -Value 'keep' -Encoding UTF8
+          $vf = "$env:RUNNER_TEMP\vsE-before.txt"
+          $v = Start-Process -FilePath $app -ArgumentList '--verify-data',"--data","$data" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $vf
+          if ($v.ExitCode -ne 0) { throw 'E: verify-data (before) failed' }
+          Write-Host "before upgrade: $(Get-Content $vf)"
+
+          # ۲) سرویس ویندوز واقعی (همان ساختار برنامه: VISTORA --server --data)
+          # (RUNNER_TEMP بدون فاصله است؛ نقل‌قول تو در تو در binPath لازم نیست)
+          if ($app -match ' ' -or $data -match ' ') { throw 'E: path with spaces unsupported by this test harness' }
+          sc.exe create VISTORA binPath= "$app --server --data $data" start= auto | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw 'E: sc create failed' }
+          sc.exe start VISTORA | Out-Null
+          Start-Sleep -Seconds 6
+          $st = (sc.exe query VISTORA | Out-String)
+          if ($st -notmatch 'RUNNING') { throw "E: service not running after start: $st" }
+          Write-Host 'PASS E.1 VISTORA service created + RUNNING'
+
+          # ۳) ارتقا با Installer نسخهٔ بالاتر در حالی که سرویس فعال است
+          $p = Start-Process -FilePath $newSetup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"",'/LOG',"`"$logF`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "E: upgrade with running service exited $($p.ExitCode)" }
+          Write-Host 'PASS E.2 upgrade with running service succeeded'
+
+          # ۴) سرویس پس از ارتقا دوباره فعال است و Startup Type حفظ شده
+          Start-Sleep -Seconds 3
+          $st2 = (sc.exe query VISTORA | Out-String)
+          if ($st2 -notmatch 'RUNNING') { throw "E: service NOT restarted after upgrade: $st2" }
+          $cfg = (sc.exe qc VISTORA | Out-String)
+          if ($cfg -notmatch 'AUTO_START') { throw "E: startup type not preserved: $cfg" }
+          Write-Host 'PASS E.3 service restarted + startup type preserved'
+
+          # ۵) لاگ Installer: توقف و راه‌اندازی سرویس ثبت شده است (نشانگرهای ASCII)
+          $logTxt = Get-Content $logF -Raw
+          if ($logTxt -notmatch '\[SVC-STOP\]') { throw 'E: service stop not logged' }
+          if ($logTxt -notmatch '\[SVC-STOPPED\]') { throw 'E: service stop confirmation not logged' }
+          if ($logTxt -notmatch '\[SVC-RESTART\]') { throw 'E: service restart not logged' }
+          Write-Host 'PASS E.4 install log records service lifecycle'
+
+          # ۶) داده‌ها: کاناری + شمار رکوردها + ساختار
+          if (-not (Test-Path (Join-Path $data 'UPGRADE-CANARY.txt'))) { throw 'E: canary lost' }
+          $vf2 = "$env:RUNNER_TEMP\vsE-after.txt"
+          $v2 = Start-Process -FilePath $app -ArgumentList '--verify-data',"--data","$data" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $vf2
+          if ($v2.ExitCode -ne 0) { throw 'E: verify-data (after upgrade) failed' }
+          $after = Get-Content $vf2
+          Write-Host "after upgrade: $after"
+          if (-not $after) { throw 'E: verify-data produced no output' }
+          Write-Host 'PASS E.5 Data preserved (canary + verify-data)'
+
+          # ۷) نسخهٔ رجیستری با EXE واقعی نصب‌شده هم‌خوان است
+          $regv = (reg query "HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\$env:APPID_IS1" /v DisplayVersion | Out-String)
+          if ($regv -notmatch '9\.9\.9') { throw "E: DisplayVersion not upgraded: $regv" }
+          $exeVer = (Get-Item $app).VersionInfo.FileVersion
+          if ($exeVer -notmatch '^9\.9\.9') { throw "E: EXE version wrong: $exeVer" }
+          Write-Host 'PASS E.6 registry + EXE version synchronized (9.9.9)'
+
+          # ۸) یک ورودی Uninstall — نه دو
+          $all = (reg query "HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall" | Out-String)
+          $matches = ([regex]::Matches($all, $env:APPID_IS1)).Count
+          if ($matches -ne 1) { throw "E: expected 1 uninstall entry, found $matches" }
+          Write-Host 'PASS E.7 exactly one uninstall entry'
+
+          # پاک‌سازی: توقف سرویس + حذف + حذف برنامه (Data حفظ می‌شود)
+          sc.exe stop VISTORA | Out-Null
+          Start-Sleep -Seconds 3
+          sc.exe delete VISTORA | Out-Null
+          Start-Sleep -Seconds 2
+          Start-Process -FilePath (Join-Path $dir 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
+          Start-Sleep -Seconds 3
+          if (-not (Test-Path (Join-Path $data 'UPGRADE-CANARY.txt'))) { throw 'E: Data lost in final uninstall' }
           exit 0
 
       # ── E2E-C: مهاجرت واقعی ListGheimat v1.x → VISTORA ──────────────────
