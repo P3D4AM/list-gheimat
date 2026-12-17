@@ -373,10 +373,10 @@ func jsonUnmarshalStrict(b []byte, v interface{}) error {
 /*
 POST /api/admin/server/service  {action: install|remove|start|stop|repair}
 
-- عملیات سرویس نیازمند دسترسی Administrator است؛ «فقط همین عملیات» Elevation
-  می‌گیرد (کل برنامه هرگز بی‌دلیل Admin اجرا نمی‌شود — بخش ۲.۳).
-- فرایند Elevated نتیجه را در <Data>/settings/service-op.json می‌نویسد و UI
-  همان را با GET /api/admin/server/service-op می‌خواند.
+(2.1.0) عملیات در ماشین حالت اجرا می‌شود: pending → uac-requested → running
+→ success|failed|cancelled|timeout. پاسخ فوراً برمی‌گردد با requestId؛
+UI با GET /api/admin/server/service-op?id=<requestId> پیشرفت را دنبال می‌کند.
+«موفق» یعنی عملیات انجام و «راستی‌آزمایی مستقل» (وضعیت واقعی SCM) شده است.
 */
 func (a *App) handleAdminServiceOp(w http.ResponseWriter, r *http.Request) {
         if r.Method != http.MethodPost {
@@ -393,35 +393,65 @@ func (a *App) handleAdminServiceOp(w http.ResponseWriter, r *http.Request) {
                         return
                 }
                 ip, _ := clientMeta(r)
-                if err := requestServiceOp(p.Action, a.Root); err != nil {
+                reqID, err := a.beginServiceOp(p.Action, a.Root)
+                if err != nil {
                         a.Store.audit(u.ID, u.Username, "server.service", "server", "", ip, "failed",
                                 p.Action+": "+err.Error())
                         writeErr(w, 500, err.Error())
                         return
                 }
-                a.Store.audit(u.ID, u.Username, "server.service", "server", "", ip, "ok", p.Action)
-                writeJSON(w, 200, map[string]interface{}{"ok": true, "action": p.Action, "accepted": true})
+                a.Store.audit(u.ID, u.Username, "server.service", "server", "", ip, "ok", p.Action+" ("+reqID+")")
+                writeJSON(w, 200, map[string]interface{}{
+                        "ok": true, "action": p.Action, "accepted": true,
+                        "requestId": reqID, "state": string(elevPending),
+                })
         }).ServeHTTP(w, r)
 }
 
-/* GET /api/admin/server/service-op — آخرین نتیجهٔ عملیات Elevated */
+/* GET /api/admin/server/service-op?id=<requestId> — وضعیت ماشین حالت عملیات
+   (سازگاری: بدون id آخرین عملیات؛ فیلدهای قدیمی action/ok هم باقی‌اند) */
 func (a *App) handleAdminServiceOpResult(w http.ResponseWriter, r *http.Request) {
         if r.Method != http.MethodGet {
                 http.Error(w, "method", http.StatusMethodNotAllowed)
                 return
         }
         a.requirePerm("network.manage", func(w http.ResponseWriter, r *http.Request, u *SessionUser) {
-                b, err := os.ReadFile(filepath.Join(a.Root, "settings", "service-op.json"))
-                if err != nil {
+                store, _ := a.elevOpsEnsure()
+                var rec *elevOpRecord
+                var found bool
+                if id := strings.TrimSpace(r.URL.Query().Get("id")); id != "" {
+                        rec, found = store.Get(id)
+                } else {
+                        rec, found = store.Latest()
+                }
+                if !found {
                         writeJSON(w, 200, map[string]interface{}{"available": false})
                         return
                 }
-                var out map[string]interface{}
-                if jsonDecode(b, &out) != nil {
-                        writeJSON(w, 200, map[string]interface{}{"available": false})
-                        return
+                out := map[string]interface{}{
+                        "available": true,
+                        "id":        rec.ID,
+                        "kind":      rec.Kind,
+                        "action":    rec.Kind + "-" + rec.Action,
+                        "op":        rec.Action,
+                        "state":     string(rec.State),
+                        "ok":        rec.State == elevSuccess,
+                        "createdAt": rec.CreatedAt,
+                        "updatedAt": rec.UpdatedAt,
+                        "deadlineSec": rec.Deadline,
                 }
-                out["available"] = true
+                if rec.Error != "" {
+                        out["error"] = rec.Error
+                }
+                if rec.Detail != "" {
+                        out["detail"] = rec.Detail
+                }
+                if rec.Verify != nil {
+                        out["verify"] = rec.Verify
+                }
+                if rec.Result != nil {
+                        out["helperOk"] = rec.Result.OK
+                }
                 writeJSON(w, 200, out)
         }).ServeHTTP(w, r)
 }
@@ -458,11 +488,11 @@ func (a *App) handleAdminSwitchLocal(w http.ResponseWriter, r *http.Request) {
         }).ServeHTTP(w, r)
 }
 
-/* ---------- POST /api/admin/network/firewall (فاز ۳ VISTORA §۸) ----------
+/* ---------- POST /api/admin/network/firewall (فاز ۳ VISTORA §۸ + 2.1.0) ----------
 
-افزودن/حذف قاعدهٔ فایروال ویندوز — همان الگوی سرویس: فرایند Elevated فقط همین
-عملیات (UAC)، نتیجه در settings/service-op.json (action=firewall-add/remove)
-و UI همان را با GET /api/admin/server/service-op می‌خواند.
+افزودن/حذف قاعدهٔ فایروال ویندوز — همان ماشین حالت Elevated:
+شناسهٔ درخواست یکتا، پورت/CIDR صریح از سرورِ زنده (نه دیسک)،
+راستی‌آزمایی واقعی قاعده پس از عملیات، timeout صادقانه.
 */
 func (a *App) handleAdminFirewallOp(w http.ResponseWriter, r *http.Request) {
         if r.Method != http.MethodPost {
@@ -483,14 +513,18 @@ func (a *App) handleAdminFirewallOp(w http.ResponseWriter, r *http.Request) {
                         cidrs = a.Server.parseAllowedCIDRStrings()
                 }
                 ip, _ := clientMeta(r)
-                if err := requestFirewallOp(p.Action, a.Root, a.Port, cidrs); err != nil {
+                reqID, err := a.beginFirewallOp(p.Action, a.Root, a.Port, cidrs)
+                if err != nil {
                         a.Store.audit(u.ID, u.Username, "server.firewall", "server", "", ip, "failed",
                                 p.Action+": "+err.Error())
                         writeErr(w, 500, err.Error())
                         return
                 }
-                a.Store.audit(u.ID, u.Username, "server.firewall", "server", "", ip, "ok", p.Action)
-                writeJSON(w, 200, map[string]interface{}{"ok": true, "action": p.Action, "accepted": true})
+                a.Store.audit(u.ID, u.Username, "server.firewall", "server", "", ip, "ok", p.Action+" ("+reqID+")")
+                writeJSON(w, 200, map[string]interface{}{
+                        "ok": true, "action": p.Action, "accepted": true,
+                        "requestId": reqID, "state": string(elevPending),
+                })
         }).ServeHTTP(w, r)
 }
 

@@ -40,6 +40,7 @@ import (
         "path/filepath"
         "runtime"
         "strconv"
+        "strings"
         "sync"
         "sync/atomic"
         "syscall"
@@ -108,6 +109,11 @@ type App struct {
 
         token    string // توکن درخواست خاموشی (فایل قفل) — فقط فرایندهای محلی معتبر
         restarts int    // شمار راه‌اندازی‌های مجدد ناظر (سلامت در health)
+
+        /* (مأموریت 2.1.0 فاز ۱) ماشین حالت عملیات‌های Elevated */
+        elevInitMu   sync.Mutex
+        elevStore    *elevOpsStore
+        elevWatchdog *ElevWatchdog
 
         stateRevMu sync.Mutex
         stateRev   int64 // نسخهٔ فعلی State (کنترل هم‌زمانی — بخش ۷.۲)
@@ -227,6 +233,9 @@ func main() {
                 servePortFlg = flag.Int("server-port", 0, "بازنویسی پورت سرور (درونی/تست)")
                 serviceOpFlg = flag.String("service-op", "", "درونی/Elevated: عملیات سرویس ویندوز (install|remove|start|stop|restart|repair)")
                 fwOpFlg      = flag.String("firewall-op", "", "درونی/Elevated: عملیات قاعدهٔ فایروال ویندوز (add|remove)")
+                opIDFlg      = flag.String("op-id", "", "درونی/Elevated: شناسهٔ درخواست برای نوشتن فایل نتیجه (settings/elevops/<id>.result.json)")
+                fwPortFlg    = flag.Int("fw-port", 0, "درونی/Elevated: پورت سرور برای قاعدهٔ فایروال (صفر = از پیکربندی دیسک)")
+                fwCidrsFlg   = flag.String("fw-cidrs", "", "درونی/Elevated: CIDRهای مجاز برای قاعدهٔ فایروال (جدا با کاما)")
                 waitParentFlg = flag.Int("wait-parent", 0, "درونی: پیش از اجرا، پایان فرایند والد (بازاجرای سرور) را صبر کن")
         )
         flag.Parse()
@@ -256,15 +265,37 @@ func main() {
         /* سازگاری نصب قدیم: کلید Run قدیمی ListGheimat اگر به EXE حذف‌شده اشاره کند */
         autostartLegacyCleanup()
 
-        /* (مأموریت GUI ۲.۲) عملیات Elevated فایروال — پیش از هر حالت اجرا */
+        /* (مأموریت GUI ۲.۲) عملیات Elevated فایروال — پیش از هر حالت اجرا.
+           (2.1.0) پورت/CIDR صریح از سرور زنده پاس می‌شود؛ فقط در نبودش از
+           پیکربندی دیسک (سازگاری فراخوانی دستی از خط فرمان) استفاده می‌شود. */
         if *fwOpFlg != "" {
-                cfg, err := loadServerConfig(root)
-                if err != nil {
-                        fmt.Fprintln(os.Stderr, "خواندن تنظیمات سرور ناموفق:", err)
-                        os.Exit(3)
+                port := *fwPortFlg
+                var cidrs []string
+                if c := strings.TrimSpace(*fwCidrsFlg); c != "" {
+                        for _, part := range strings.Split(c, ",") {
+                                if p := strings.TrimSpace(part); p != "" {
+                                        cidrs = append(cidrs, p)
+                                }
+                        }
                 }
-                err = performFirewallOp(*fwOpFlg, cfg.Port, cfg.parseAllowedCIDRStrings())
-                writeServiceOpResult(root, "firewall-"+*fwOpFlg, err)
+                if port <= 0 {
+                        cfg, err := loadServerConfig(root)
+                        if err != nil {
+                                fmt.Fprintln(os.Stderr, "خواندن تنظیمات سرور ناموفق:", err)
+                                os.Exit(3)
+                        }
+                        port = cfg.Port
+                        if len(cidrs) == 0 {
+                                cidrs = cfg.parseAllowedCIDRStrings()
+                        }
+                }
+                err := performFirewallOp(*fwOpFlg, port, cidrs)
+                if *opIDFlg != "" {
+                        detail := fmt.Sprintf("%s port=%d", *fwOpFlg, port)
+                        _ = newElevOpsStore(root).WriteHelperResult(root, *opIDFlg, err == nil, errText(err), detail)
+                } else {
+                        writeServiceOpResult(root, "firewall-"+*fwOpFlg, err)
+                }
                 if err != nil {
                         fmt.Fprintln(os.Stderr, "عملیات فایروال ناموفق:", err)
                         os.Exit(1)
@@ -280,10 +311,15 @@ func main() {
                 restartChildMode = true
         }
 
-        /* (مأموریت GUI ۲.۳) عملیات Elevated سرویس ویندوز از UI */
+        /* (مأموریت GUI ۲.۳) عملیات Elevated سرویس ویندوز از UI — نتیجه
+           با شناسهٔ درخواست (2.1.0) در فایل مستقل per-request نوشته می‌شود */
         if *serviceOpFlg != "" {
                 err := performServiceOp(*serviceOpFlg, root)
-                writeServiceOpResult(root, *serviceOpFlg, err)
+                if *opIDFlg != "" {
+                        _ = newElevOpsStore(root).WriteHelperResult(root, *opIDFlg, err == nil, errText(err), *serviceOpFlg)
+                } else {
+                        writeServiceOpResult(root, *serviceOpFlg, err)
+                }
                 if err != nil {
                         fmt.Fprintln(os.Stderr, "عملیات سرویس ناموفق:", err)
                         os.Exit(1)

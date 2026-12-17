@@ -544,9 +544,9 @@ var LG_ADMIN = (function () {
         : 'این عملیات روی سرویس ویندوز انجام می‌شود و پنجرهٔ تأیید مدیر (UAC) باز می‌شود.',
       'انجام', action === 'remove', function () {
         var out = document.getElementById('snSvcOpBox');
-        out.innerHTML = '<div class="dim pad8">در انتظار نتیجهٔ عملیات (پنجرهٔ UAC)…</div>';
-        api('POST', 'api/admin/server/service', { action: action }).then(function () {
-          pollServiceOp(action, out);
+        out.innerHTML = '<div class="dim pad8">در حال ثبت درخواست…</div>';
+        api('POST', 'api/admin/server/service', { action: action }).then(function (rj) {
+          pollElevOp(rj && rj.requestId, labels[action] || action, out);
         }).catch(function (e) {
           out.innerHTML = '';
           errToast(e.message);
@@ -554,25 +554,54 @@ var LG_ADMIN = (function () {
       });
   }
 
-  function pollServiceOp(action, out) {
+  /* (2.1.0 فاز ۱) دنبال‌کردن عملیات Elevated با شناسهٔ درخواست یکتا و نمایش
+     ماشین حالت کامل: pending → uac-requested → running → نتیجهٔ نهایی.
+     هیچ نتیجهٔ کهنه‌ای به درخواست جدید نسبت داده نمی‌شود (رفع F1/F2) و
+     پنجرهٔ زمانی ۱۶۰ ثانیه است — هم‌اندازهٔ مهلت سرور ۱۵۰ ثانیه (رفع F7). */
+  var elevStateMsg = {
+    pending: 'درخواست ثبت شد — در آستانهٔ نمایش پنجرهٔ تأیید مدیر…',
+    'uac-requested': 'پنجرهٔ تأیید مدیر ویندوز (UAC) باز شده — منتظر پاسخ شما…',
+    running: 'عملیات در حال اجراست…'
+  };
+
+  function elevStateHTML(st, rj, label) {
+    if (st === 'success') {
+      return '<div class="notice ok">' + icon('check', 12) + ' «' + esc(label) + '» با موفقیت انجام و راستی‌آزمایی شد.' +
+        (rj && rj.detail ? '<div class="dim pad-t4">' + esc(rj.detail) + '</div>' : '') + '</div>';
+    }
+    if (st === 'failed') {
+      return '<div class="notice err">' + icon('x', 12) + ' «' + esc(label) + '» انجام نشد.' +
+        (rj && rj.error ? '<div class="dim pad-t4">' + esc(rj.error) + '</div>' : '') + '</div>';
+    }
+    if (st === 'cancelled') {
+      return '<div class="notice err">' + icon('x', 12) + ' پنجرهٔ تأیید مدیر رد شد — «' + esc(label) + '» انجام نشد.</div>';
+    }
+    if (st === 'timeout') {
+      return '<div class="notice err">' + icon('clock', 12) + ' مهلت «' + esc(label) + '» تمام شد — وضعیت را دوباره بررسی کنید.</div>';
+    }
+    return '<div class="dim pad8">' + (elevStateMsg[st] || st) + '</div>';
+  }
+
+  function pollElevOp(reqID, label, out) {
+    if (!reqID) {
+      out.innerHTML = '';
+      errToast('شناسهٔ درخواست دریافت نشد.');
+      return;
+    }
     var tries = 0;
     var timer = setInterval(function () {
       tries++;
-      api('GET', 'api/admin/server/service-op').then(function (rj) {
-        if (rj && rj.available && rj.action && rj.action.indexOf(action) >= 0) {
+      api('GET', 'api/admin/server/service-op?id=' + encodeURIComponent(reqID)).then(function (rj) {
+        if (!rj || !rj.available) return;
+        out.innerHTML = elevStateHTML(rj.state, rj, label);
+        if (rj.state === 'success' || rj.state === 'failed' || rj.state === 'cancelled' || rj.state === 'timeout') {
           clearInterval(timer);
-          if (rj.ok) {
-            out.innerHTML = '<div class="notice ok">' + icon('check', 12) + ' عملیات «' + esc(rj.action) + '» با موفقیت انجام شد.</div>';
-          } else {
-            out.innerHTML = '<div class="notice err">' + icon('x', 12) + ' عملیات ناموفق بود.' +
-              '<details class="err-detail"><summary>جزئیات فنی</summary><pre>' + esc(rj.error || '') + '</pre></details></div>';
-          }
           setTimeout(refreshServerBox, 1200);
         }
       }).catch(function () { });
-      if (tries > 40) {
+      if (tries > 160) {
         clearInterval(timer);
-        out.innerHTML = '<div class="dim pad8">نتیجهٔ عملیات دریافت نشد (پنجرهٔ UAC رد شد یا timeout) — وضعیت را دوباره بررسی کنید.</div>';
+        out.innerHTML = '<div class="dim pad8">دریافت نتیجهٔ عملیات بیش از حد طول کشید — وضعیت را دوباره بررسی کنید.</div>';
       }
     }, 1000);
   }
@@ -588,9 +617,9 @@ var LG_ADMIN = (function () {
       action === 'add' ? 'افزودن قاعده' : 'حذف قاعده', action === 'remove', function () {
         var out = document.getElementById('snFwOpBox') || document.getElementById('wzFwOpBox');
         if (!out) return;
-        out.innerHTML = '<div class="dim pad8">در انتظار نتیجهٔ عملیات (پنجرهٔ UAC)…</div>';
-        api('POST', 'api/admin/network/firewall', { action: action }).then(function () {
-          pollServiceOp('firewall-' + action, out);
+        out.innerHTML = '<div class="dim pad8">در حال ثبت درخواست…</div>';
+        api('POST', 'api/admin/network/firewall', { action: action }).then(function (rj) {
+          pollElevOp(rj && rj.requestId, action === 'add' ? 'افزودن قاعدهٔ فایروال' : 'حذف قاعدهٔ فایروال', out);
         }).catch(function (e) {
           out.innerHTML = '';
           errToast(e.message);

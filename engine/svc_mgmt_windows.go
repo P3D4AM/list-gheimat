@@ -17,6 +17,7 @@ import (
         "os"
         "os/exec"
         "path/filepath"
+        "strconv"
         "strings"
         "syscall"
         "time"
@@ -111,29 +112,20 @@ func hiddenSysProcAttr() *syscall.SysProcAttr {
         return &syscall.SysProcAttr{HideWindow: true}
 }
 
-/* ---------- عملیات‌های Elevated (از طریق فرایند کمکی) ---------- */
+/* ---------- عملیات‌های Elevated با ماشین حالت (مأموریت 2.1.0 فاز ۱) ----------
 
-/*
-requestServiceOp — درخواست عملیات سرویس از UI.
-
-اگر فرایند جاری Elevated است، مستقیماً انجام می‌شود؛ در غیر این صورت
-«همان عملیات» با ShellExecute runas (UAC) اجرا می‌شود و نتیجه در
-<Data>/settings/service-op.json نوشته می‌شود تا UI بخواند.
+چرخه: pending → uac-requested → running → success/failed/cancelled/timeout
+هر عملیات شناسهٔ یکتا دارد؛ نتیجهٔ helper در settings/elevops/<id>.result.json
+نوشته می‌شود و والد پس از پایان فرایند، مستقلاً راستی‌آزمایی می‌کند.
+سه مسیر اجرا:
+  A) موتور Elevated اما «سرویس نیست» (اجرای دستی Admin): انجام مستقیم
+  B) موتور Elevated «در بستر سرویس» (SYSTEM): helper بدون UAC (exec) — چون
+     توقف سرویس نباید خودِ جریانِ در حال گزارش را بکشد؛ از Session 0 هم
+     UAC قابل نمایش نیست (نقص F8 خط پایه)
+  C) کاربر عادی: ShellExecuteEx runas → پنجرهٔ واقعی UAC → انتظار تا پایان
 */
-func requestServiceOp(action, root string) error {
-        switch action {
-        case "install", "remove", "start", "stop", "restart", "repair":
-        default:
-                return fmt.Errorf("عملیات نامعتبر: %s", action)
-        }
-        if isElevated() {
-                return performServiceOp(action, root)
-        }
-        if err := runElevatedHelper("--service-op", action, "--data", root); err != nil {
-                return fmt.Errorf("اجرای عملیات با دسترسی Administrator ناموفق (UAC رد شد؟):\n%v", err)
-        }
-        return nil
-}
+
+const elevOpDeadline = 150 * time.Second
 
 /* isElevated — آیا فرایند جاری Administrator است؟ */
 func isElevated() bool {
@@ -145,17 +137,265 @@ func isElevated() bool {
         return token.IsElevated()
 }
 
-/* runElevatedHelper — اجرای خودِ EXE با UAC برای فقط همین عملیات */
-func runElevatedHelper(args ...string) error {
-        exe, err := os.Executable()
-        if err != nil {
-                return err
-        }
+/* ---------- ShellExecuteExW (بدون wrapper رسمی در x/sys) ---------- */
+
+const seeMaskNoCloseProcess = 0x00000040
+
+type shellExecuteInfoW struct {
+        cbSize       uint32
+        fMask        uint32
+        hwnd         windows.Handle
+        lpVerb       *uint16
+        lpFile       *uint16
+        lpParameters *uint16
+        lpDirectory  *uint16
+        nShow        int32
+        hInstApp     windows.Handle
+        lpIDList     uintptr
+        lpClass      *uint16
+        hkeyClass    windows.Handle
+        dwHotKey     uint32
+        hIcon        windows.Handle
+        hProcess     windows.Handle
+}
+
+var shellExecuteExProc = windows.NewLazySystemDLL("shell32.dll").NewProc("ShellExecuteExW")
+
+/* shellExecuteRunas — اجرای EXE با فعل runas (پنجرهٔ واقعی UAC)؛
+   برگرداندن هندل پروسه برای انتظار تا پایان (SEE_MASK_NOCLOSEPROCESS).
+   این فراخوانی تا پاسخ کاربر به پنجرهٔ UAC بازمی‌گردد — هرگز در handler
+   HTTP مستقیم صدا زده نمی‌شود؛ همیشه داخل goroutine است. */
+func shellExecuteRunas(exe string, args ...string) (windows.Handle, error) {
         verb, _ := windows.UTF16PtrFromString("runas")
         file, _ := windows.UTF16PtrFromString(exe)
-        params := strings.Join(quoteArgs(args), " ")
-        parm, _ := windows.UTF16PtrFromString(params)
-        return windows.ShellExecute(0, verb, file, parm, nil, windows.SW_HIDE)
+        parm, _ := windows.UTF16PtrFromString(strings.Join(quoteArgs(args), " "))
+        sei := &shellExecuteInfoW{
+                fMask:        seeMaskNoCloseProcess,
+                lpVerb:       verb,
+                lpFile:       file,
+                lpParameters: parm,
+                nShow:        windows.SW_SHOWNORMAL,
+        }
+        sei.cbSize = uint32(unsafe.Sizeof(*sei))
+        ret, _, callErr := shellExecuteExProc.Call(uintptr(unsafe.Pointer(sei)))
+        if ret == 0 {
+                return 0, callErr
+        }
+        return sei.hProcess, nil
+}
+
+/* isUACRefused — رد/لغو پنجرهٔ UAC (خطای 1223) یا SE_ERR_ACCESSDENIED (5) */
+func isUACRefused(err error) bool {
+        if err == nil {
+                return false
+        }
+        if sysErr, ok := err.(syscall.Errno); ok {
+                return sysErr == windows.ERROR_CANCELLED || sysErr == 5
+        }
+        return false
+}
+
+/* waitForElevHandle — انتظار تا پایان پروسهٔ Elevated با مهلت */
+func waitForElevHandle(h windows.Handle, timeout time.Duration) (exitCode uint32, timedOut bool) {
+        ms := uint32(timeout.Milliseconds())
+        ev, _ := windows.WaitForSingleObject(h, ms)
+        defer windows.CloseHandle(h)
+        if ev == uint32(windows.WAIT_TIMEOUT) {
+                return 0, true
+        }
+        var code uint32
+        _ = windows.GetExitCodeProcess(h, &code)
+        return code, false
+}
+
+/* ---------- نقطهٔ ورود عملیات سرویس از UI ---------- */
+
+func (a *App) beginServiceOp(action, root string) (string, error) {
+        switch action {
+        case "install", "remove", "start", "stop", "restart", "repair":
+        default:
+                return "", fmt.Errorf("عملیات نامعتبر: %s", action)
+        }
+        store, wd := a.elevOpsEnsure()
+        rec := store.Create("service", action, elevOpDeadline)
+        wd.Arm(rec.ID, elevOpDeadline)
+        go a.runElevServiceOp(store, wd, rec.ID, action, root)
+        return rec.ID, nil
+}
+
+func (a *App) runElevServiceOp(store *elevOpsStore, wd *ElevWatchdog, id, action, root string) {
+        defer wd.Disarm(id)
+        exe, exeErr := os.Executable()
+
+        /* مسیر A: Elevated و نه سرویس — انجام مستقیم در همین فرایند */
+        if isElevated() && !isWindowsService() {
+                store.Transition(id, elevRunning, "", "")
+                opErr := performServiceOp(action, root)
+                a.finalizeElevServiceOp(store, id, action, opErr)
+                return
+        }
+
+        /* مسیر B: در بستر سرویس (SYSTEM) — helper بدون UAC؛ توقف سرویس
+           جریانِ در حال گزارش را نمی‌کشد و از Session 0 هم UAC نداریم */
+        if isElevated() {
+                store.Transition(id, elevRunning, "", "")
+                if exeErr != nil {
+                        store.Transition(id, elevFailed, exeErr.Error(), "")
+                        return
+                }
+                cmd := exec.Command(exe, "--service-op", action, "--data", root, "--op-id", id)
+                cmd.SysProcAttr = hiddenSysProcAttr()
+                if err := cmd.Start(); err != nil {
+                        store.Transition(id, elevFailed, err.Error(), "")
+                        return
+                }
+                waitErr := cmd.Wait()
+                code := uint32(1)
+                if waitErr == nil {
+                        code = 0
+                }
+                a.finishElevHelperOp(store, id, code, false, func() error {
+                        return verifyServiceAction(action)
+                })
+                return
+        }
+
+        /* مسیر C: کاربر عادی — UAC واقعی */
+        store.Transition(id, elevUACRequested, "", "")
+        if exeErr != nil {
+                store.Transition(id, elevFailed, exeErr.Error(), "")
+                return
+        }
+        proc, err := shellExecuteRunas(exe, "--service-op", action, "--data", root, "--op-id", id)
+        if err != nil {
+                if isUACRefused(err) {
+                        store.Transition(id, elevCancelled, "پنجرهٔ تأیید مدیر ویندوز رد شد", "")
+                } else {
+                        store.Transition(id, elevFailed, "اجرای عملیات با دسترسی Administrator ناموفق:\n"+err.Error(), "")
+                }
+                return
+        }
+        store.Transition(id, elevRunning, "", "")
+        code, timedOut := waitForElevHandle(proc, elevOpDeadline)
+        a.finishElevHelperOp(store, id, code, timedOut, func() error {
+                return verifyServiceAction(action)
+        })
+}
+
+/* finalizeElevServiceOp — پایان مسیر مستقیم (والد خودش Elevated است) */
+func (a *App) finalizeElevServiceOp(store *elevOpsStore, id, action string, opErr error) {
+        now := time.Now().UTC().Format(time.RFC3339)
+        if opErr != nil {
+                store.AttachResult(id, &elevOpResult{ID: id, OK: false, Error: opErr.Error(), At: now})
+                store.Transition(id, elevFailed, opErr.Error(), "")
+                return
+        }
+        if err := verifyServiceAction(action); err != nil {
+                store.Transition(id, elevFailed, "راستی‌آزمایی پس از عملیات: "+err.Error(), "")
+                return
+        }
+        detail := serviceVerifyDetail(action)
+        store.AttachVerify(id, serviceStatusInfo(), detail)
+        store.Transition(id, elevSuccess, "", detail)
+}
+
+/* ---------- راستی‌آزمایی عملیات (رفع F6/S4) ---------- */
+
+/* verifyServiceAction — پس از عملیات سرویس، وضعیت «واقعی» SCM دوباره
+   خوانده می‌شود؛ «موفق» یعنی گذار مورد انتظار روی داده است */
+func verifyServiceAction(action string) error {
+        /* گذارهای start/stop ممکن است چند صد میلی‌ثانیه طول بکشند */
+        deadline := time.Now().Add(5 * time.Second)
+        for {
+                st := serviceStatusInfo()
+                installed, _ := st["installed"].(bool)
+                state, _ := st["state"].(string)
+                switch action {
+                case "install", "repair":
+                        if installed {
+                                return nil
+                        }
+                case "remove":
+                        if !installed {
+                                return nil
+                        }
+                case "start", "restart":
+                        if installed && state == "running" {
+                                return nil
+                        }
+                case "stop":
+                        if installed && state == "stopped" {
+                                return nil
+                        }
+                }
+                if time.Now().After(deadline) {
+                        return fmt.Errorf("وضعیت SCM پس از عملیات %s مطابق انتظار نیست (installed=%v state=%v)",
+                                action, installed, state)
+                }
+                time.Sleep(250 * time.Millisecond)
+        }
+}
+
+/* serviceVerifyDetail — جملهٔ قابل فهم برای UI */
+func serviceVerifyDetail(action string) string {
+        st := serviceStatusInfo()
+        state, _ := st["state"].(string)
+        startType, _ := st["startType"].(string)
+        return fmt.Sprintf("سرویس VISTORA: %s (شروع: %s)", state, startType)
+}
+
+/* verifyFirewallAction — پس از add/remove قاعده با netsh دوباره بررسی
+   می‌شود؛ خروجی netsh محلی‌سازی‌شده است ولی «کد خروج» و «مقدار پس از
+   دونقطه» مستقل از زبان‌اند */
+func verifyFirewallAction(op string, port int) error {
+        found := firewallRuleMatchesPort(port)
+        if op == "add" && !found {
+                return fmt.Errorf("قاعدهٔ «%s» برای پورت %d پس از افزودن یافت نشد", fwRuleName, port)
+        }
+        if op == "remove" && found {
+                return fmt.Errorf("قاعدهٔ «%s» برای پورت %d هنوز موجود است", fwRuleName, port)
+        }
+        return nil
+}
+
+/* finalizeElevFirewallOp — پایان مسیر مستقیم فایروال */
+func (a *App) finalizeElevFirewallOp(store *elevOpsStore, id, op string, port int, opErr error) {
+        now := time.Now().UTC().Format(time.RFC3339)
+        if opErr != nil {
+                store.AttachResult(id, &elevOpResult{ID: id, OK: false, Error: opErr.Error(), At: now})
+                store.Transition(id, elevFailed, opErr.Error(), "")
+                return
+        }
+        if err := verifyFirewallAction(op, port); err != nil {
+                store.Transition(id, elevFailed, "راستی‌آزمایی پس از عملیات: "+err.Error(), "")
+                return
+        }
+        detail := fmt.Sprintf("قاعدهٔ فایروال «%s» برای پورت %d %s و راستی‌آزمایی شد",
+                fwRuleName, port, map[bool]string{true: "ایجاد", false: "حذف"}[op == "add"])
+        fw, _ := firewallRuleStatus(port)
+        store.AttachVerify(id, fw, detail)
+        store.Transition(id, elevSuccess, "", detail)
+}
+
+/* firewallRuleMatchesPort — آیا قاعدهٔ ما برای «همین پورت» موجود است؟
+   دو شرط مستقل از زبان ویندوز: کد خروج netsh = 0 (قاعدهٔ هم‌نام هست)
+   + خطی که مقدارش دقیقاً شمارهٔ پورت است. */
+func firewallRuleMatchesPort(port int) bool {
+        outB, err := exec.Command("netsh", "advfirewall", "firewall", "show", "rule",
+                "name="+fwRuleName).Output()
+        if err != nil || len(outB) == 0 {
+                return false /* exit 1 = قاعدهٔ هم‌نام نیست */
+        }
+        want := strconv.Itoa(port)
+        for _, ln := range strings.Split(string(outB), "\n") {
+                if i := strings.LastIndex(ln, ":"); i >= 0 {
+                        ln = ln[i+1:]
+                }
+                if strings.TrimSpace(ln) == want {
+                        return true
+                }
+        }
+        return false
 }
 
 func quoteArgs(args []string) []string {
@@ -362,16 +602,89 @@ func firewallRuleStatus(port int) (map[string]interface{}, string) {
         return res, ""
 }
 
-/* requestFirewallOp — افزودن/حذف قاعدهٔ فایروال (Elevated) */
-func requestFirewallOp(op string, root string, port int, cidrs []string) error {
+/* ---------- نقطهٔ ورود عملیات فایروال از UI ---------- */
+
+func (a *App) beginFirewallOp(op string, root string, port int, cidrs []string) (string, error) {
+        if op != "add" && op != "remove" {
+                return "", fmt.Errorf("عملیات فایروال باید add یا remove باشد.")
+        }
+        if port <= 0 || port > 65535 {
+                return "", fmt.Errorf("پورت نامعتبر: %d", port)
+        }
+        store, wd := a.elevOpsEnsure()
+        rec := store.Create("firewall", op, elevOpDeadline)
+        wd.Arm(rec.ID, elevOpDeadline)
+        go a.runElevFirewallOp(store, wd, rec.ID, op, root, port, cidrs)
+        return rec.ID, nil
+}
+
+func (a *App) runElevFirewallOp(store *elevOpsStore, wd *ElevWatchdog, id, op, root string, port int, cidrs []string) {
+        defer wd.Disarm(id)
+        exe, exeErr := os.Executable()
+
+        /* مسیر A: Elevated و نه سرویس — مستقیم */
+        if isElevated() && !isWindowsService() {
+                store.Transition(id, elevRunning, "", "")
+                opErr := performFirewallOp(op, port, cidrs)
+                a.finalizeElevFirewallOp(store, id, op, port, opErr)
+                return
+        }
+
+        /* مسیر B: در بستر سرویس (SYSTEM) — helper بدون UAC */
         if isElevated() {
-                return performFirewallOp(op, port, cidrs)
+                store.Transition(id, elevRunning, "", "")
+                if exeErr != nil {
+                        store.Transition(id, elevFailed, exeErr.Error(), "")
+                        return
+                }
+                cmd := exec.Command(exe, fwHelperArgs(op, root, id, port, cidrs)...)
+                cmd.SysProcAttr = hiddenSysProcAttr()
+                if err := cmd.Start(); err != nil {
+                        store.Transition(id, elevFailed, err.Error(), "")
+                        return
+                }
+                waitErr := cmd.Wait()
+                code := uint32(1)
+                if waitErr == nil {
+                        code = 0
+                }
+                a.finishElevHelperOp(store, id, code, false, func() error {
+                        return verifyFirewallAction(op, port)
+                })
+                return
         }
-        args := []string{"--firewall-op", op, "--data", root}
-        if err := runElevatedHelper(args...); err != nil {
-                return fmt.Errorf("اجرای عملیات فایروال با دسترسی Administrator ناموفق (UAC رد شد؟):\n%v", err)
+
+        /* مسیر C: کاربر عادی — UAC واقعی (پارامترها صریح از سرور زنده؛ رفع F5) */
+        store.Transition(id, elevUACRequested, "", "")
+        if exeErr != nil {
+                store.Transition(id, elevFailed, exeErr.Error(), "")
+                return
         }
-        return nil
+        proc, err := shellExecuteRunas(exe, fwHelperArgs(op, root, id, port, cidrs)...)
+        if err != nil {
+                if isUACRefused(err) {
+                        store.Transition(id, elevCancelled, "پنجرهٔ تأیید مدیر ویندوز رد شد", "")
+                } else {
+                        store.Transition(id, elevFailed, "اجرای عملیات با دسترسی Administrator ناموفق:\n"+err.Error(), "")
+                }
+                return
+        }
+        store.Transition(id, elevRunning, "", "")
+        code, timedOut := waitForElevHandle(proc, elevOpDeadline)
+        a.finishElevHelperOp(store, id, code, timedOut, func() error {
+                return verifyFirewallAction(op, port)
+        })
+}
+
+/* fwHelperArgs — آرگومان‌های helper فایروال؛ پورت و CIDRها صریح پاس می‌شوند
+   تا قاعده همیشه با پورت «زندهٔ» سرور ساخته شود، نه پیکربندی دیسک (رفع F5) */
+func fwHelperArgs(op, root, id string, port int, cidrs []string) []string {
+        args := []string{"--firewall-op", op, "--data", root, "--op-id", id,
+                "--fw-port", fmt.Sprintf("%d", port)}
+        if len(cidrs) > 0 {
+                args = append(args, "--fw-cidrs", strings.Join(cidrs, ","))
+        }
+        return args
 }
 
 func performFirewallOp(op string, port int, cidrs []string) error {
@@ -384,12 +697,20 @@ func performFirewallOp(op string, port int, cidrs []string) error {
                 }
                 _ = exec.Command("netsh", "advfirewall", "firewall", "delete", "rule",
                         "name="+fwRuleName).Run()
-                return exec.Command("netsh", "advfirewall", "firewall", "add", "rule",
-                        "name="+fwRuleName, "dir=in", "action=allow", "protocol=TCP",
-                        fmt.Sprintf("localport=%d", port), fmt.Sprintf("remoteip=%s", scope)).Run()
+                out, err := exec.Command("netsh", "advfirewall", "firewall", "add", "rule",
+                        "name="+fwRuleName, "dir=in", "action=allow", "protocol=TCP", "enable=yes",
+                        fmt.Sprintf("localport=%d", port), fmt.Sprintf("remoteip=%s", scope)).CombinedOutput()
+                if err != nil {
+                        return fmt.Errorf("netsh add ناموفق: %v\n%s", err, strings.TrimSpace(string(out)))
+                }
+                return nil
         case "remove":
-                return exec.Command("netsh", "advfirewall", "firewall", "delete", "rule",
-                        "name="+fwRuleName).Run()
+                out, err := exec.Command("netsh", "advfirewall", "firewall", "delete", "rule",
+                        "name="+fwRuleName).CombinedOutput()
+                if err != nil {
+                        return fmt.Errorf("netsh delete ناموفق: %v\n%s", err, strings.TrimSpace(string(out)))
+                }
+                return nil
         }
         return fmt.Errorf("عملیات فایروال نامعتبر: %s", op)
 }
