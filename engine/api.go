@@ -68,8 +68,13 @@ func (a *App) handleState(w http.ResponseWriter, r *http.Request) {
         case http.MethodGet:
                 /* در حالت سرور: مشاهدٔ داده حداقل یک مجوز دید لازم دارد (بخش ۵.۲) */
                 if a.ServerMode {
+                        /* (2.1.2 PHASE 4) گیت ورودی هم‌راستا با filterStatePerms:
+                           هر بخش مجوز دید مستقل خودش را دارد — دارندهٔ «فقط»
+                           categories.view یا «فقط» settings.output.view هم باید
+                           پاسخِ فیلترشدهٔ درست بگیرد، نه ۴۰۳ کامل */
                         u := userFrom(r)
-                        if u == nil || !(u.Can("products.view") || u.Can("pricelists.view") || u.Can("company.view")) {
+                        if u == nil || !(u.Can("products.view") || u.Can("categories.view") ||
+                                u.Can("company.view") || u.Can("settings.output.view") || u.Can("pricelists.view")) {
                                 writeErr(w, http.StatusForbidden, "شما مجوز مشاهدهٔ داده‌ها را ندارید.")
                                 return
                         }
