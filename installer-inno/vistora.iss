@@ -457,7 +457,7 @@ end;
 function RunElevatedServiceOp(action, dataRoot, extraArgs: String): String;
 var
   h: Longint;
-  opID, resFile, body, errText, exe: String;
+  opID, resFile, body, errText, exe, norm: String;
   tries, i, p1, p2: Integer;
   lines: TArrayOfString;
 begin
@@ -499,11 +499,19 @@ begin
         for i := 0 to GetArrayLength(lines) - 1 do
           body := body + lines[i];
       LogStep('Helper Elevated: نتیجه=' + body);
-      if Pos('"ok":true', body) > 0 then Exit;
+      { (2.1.2) فایل نتیجه با تورفتگی نوشته می‌شود (MarshalIndent) — کلید ok
+        با حذف فاصله‌ها تطبیق داده می‌شود تا شکل JSON به نتایج وابسته نباشد }
+      norm := body;
+      StringChangeEx(norm, ' ', '', True);
+      StringChangeEx(norm, #9, '', True);
+      if Pos('"ok":true', norm) > 0 then Exit;
+      { استخراج پیام خطا: هر دو شکل «"error":"x"» و «"error": "x"» }
       errText := '';
-      p1 := Pos('"error":"', body);
+      p1 := Pos('"error":', body);
       if p1 > 0 then begin
-        errText := Copy(body, p1 + 9, Length(body));
+        errText := Copy(body, p1 + 8, Length(body));
+        while (Length(errText) > 0) and ((errText[1] = ' ') or (errText[1] = '"')) do
+          errText := Copy(errText, 2, Length(errText) - 1);
         p2 := Pos('"', errText);
         if p2 > 0 then errText := Copy(errText, 1, p2 - 1);
       end;

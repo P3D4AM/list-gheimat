@@ -82,15 +82,11 @@ func TestSetupHelperOwnershipGate(t *testing.T) {
 	/* سرویس متعلق به نصبِ خودی (متوقف، هرگز اجرا نمی‌شود) */
 	mkSvcForTest(t, ourExe, ourRoot)
 
-	/* ۱) Data بیگانه → رد مالکیت حتی وقتی سرویس متوقف است */
+	/* ۱) Data بیگانه → رد مالکیت حتی وقتی سرویس متوقف است
+	   (اثبات «دست‌نخوردگی سرویس» در E2E-G با sc.exe query انجام می‌شود) */
 	err = performServiceOp("stop-setup", "", foreignRoot)
 	if err == nil || !strings.Contains(err.Error(), "متعلق به این نصب نیست") {
 		t.Fatalf("stop-setup با Data بیگانه باید رد شود؛ خطا: %v", err)
-	}
-	/* ۱-ب) سرویس دست‌نخورده ماند */
-	st := serviceStatusInfo()
-	if state, _ := st["state"].(string); state != "stopped" {
-		t.Fatalf("سرویس پس از رد مالکیت باید همچنان متوقف باشد؛ وضعیت: %v", state)
 	}
 
 	/* ۲) ریشهٔ خودی (سرویس از قبل متوقف) → توقفِ تکرار = موفق */
