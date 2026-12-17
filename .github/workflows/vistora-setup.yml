@@ -354,6 +354,19 @@ jobs:
           if (-not (Test-Path $app)) { throw 'E: EXE missing after upgrade' }
           Write-Host 'PASS E.6 registry DisplayVersion synchronized (9.9.9); EXE present'
 
+          # ۷-ب) (2.1.2 PHASE 2) ماشین حالت تراکنشی: ژورنال و پشتیبان EXE در COMMIT
+          #      پاک شده‌اند (حذف .previous فقط پس از اعتبارسنجی + بازگردانی سرویس)
+          $stateF = Join-Path $dir 'VISTORA\upgrade-state.txt'
+          if (Test-Path $stateF) { throw 'E: upgrade-state.txt must be absent after COMMIT' }
+          if (Test-Path "$app.previous") { throw 'E: .previous must be deleted at COMMIT (late delete)' }
+          if ($logTxt -notmatch '\[UPG-STATE\]') { throw 'E: state machine journal not logged' }
+          if ($logTxt -notmatch '\[UPG-COMMITTED\]') { throw 'E: COMMIT marker not logged' }
+          $bk = Join-Path $env:LOCALAPPDATA 'VISTORA-Backups'
+          if (-not (Test-Path $bk) -or -not (Get-ChildItem $bk -Directory)) {
+            throw 'E: verified Data backup (VISTORA-Backups) not registered'
+          }
+          Write-Host 'PASS E.6b transactional state machine committed (journal cleared, late .previous delete, backup registered)'
+
           # ۸) یک ورودی Uninstall — نه دو
           $all = (reg query "HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall" | Out-String)
           $matches = ([regex]::Matches($all, $env:APPID_IS1)).Count
@@ -368,6 +381,150 @@ jobs:
           Start-Process -FilePath (Join-Path $dir 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
           Start-Sleep -Seconds 3
           if (-not (Test-Path (Join-Path $data 'UPGRADE-CANARY.txt'))) { throw 'E: Data lost in final uninstall' }
+          exit 0
+
+      # ── E2E-F (2.1.2 PHASE 2): بازیابی ارتقای ناتمام + دروازهٔ ارتقای موتور ──
+      - name: 'E2E-F: interrupted upgrade recovery + engine upgrade gate'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP 'vsF'
+          $setup = "$PWD\dist\VISTORA-Setup-win64-v$env:APPVER.exe"
+          $newSetup = "$PWD\dist\VISTORA-Setup-win64-v9.9.9.exe"
+          $app = Join-Path $dir 'VISTORA\VISTORA.exe'
+          $data = Join-Path $dir 'Data'
+
+          # ۱) نصب نسخهٔ جاری + دادهٔ واقعی (موتور یک‌بار اجرا → دیتابیس واقعی)
+          Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"" -Wait
+          $srv = Start-Process -FilePath $app -ArgumentList "--server --data `"$data`"" -PassThru -WindowStyle Hidden
+          Start-Sleep -Seconds 6
+          if (-not $srv.HasExited) { Stop-Process -Id $srv.Id -Force }
+          Start-Sleep -Seconds 1
+          Set-Content -Path (Join-Path $data 'RECOVERY-CANARY.txt') -Value 'keep' -Encoding UTF8
+
+          # ۲) شبیه‌سازی کرشِ ارتقای ناتمام: EXE به .previous تغییرنام یافته،
+          #    نسخهٔ جدید کپی نشده، ژورنال در حالت میانی مانده
+          Move-Item -Path $app -Destination "$app.previous" -Force
+          $stateF = Join-Path $dir 'VISTORA\upgrade-state.txt'
+          Set-Content -Path $stateF -Value "state=BACKUP_CREATED`nversion=9.9.9`nkind=upgrade`nsvcwasrunning=0`n" -Encoding ASCII
+          if (Test-Path $app) { throw 'F: broken state not established (EXE still present)' }
+          Write-Host 'PASS F.1 interrupted-upgrade state established (EXE renamed, journal stuck)'
+
+          # ۳) دروازهٔ ارتقای موتور: EXE غایب است؛ روی EXE جدید نیست — ژورنال
+          #    را کنار EXE «پشتیبان» می‌گذاریم و رد شدن اجرا را می‌سنجیم؟ نه —
+          #    دروازه را در گام ۵ پس از بازیابی با EXE واقعی می‌سنجیم.
+
+          # ۴) اجرای مجدد نصاب همان نسخهٔ بالاتر → بازیابی خودکار (Restore EXE → Roll-Forward)
+          $logF = "$env:RUNNER_TEMP\inno-recovery.log"
+          $p = Start-Process -FilePath $newSetup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"",('/LOG=' + "`"$logF`"") -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "F: recovery setup exited $($p.ExitCode)" }
+          if (-not (Test-Path $app)) { throw 'F: EXE not restored/reinstalled' }
+          if (Test-Path $stateF) { throw 'F: journal still present after recovery+commit' }
+          if (Test-Path "$app.previous") { throw 'F: .previous still present after commit' }
+          Write-Host 'PASS F.2 interrupted upgrade recovered by re-run (EXE restored, journal committed+cleared)'
+
+          # ۵) داده‌ها از بازیابی سالم‌اند
+          if (-not (Test-Path (Join-Path $data 'RECOVERY-CANARY.txt'))) { throw 'F: canary lost in recovery' }
+          $vf = "$env:RUNNER_TEMP\vsF-after.txt"
+          $v = Start-Process -FilePath $app -ArgumentList '--verify-data',"--data","$data" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $vf
+          if ($v.ExitCode -ne 0) { throw 'F: verify-data failed after recovery' }
+          Write-Host 'PASS F.3 Data intact after recovery (canary + verify-data)'
+
+          # ۶) دروازهٔ ارتقای موتور (engine/upgrade_state.go): ژورنال فعال →
+          #    اجرای عادی سرور باید فوراً با کد ۷۵ رد شود
+          Set-Content -Path $stateF -Value "state=FILES_REPLACED`n" -Encoding ASCII
+          $g = Start-Process -FilePath $app -ArgumentList '--server',"--data","$data" -PassThru -WindowStyle Hidden
+          $g.WaitForExit(15000) | Out-Null
+          if (-not $g.HasExited) { Stop-Process -Id $g.Id -Force; throw 'F: engine did not refuse start with active journal' }
+          if ($g.ExitCode -ne 75) { throw "F: expected exit 75 (upgrade gate), got $($g.ExitCode)" }
+          Write-Host 'PASS F.4 engine upgrade gate refuses normal start (exit 75)'
+
+          # ۷) حالت پایانی (SERVICE_RESTORED) باید مجاز باشد — سرور بالا می‌ماند
+          Set-Content -Path $stateF -Value "state=SERVICE_RESTORED`n" -Encoding ASCII
+          $g2 = Start-Process -FilePath $app -ArgumentList '--server',"--data","$data" -PassThru -WindowStyle Hidden
+          Start-Sleep -Seconds 5
+          if ($g2.HasExited) { throw "F: engine exited on SERVICE_RESTORED (must be allowed); code=$($g2.ExitCode)" }
+          Stop-Process -Id $g2.Id -Force
+          Remove-Item $stateF -Force
+          # بدون ژورنال: شروع عادی (بدون خروج ۷۵)
+          $g3 = Start-Process -FilePath $app -ArgumentList '--server',"--data","$data" -PassThru -WindowStyle Hidden
+          Start-Sleep -Seconds 5
+          if ($g3.HasExited) { throw "F: engine exited without journal; code=$($g3.ExitCode)" }
+          Stop-Process -Id $g3.Id -Force
+          Write-Host 'PASS F.5 terminal states + no journal allow normal start'
+
+          # پاک‌سازی
+          Start-Process -FilePath (Join-Path $dir 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
+          exit 0
+
+      # ── E2E-G (2.1.2 PHASE 1): قرارداد Helper نصاب روی سرویس واقعی ─────
+      - name: 'E2E-G: setup-helper service contract (stop-setup/start-setup + ownership)'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP 'vsG'
+          $setup = "$PWD\dist\VISTORA-Setup-win64-v$env:APPVER.exe"
+          $app = Join-Path $dir 'VISTORA\VISTORA.exe'
+          $data = Join-Path $dir 'Data'
+
+          # ۱) نصب + دادهٔ واقعی + سرویس واقعی در حال اجرا
+          Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"" -Wait
+          $srv = Start-Process -FilePath $app -ArgumentList "--server --data `"$data`"" -PassThru -WindowStyle Hidden
+          Start-Sleep -Seconds 6
+          if (-not $srv.HasExited) { Stop-Process -Id $srv.Id -Force }
+          Start-Sleep -Seconds 1
+          if ($app -match ' ' -or $data -match ' ') { throw 'G: path with spaces unsupported by this test harness' }
+          sc.exe create VISTORA binPath= "$app --server --data $data" start= auto | Out-Null
+          sc.exe start VISTORA | Out-Null
+          Start-Sleep -Seconds 6
+          $st = (sc.exe query VISTORA | Out-String)
+          if ($st -notmatch 'RUNNING') { throw "G: service not running: $st" }
+          Write-Host 'PASS G.1 service RUNNING before helper test'
+
+          # ۲) Helper stop-setup (همان قراردادی که نصاب با runas صدا می‌زند):
+          #    خروج ۰ + فایل نتیجهٔ elevops با ok:true + توقف واقعی سرویس
+          $opId = 'ci-stop-1'
+          $resF = Join-Path $data "settings\elevops\$opId.result.json"
+          if (Test-Path $resF) { Remove-Item $resF -Force }
+          $h = Start-Process -FilePath $app -ArgumentList '--service-op','stop-setup','--data',"$data",'--op-id',$opId -Wait -PassThru -WindowStyle Hidden
+          if ($h.ExitCode -ne 0) { throw "G: stop-setup exited $($h.ExitCode)" }
+          if (-not (Test-Path $resF)) { throw 'G: helper result file missing' }
+          if ((Get-Content $resF -Raw) -notmatch '"ok":true') { throw "G: helper result not ok: $(Get-Content $resF -Raw)" }
+          Start-Sleep -Seconds 1
+          $st2 = (sc.exe query VISTORA | Out-String)
+          if ($st2 -notmatch 'STOPPED') { throw "G: service not stopped after helper: $st2" }
+          Write-Host 'PASS G.2 stop-setup: exit 0 + elevops result ok:true + service STOPPED'
+
+          # ۳) Helper start-setup: راه‌اندازی + انتظار واقعی RUNNING
+          $opId2 = 'ci-start-1'
+          $resF2 = Join-Path $data "settings\elevops\$opId2.result.json"
+          $h2 = Start-Process -FilePath $app -ArgumentList '--service-op','start-setup','--data',"$data",'--op-id',$opId2 -Wait -PassThru -WindowStyle Hidden
+          if ($h2.ExitCode -ne 0) { throw "G: start-setup exited $($h2.ExitCode)" }
+          if (-not (Test-Path $resF2)) { throw 'G: start result file missing' }
+          $st3 = (sc.exe query VISTORA | Out-String)
+          if ($st3 -notmatch 'RUNNING') { throw "G: service not running after start-setup: $st3" }
+          Write-Host 'PASS G.3 start-setup: service RUNNING'
+
+          # ۴) رد مالکیت: stop-setup با Data بیگانه → شکست + ok:false + سرویس
+          #    همچنان RUNNING (دست‌نخورده)
+          $foreign = Join-Path $env:RUNNER_TEMP 'vsG-foreign-Data'
+          $opId3 = 'ci-stop-denied'
+          $resF3 = Join-Path $data "settings\elevops\$opId3.result.json"
+          $h3 = Start-Process -FilePath $app -ArgumentList '--service-op','stop-setup','--data',"$foreign",'--op-id',$opId3 -Wait -PassThru -WindowStyle Hidden
+          if ($h3.ExitCode -eq 0) { throw 'G: foreign stop-setup must fail' }
+          if (-not (Test-Path $resF3)) { throw 'G: denial result file missing' }
+          if ((Get-Content $resF3 -Raw) -notmatch '"ok":false') { throw "G: denial result not ok:false: $(Get-Content $resF3 -Raw)" }
+          Start-Sleep -Seconds 1
+          $st4 = (sc.exe query VISTORA | Out-String)
+          if ($st4 -notmatch 'RUNNING') { throw "G: foreign stop-setup must not touch the service: $st4" }
+          Write-Host 'PASS G.4 ownership gate: foreign root rejected (ok:false), service untouched'
+
+          # پاک‌سازی
+          sc.exe stop VISTORA | Out-Null
+          Start-Sleep -Seconds 3
+          sc.exe delete VISTORA | Out-Null
+          Start-Sleep -Seconds 2
+          Start-Process -FilePath (Join-Path $dir 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
           exit 0
 
       # ── E2E-C: مهاجرت واقعی ListGheimat v1.x → VISTORA ──────────────────

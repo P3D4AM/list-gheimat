@@ -365,10 +365,15 @@ begin
   else
     loc := '';
   RegQueryStringValue(HKCU, VistoraUninstallKey, 'DisplayVersion', ver);
-  { معتبربودن: مسیر ثبت‌شده باید واقعاً برنامهٔ ما را داشته باشد؛
-    ناقص/ناسازگار = نصب قبلی سالم نیست → به‌جای عملیات مخرب، مسیر Fresh با
-    هشدار در لاگ ادامه می‌دهیم و فایل‌های نصب در همان مسیر بازسازی می‌شوند. }
-  if (loc <> '') and FileExists(AddBackslash(loc) + 'VISTORA\VISTORA.exe') then begin
+  { معتبربودن: مسیر ثبت‌شده باید ردپای واقعی برنامه را داشته باشد.
+    (2.1.2 PHASE 2) «ردپا» = EXE یا پشتیبان Rollback (.previous) یا ژورنال
+    ارتقای ناتمام (نام فایل = UpgradeStateFileName / engine/upgrade_state.go) —
+    ارتقای ناتمامِ کرش‌شده نیز همان «ارتقا» است، نه نصب پاک (پشتیبان/ماشین
+    حالت باید فعال بمانند). بدون هیچ ردپا = Fresh با هشدار در لاگ. }
+  if (loc <> '') and DirExists(loc) and
+     (FileExists(AddBackslash(loc) + 'VISTORA\VISTORA.exe') or
+      FileExists(AddBackslash(loc) + 'VISTORA\VISTORA.exe.previous') or
+      FileExists(AddBackslash(loc) + 'VISTORA\upgrade-state.txt')) then begin
     PrevDetected := True;
     PrevVersion := ver;
     if CompareVersions(ver, '{#VistoraVer}') < 0 then
@@ -770,12 +775,14 @@ begin
     LogStep('هشدار: راه‌اندازی سرویس در «' + context + '» ناموفق ماند [SVC-RESTART-FAILED]');
 end;
 
-{ لغو نصب پیش از تعویض فایل‌ها: بازگردانی کامل به وضعیت قبل (EXE + سرویس) }
+{ لغو نصب پیش از تعویض فایل‌ها: بازگردانی کامل به وضعیت قبل (EXE + سرویس).
+  توجه: ژورنال «پیش از» شروع سرویس پاک می‌شود — دروازهٔ ارتقای موتور
+  (خروج 75) باید باز باشد وگرنه سرویسِ بازگردانده‌شده بالا نمی‌آید }
 procedure UpgradeAbortAndRestore();
 begin
   RestoreExeBackup();
-  RestartServiceBestEffort('لغو نصب');
   UpgradeStateDelete();
+  RestartServiceBestEffort('لغو نصب');
   LogStep('ارتقا: لغو شد — سیستم به وضعیت پیش از نصب بازگشت [UPG-ABORT]');
 end;
 
@@ -814,8 +821,11 @@ begin
       else
         LogStep('خطای بازیابی: بازگردانی EXE ناموفق — ادامهٔ نصب/تعمیر آن را بازسازی می‌کند');
     end;
-    { سرویسِ متوقف‌مانده از اجرای قبلی: تلاش برای روشن‌کردن (بدون UAC) }
+    { سرویسِ متوقف‌مانده از اجرای قبلی: تلاش برای روشن‌کردن (بدون UAC).
+      ژورنال پیش از شروع سرویس پاک می‌شود (دروازهٔ ارتقای موتور باید باز
+      باشد)؛ وضعیت لازم از قبل در UpgInheritedSvcRunning خوانده شده }
     if UpgInheritedSvcRunning and ServiceStateIs('STOPPED') then begin
+      UpgradeStateDelete();
       RunHidden('sc.exe', 'start ' + SvcName, False);
       Sleep(2100);
       if ServiceStateIs('RUNNING') then
@@ -1243,8 +1253,8 @@ begin
       { شکست صحت‌سنجی مهاجرت: دادهٔ اصلی و نسخهٔ قدیمی دست‌نخورده‌اند؛
         نصب نیمه‌کاره نمی‌ماند — Rollback کامل + لغو نصب }
       RestoreExeBackup();
-      RestartServiceBestEffort('شکست صحت‌سنجی مهاجرت');
       UpgradeStateDelete();
+      RestartServiceBestEffort('شکست صحت‌سنجی مهاجرت');
       MsgBox('صحت‌سنجی دادهٔ منتقل‌شده ناموفق بود.' + #13#10 +
         'هیچ داده‌ای حذف نشده است: نسخهٔ قدیمی دست‌نخورده و کپیِ تازه هم در ' + appData +
         ' موجود است.' + #13#10 +
@@ -1275,8 +1285,8 @@ begin
     end;
     if not valOK then begin
       RestoreExeBackup();
-      RestartServiceBestEffort('شکست اعتبارسنجی نصب');
       UpgradeStateDelete();
+      RestartServiceBestEffort('شکست اعتبارسنجی نصب');
       if not SetupIsSilent() then
         MsgBox('فایل‌های نسخهٔ جدید پس از نصب، درستی خودشان را نشان ندادند.' + #13#10 +
           'برای ایمنی داده‌ها، نصب به نسخهٔ قبلیِ سالم بازگردانده شد.' + #13#10 +
@@ -1287,6 +1297,11 @@ begin
     end;
     UpgradeStateWrite('VALIDATION_PASSED');
   end;
+  { (2.1.2 PHASE 2) ورود به فاز بازگردانی سرویس — پیش از هر شروعِ سرویس:
+    دروازهٔ ارتقای موتور حالت SERVICE_RESTORED را عبور می‌دهد تا سرویسِ
+    بازگردانده‌شده/بازثبت‌شده بالا بیاید }
+  if InstallKind <> 'fresh' then
+    UpgradeStateWrite('SERVICE_RESTORED');
 
   { (2.1.2 PHASE 3) تغییر مسیر: بازثبت سرویس به مسیر جدید — پیش از حذف نصب
     قدیم. Helper = EXE نصب‌شدهٔ جدید؛ پس از بازثبت، نوع شروعِ اصلی سرویس
@@ -1370,7 +1385,6 @@ begin
     if not restartOK and (not SetupIsSilent()) then
       MsgBox('نصب با موفقیت انجام شد، اما راه‌اندازی مجدد سرویس VISTORA ناموفق بود.' + #13#10 +
         'سرویس را از services.msc دستی اجرا کنید (VISTORA Server).', mbError, MB_OK);
-    UpgradeStateWrite('SERVICE_RESTORED');
   end;
 
   { (2.1.2 PHASE 2) COMMIT — نقطهٔ بی‌بازگشت: فقط اکنون پشتیبان Rollback
@@ -1406,8 +1420,8 @@ begin
   if (not InstallSucceeded) and UpgStateActive then begin
     Log('VISTORA: نصب ناتمام پایان یافت — بازگردانی به نسخهٔ قبلی');
     RestoreExeBackup();
-    RestartServiceBestEffort('شکست نصب');
     UpgradeStateDelete();
+    RestartServiceBestEffort('شکست نصب');
   end;
 end;
 
