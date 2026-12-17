@@ -724,7 +724,8 @@ var LG_AUTH = (function () {
       var roleOpts = roles.filter(function (r) { return r.id !== 'role-superadmin' || st.user.isSuperAdmin; })
         .map(function (r) { return '<option value="' + r.id + '"' + (u && u.roleId === r.id ? ' selected' : '') + '>' + escA(r.name) + '</option>'; }).join('');
       var html = '<form id="auForm" class="form-grid">' +
-        '<div class="field"><label>نام کاربری</label><input id="au-username" required ' + (u ? 'disabled' : '') + ' value="' + escA(u ? u.username : '') + '"></div>' +
+        '<div class="field"><label>نام کاربری</label><input id="au-username" required value="' + escA(u ? u.username : '') + '">' +
+        (u ? '<div class="hint">تغییر نام کاربری، همهٔ نشست‌های او را خاتمه می‌دهد و باید دوباره وارد شود.</div>' : '') + '</div>' +
         '<div class="field"><label>نام نمایشی</label><input id="au-display" value="' + escA(u ? u.displayName : '') + '"></div>' +
         (u ? '' : '<div class="field"><label>رمز عبور اولیه (حداقل ۱۲)</label><input id="au-password" type="password" required minlength="12"></div>') +
         '<div class="field"><label>نقش</label><select id="au-role">' + roleOpts + '</select></div>' +
@@ -762,8 +763,11 @@ var LG_AUTH = (function () {
             mustChangePassword: root.querySelector('#au-must').checked,
           };
           /* ویرایش: فقط فیلدهای واقعاً تغییرکرده فرستاده می‌شوند — ارسال فیلد
-             بدون تغییر (نقش/وضعیت/مجوز) باعث ابطال بی‌دلیل نشست کاربر می‌شود. */
+             بدون تغییر (نقش/وضعیت/مجوز) باعث ابطال بی‌دلیل نشست کاربر می‌شود.
+             (2.1.1 فاز ۴) نام کاربری سیستمی هم قابل تغییر است — فقط هنگام تغییر واقعی. */
           if (u) {
+            var un = root.querySelector('#au-username').value.trim();
+            if (un !== u.username) body.username = un;
             if (body.role === u.roleId) delete body.role;
             if (body.active === u.active) delete body.active;
             if (body.mustChangePassword === !!u.mustChangePassword) delete body.mustChangePassword;

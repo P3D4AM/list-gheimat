@@ -183,6 +183,7 @@ func (a *App) adminUpdateUser(id string) func(w http.ResponseWriter, r *http.Req
                 body, _ := readBody(r, 16384)
                 var p struct {
                         DisplayName *string          `json:"displayName"`
+                        Username    *string          `json:"username"`
                         Role        *string          `json:"role"`
                         Active      *bool            `json:"active"`
                         Permissions map[string]bool `json:"permissions"`
@@ -214,6 +215,37 @@ func (a *App) adminUpdateUser(id string) func(w http.ResponseWriter, r *http.Req
                         writeErr(w, 403, "غیرفعال‌کردن حساب خودتان مجاز نیست.")
                         return
                 }
+                /* (2.1.1 فاز ۴) تغییر نام کاربری — اعتبارسنجی + یکتایی پیش از تراکنش؛
+                   حساب‌های سیستمی نیز مثل بقیه قابل مدیریت‌اند. */
+                newUsername := ""
+                if p.Username != nil {
+                        newUsername = sanitizeUsername(*p.Username)
+                        if newUsername == "" {
+                                writeErr(w, 400, "نام کاربری معتبر نیست (۲ تا ۴۰ نویسهٔ مجاز: حروف/رقم/نقطه/خط تیره/زیرخط).")
+                                return
+                        }
+                        /* در تغییر نام، ورودی باید از قبل تمیز باشد؛ پاکسازیِ خاموش
+                           نام کاربری را چیزی غیر از آنچه مدیر نوشته می‌کند. */
+                        if newUsername != trimSpaces(*p.Username) {
+                                writeErr(w, 400, "نام کاربری فقط می‌تواند شامل حروف، رقم، نقطه، خط تیره و زیرخط باشد.")
+                                return
+                        }
+                        if !strings.EqualFold(newUsername, targetUsername) {
+                                var taken int
+                                if err := a.Store.db.QueryRow(
+                                        "SELECT COUNT(*) FROM users WHERE username=? COLLATE NOCASE AND id<>?",
+                                        newUsername, id).Scan(&taken); err != nil {
+                                        writeErr(w, 500, "خطای دیتابیس")
+                                        return
+                                }
+                                if taken > 0 {
+                                        writeErr(w, 409, "این نام کاربری قبلاً گرفته شده است.")
+                                        return
+                                }
+                        } else {
+                                newUsername = "" /* بدون تغییر واقعی */
+                        }
+                }
 
                 /* (مأموریت ۶) همهٔ تغییرات در «یک تراکنش» — شکست هر UPDATE →
                 Rollback کامل و گزارش خطا؛ عملیات نیم‌موفق هرگز «ok» نمی‌شود.
@@ -235,6 +267,22 @@ func (a *App) adminUpdateUser(id string) func(w http.ResponseWriter, r *http.Req
                                 return
                         }
                         changes = append(changes, "displayName")
+                }
+                /* (2.1.1 فاز ۴) تغییر نام کاربری — تراکنشی؛ شناسهٔ داخلی و ارجاعات
+                   دیتابیس (user_id) دست‌نخورده می‌مانند؛ Audit با مقدار قبلی/جدید. */
+                if newUsername != "" {
+                        res, err := tx.Exec("UPDATE users SET username=?, updated_at=? WHERE id=? AND username=?",
+                                newUsername, now, id, targetUsername)
+                        if err != nil {
+                                a.Store.audit(u.ID, u.Username, "user.update", "user", id, ip, "failed", "username: "+err.Error())
+                                writeErr(w, 409, "تغییر نام کاربری ناموفق (نام تکراری؟)")
+                                return
+                        }
+                        if n, _ := res.RowsAffected(); n != 1 {
+                                writeErr(w, 409, "تغییر نام کاربری ناموفق؛ لطفاً دوباره تلاش کنید.")
+                                return
+                        }
+                        changes = append(changes, "username: "+targetUsername+" → "+newUsername)
                 }
                 if p.Role != nil && *p.Role != targetRoleID {
                         if isTargetSuper && *p.Role != roleSuperAdmin {
@@ -306,8 +354,9 @@ func (a *App) adminUpdateUser(id string) func(w http.ResponseWriter, r *http.Req
                         writeErr(w, 500, "ثبت نهایی ناموفق")
                         return
                 }
-                /* پس از commit موفق: نشست‌های قبلی در حالت‌های لازم بی‌اعتبار می‌شوند (مأموریت ۶.۶) */
-                if (p.Active != nil && !*p.Active) || p.Permissions != nil || p.Role != nil {
+                /* پس از commit موفق: نشست‌های قبلی در حالت‌های لازم بی‌اعتبار می‌شوند (مأموریت ۶.۶)
+                   (2.1.1 فاز ۴) تغییر نام کاربری هم نشست‌ها را باطل می‌کند (هویت ورود عوض شده است). */
+                if (p.Active != nil && !*p.Active) || p.Permissions != nil || p.Role != nil || newUsername != "" {
                         _ = a.revokeUserSessions(id, "")
                 }
                 a.Store.audit(u.ID, u.Username, "user.update", "user", id, ip, "ok", strings.Join(changes, ","))
