@@ -176,7 +176,6 @@ var
   // (2.1.1 الحاقیه B) چرخهٔ حیات سرویس
   SvcOurs: Boolean;          // سرویس VISTORAِ همین نصب وجود دارد
   SvcWasRunning: Boolean;    // قبل از نصب فعال بود؟
-  SvcStartup: Integer;       // ۲=اتوماتیک ۳=دستی ۴=غیرفعال
   // (2.1.1) پشتیبان/Rollback
   ExeBackupPath: String;     // EXE قبلی که با تغییرنام کنار گذاشتیم
   DataBackupDir: String;     // پشتیبان ایمن DB+تنظیمات همین ارتقا
@@ -417,11 +416,10 @@ end;
   ImagePath باید داخل ریشهٔ نصب قبلی/جاری باشد. }
 procedure DetectServiceState();
 var
-  img, loc: String;
+  img, loc, qcOut: String;
 begin
   SvcOurs := False;
   SvcWasRunning := False;
-  SvcStartup := 0;
   img := '';
   if not RegQueryStringValue(HKLM, SvcRegKey, 'ImagePath', img) then
     Exit; // سرویس نصب نیست
@@ -433,9 +431,14 @@ begin
   else
     LogStep('سرویس VISTORA به این نصب تعلق ندارد (ImagePath بیرون از مسیر نصب) — دست نمی‌خورد');
   if not SvcOurs then Exit;
-  RegQueryIntegerValue(HKLM, SvcRegKey, 'Start', SvcStartup);
   SvcWasRunning := ServiceStateIs('RUNNING') or ServiceStateIs('STOP_PENDING');
-  LogStep('سرویس: StartType=' + IntToStr(SvcStartup) + ' WasRunning=' + IntToStr(ord(SvcWasRunning)));
+  { نوع شروع سرویس از sc qc خوانده می‌شود (پاسکال Inno تابع خواندن DWORD
+    از رجیستری ندارد؛ ما Startup Type را هرگز تغییر نمی‌دهیم — فقط ثبت لاگ) }
+  if ExecCapture('sc.exe', 'qc ' + SvcName, qcOut) then
+    LogStep('سرویس: WasRunning=' + IntToStr(ord(SvcWasRunning)) +
+      ' StartupType=' + qcOut)
+  else
+    LogStep('سرویس: WasRunning=' + IntToStr(ord(SvcWasRunning)));
 end;
 
 { اثبات آزادشدن قفل فایل: تغییرنام EXE جاری با چند تلاش }
