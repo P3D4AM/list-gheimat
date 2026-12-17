@@ -91,7 +91,7 @@ jobs:
           $dir = Join-Path $env:RUNNER_TEMP 'vsA'
           $setup = "$PWD\dist\VISTORA-Setup-win64-v$env:APPVER.exe"
           $logFile = "$env:RUNNER_TEMP\inno-install-a.log"
-          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"",'/LOG=' + "`"$logFile`"" -Wait -PassThru
+          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"",('/LOG=' + "`"$logFile`"") -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "setup exited $($p.ExitCode)" }
           if (-not (Test-Path $logFile)) { throw "install log not created: $logFile" }
           Write-Host '── install log (VISTORA lines) ──'
@@ -181,7 +181,7 @@ jobs:
 
           # ارتقا: نصب دوباره روی نسخهٔ موجود (با لاگ برای تشخیص خطا)
           $logB = "$env:RUNNER_TEMP\inno-upgrade-b.log"
-          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"",'/LOG=' + "`"$logB`"" -Wait -PassThru
+          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"",('/LOG=' + "`"$logB`"") -Wait -PassThru
           if ($p.ExitCode -ne 0) {
             Write-Host "upgrade FAILED exit=$($p.ExitCode); logB exists: $(Test-Path $logB)"
             if (Test-Path $logB) { Write-Host '── install log (last 80) ──'; Get-Content $logB -Tail 80 | Write-Host }
@@ -316,7 +316,7 @@ jobs:
           Write-Host 'PASS E.1 VISTORA service created + RUNNING'
 
           # ۳) ارتقا با Installer نسخهٔ بالاتر در حالی که سرویس فعال است
-          $p = Start-Process -FilePath $newSetup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"",'/LOG=' + "`"$logF`"" -Wait -PassThru
+          $p = Start-Process -FilePath $newSetup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"",('/LOG=' + "`"$logF`"") -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "E: upgrade with running service exited $($p.ExitCode)" }
           Write-Host 'PASS E.2 upgrade with running service succeeded'
 
