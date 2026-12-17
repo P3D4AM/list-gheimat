@@ -89,22 +89,24 @@ jobs:
           if (-not (Test-Path $app)) { throw 'install: EXE missing' }
           if (-not (Test-Path (Join-Path $dir 'VISTORA\install.marker'))) { throw 'install: marker missing' }
           $sh = New-Object -ComObject WScript.Shell
-          # WScript.Shell روی Runner با کدپیج EN نام فارسی را «?» می‌کند؛ محتوای
-          # میان‌بر فارسی را باینری راستی‌آزمایی می‌کنیم (پرچم‌های LNK + رشته‌های UTF-16)
+          # (2.1.0) نام فارسی + ایمیج تازهٔ Runner → COM مستقیم ناقص و جست‌وجوی
+          # باینری رشته‌ها ناپایدار؛ راه‌حل قطعی: کپی به نام ASCII + COM کامل
+          # + پرچم‌های باینری به‌عنوان دفاع دوم (همان الگوی vistora-setup.yml)
           function Assert-VistoraLnk([string]$path) {
-            $o = $sh.CreateShortcut($path)
-            if ($o.TargetPath) {
-              if ($o.Arguments -notmatch '--data') { throw "shortcut Arguments wrong: $($o.Arguments)" }
-              return
-            }
-            $b = [IO.File]::ReadAllBytes($path)
+            $script:lnkSeq = 1 + $(if ($script:lnkSeq) { $script:lnkSeq } else { 0 })
+            $tmpL = Join-Path $env:RUNNER_TEMP ("vistora-lnk-$($script:lnkSeq).lnk")
+            Copy-Item -LiteralPath $path -Destination $tmpL -Force
+            $o = $sh.CreateShortcut($tmpL)
+            if ($o.TargetPath -notmatch 'VISTORA\.exe$') { throw "lnk: TargetPath wrong: '$($o.TargetPath)'" }
+            if ($o.Arguments -notmatch '--data') { throw "lnk: Arguments wrong: '$($o.Arguments)'" }
+            if (-not $o.WorkingDirectory) { throw 'lnk: WorkingDirectory empty' }
+            if ($o.IconLocation -notmatch 'VISTORA\.exe') { throw "lnk: IconLocation wrong: '$($o.IconLocation)'" }
+            $b = [IO.File]::ReadAllBytes($tmpL)
             $flags = [BitConverter]::ToUInt32($b, 20)
-            if (($flags -band 0x02) -eq 0 -or ($flags -band 0x10) -eq 0 -or ($flags -band 0x20) -eq 0 -or ($flags -band 0x40) -eq 0) { throw "lnk flags incomplete: 0x$($flags.ToString('X'))" }
-            $text16 = [Text.Encoding]::Unicode.GetString($b)
-            $textA = [Text.Encoding]::ASCII.GetString($b)
-            foreach ($needle in @('VISTORA.exe', '--data')) {
-              if ($text16 -notlike "*$needle*" -and $textA -notlike "*$needle*") { throw "lnk '$path': '$needle' not found" }
+            foreach ($bit in @(0x02, 0x10, 0x20, 0x40)) {
+              if (($flags -band $bit) -eq 0) { throw "lnk: flag 0x$($bit.ToString('X')) missing (flags=0x$($flags.ToString('X')))" }
             }
+            Remove-Item -LiteralPath $tmpL -Force
           }
           $lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'ویستورا VISTORA.lnk'
           if (-not (Test-Path $lnk)) { throw 'desktop shortcut missing' }
