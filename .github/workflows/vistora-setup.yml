@@ -181,7 +181,12 @@ jobs:
           $logB = "$env:RUNNER_TEMP\inno-upgrade-b.log"
           $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"",'/LOG',"`"$logB`"" -Wait -PassThru
           if ($p.ExitCode -ne 0) {
-            if (Test-Path $logB) { Get-Content $logB -Tail 40 | Write-Host }
+            Write-Host "upgrade FAILED exit=$($p.ExitCode); logB exists: $(Test-Path $logB)"
+            if (Test-Path $logB) { Write-Host '── install log (last 60) ──'; Get-Content $logB -Tail 60 | Write-Host }
+            Write-Host '── dir tree ──'
+            if (Test-Path $dir) { Get-ChildItem $dir -Recurse | Select-Object -First 25 | ForEach-Object { Write-Host $_.FullName } }
+            Write-Host '── unins000 running? ──'
+            Get-Process | Where-Object { $_.Name -match 'unins|VISTORA|setup' } | Format-Table Id,Name,Path | Out-String | Write-Host
             throw "upgrade exited $($p.ExitCode)"
           }
           if (-not (Test-Path $app)) { throw 'upgrade: EXE missing' }
