@@ -170,25 +170,25 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $setup = "dist/VISTORA-Setup-win64-v$env:APPVER.exe"
           $sums = 'dist/CHECKSUMS-SHA256.txt'
-          $sizeMB = [math]::Round((Get-Item $setup).Length / 1MB, 1)
-          $body = @"
-          ویستورا VISTORA — استودیوی محصول و کاتالوگ
-
-          تنها فایل عمومی این انتشار، نصاب رسمی محصول است: `$env:APPVER ($sizeMB MB).
-          همهٔ اجزا درون خودش است؛ بدون نیاز به اینترنت، Node، NET یا نصب دستی پیش‌نیاز —
-          نصب استاندارد ویندوز (per-user، بدون Administrator).
-
-          پس از نصب، همهٔ امکانات Local و Server از داخل همان برنامه در دسترس است:
-          کارت «سرور و شبکه» در تب شرکت و تنظیمات ← فعال‌سازی حالت چندکاربرهٔ شبکهٔ محلی
-          (کاربران/نقش‌ها/مجوزها/گزارش فعالیت) — با همان داده‌ها، بدون کپی یا دیتابیس دوم.
-
-          نصب‌های قدیمی List Gheimat (v1.5–v1.7) هنگام نصب، خودکار و با تأیید
-          صحت‌سنجی کامل داده‌ها به VISTORA مهاجرت می‌کنند.
-
-          SHA-256 در فایل CHECKSUMS-SHA256.txt.
-          "@
+          $ver = $env:APPVER
+          $sizeMB = [Math]::Round((Get-Item $setup).Length / 1MB, 1)
+          # (2.1.0) بدنه با الحاق رشته — here-string تورفتگی‌دار در YAML متغیرها
+          # را تحت‌اللفظی می‌گذاشت (نقص آرایشی نسخهٔ قبل)
+          $nl = [char]10
+          $body = 'ویستورا VISTORA ' + $ver + ' — کنترل سیستم کامل، نقش‌ها و WhatsApp' + $nl + $nl +
+            'تنها فایل عمومی این انتشار، نصاب رسمی محصول است: نسخهٔ ' + $ver + ' (' + $sizeMB + ' MB).' + $nl +
+            'همهٔ اجزا درون خودش است؛ بدون نیاز به اینترنت، Node، NET یا نصب دستی پیش‌نیاز —' + $nl +
+            'نصب استاندارد ویندوز (per-user، بدون Administrator).' + $nl + $nl +
+            'جدیدهای این نسخه:' + $nl +
+            '• فایروال/UAC با ماشین حالت کامل و راستی‌آزمایی واقعی پس از هر عملیات' + $nl +
+            '• سرویس ویندوز هم‌خوان با SCM + نوع شروع مستقل (خودکار/دستی/غیرفعال) + PID' + $nl +
+            '• نقش‌ها: تغییرنام و حذف همهٔ نقش‌ها با حفاظت اتمیک آخرین مدیر کل' + $nl +
+            '• ارسال خودکار WhatsApp به گروه‌های واقعی (WAHA): QR، زمان‌بندی روزانه/هفتگی/ماهانه، ضد تکرار' + $nl + $nl +
+            'پس از نصب، همهٔ امکانات Local و Server از داخل همان برنامه در دسترس است.' + $nl +
+            'نصب‌های قدیمی List Gheimat (v1.5–v1.7) هنگام نصب با صحت‌سنجی کامل مهاجرت می‌کنند.' + $nl + $nl +
+            'SHA-256 در فایل CHECKSUMS-SHA256.txt.'
           gh release create "$env:TAG" "$setup" "$sums" `
-            --title "VISTORA $env:APPVER — استودیوی محصول و کاتالوگ" `
+            --title "VISTORA $env:APPVER — کنترل سیستم کامل، نقش‌ها و WhatsApp" `
             --notes "$body" --target develop/professional-foundation
           if ($LASTEXITCODE -ne 0) { throw 'gh release create failed' }
           $assets = gh release view "$env:TAG" --json assets --jq '.assets[].name'
