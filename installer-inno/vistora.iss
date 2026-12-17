@@ -159,9 +159,10 @@ const
   VistoraUninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#VistoraAppId}_is1';
   SvcRegKey = 'SYSTEM\CurrentControlSet\Services\VISTORA';
   SvcName = 'VISTORA';
-  // مهلت‌ها (میلی‌ثانیه) — الحاقیه B: توقف کنترل‌شده با مهلت و تلاش مجدد
-  SvcStopTimeoutMs  = 30000;
-  LockReleaseWaitMs  = 15000;
+  // مهلت‌ها — الحاقیه B: توقف کنترل‌شده با مهلت و تلاش مجدد
+  // (پاسکالِ Inno تابع زمان ندارد؛ مهلت با شمار گام و Sleep ساخته می‌شود)
+  SvcStopPolls = 43;   // ۴۳ × ۰٫۷s ≈ ۳۰ ثانیه انتظار توقف سرویس
+  LockTries = 10;      // ۱۰ × ۱٫۵s = ۱۵ ثانیه برای آزادشدن قفل فایل
 
 var
   LegacyRoot: String;        // ریشهٔ نصب قدیمی v1.x ('' = موجود نیست)
@@ -200,13 +201,17 @@ begin
   Result := FileExists(AddBackslash(root) + 'Data\database\list-gheimat.db');
 end;
 
+var
+  ExecSeq: Integer;  // نام یکتا برای فایل‌های موقت خروجی
+
 { اجرای فرمان و گرفتن خروجی (از طریق فایل موقت — Exec خروجی نمی‌گیرد) }
 function ExecCapture(prog, args: String; var output: String): Boolean;
 var
   tmp: String;
   rc: Integer;
 begin
-  tmp := ExpandConstant('{tmp}') + '\vistora-exec-' + IntToStr(GetTickCount()) + '.txt';
+  ExecSeq := ExecSeq + 1;
+  tmp := ExpandConstant('{tmp}') + '\vistora-exec-' + IntToStr(ExecSeq) + '.txt';
   Result := Exec(ExpandConstant('{cmd}'), '/C ' + AddQuotes(prog) + ' ' + args + ' > "' + tmp + '" 2>&1',
     '', SW_HIDE, ewWaitUntilTerminated, rc);
   if Result then begin
@@ -372,14 +377,13 @@ end;
 { توقف سرویس از طریق SCM + انتظار قطعی با مهلت — Kill کورکورانه ممنوع }
 function StopServiceGracefully(): Boolean;
 var
-  deadline: Int64;
+  tries: Integer;
 begin
   Result := not ServiceStateIs('STOPPED');
   if not Result then Exit; // از قبل متوقف است
   LogStep('توقف سرویس از طریق Service Control Manager… [SVC-STOP]');
   RunHidden('sc.exe', 'stop ' + SvcName, False);
-  deadline := GetTickCount() + SvcStopTimeoutMs;
-  while GetTickCount() < deadline do begin
+  for tries := 1 to SvcStopPolls do begin
     Sleep(700);
     if ServiceStateIs('STOPPED') then begin Result := True; LogStep('سرویس متوقف شد (SCM) [SVC-STOPPED]'); exit; end;
     if not ServiceStateIs('STOP_PENDING') then break; // وضعیت عوض شد
@@ -421,7 +425,7 @@ begin
   backup := exe + '.previous';
   if not FileExists(exe) then begin Result := True; backup := ''; exit; end;
   DeleteFile(backup); // فقط یک لایهٔ Rollback نگه می‌داریم
-  for tries := 1 to 10 do begin
+  for tries := 1 to LockTries do begin
     if RenameFile(exe, backup) then begin Result := True; exit; end;
     Sleep(1500);
   end;
@@ -494,7 +498,7 @@ begin
       if ServiceStateIs('STOPPED') then
         LogStep('سرویس در مهلت متوقف شد')
       else begin
-        Result := 'سرویس ویندوز VISTORA در مهلت ' + IntToStr(SvcStopTimeoutMs div 1000) +
+        Result := 'سرویس ویندوز VISTORA در مهلت ' + IntToStr(SvcStopPolls * 7 div 10) +
           ' ثانیه متوقف نشد.' + #13#10 +
           'برای حفاظت از دیتابیس و فایل‌ها، نصب شروع نمی‌شود.' + #13#10 +
           'سرویس را از services.msc (سرویس VISTORA Server) دستی متوقف کنید و دوباره تلاش کنید.';
@@ -531,7 +535,7 @@ begin
   if (InstallKind <> 'fresh') and FileExists(exe) then begin
     if not ReleaseExeLock(exe, ExeBackupPath) then begin
       Result := 'فایل اجرایی VISTORA هنوز توسط پردازش دیگری قفل است و پس از ' +
-        IntToStr(LockReleaseWaitMs div 1000) + ' ثانیه آزاد نشد.' + #13#10 +
+        IntToStr(LockTries * 3 div 2) + ' ثانیه آزاد نشد.' + #13#10 +
         'دیتابیس و داده‌ها دست‌نخورده‌اند و هیچ چیز نصب نشده است.' + #13#10 +
         'برنامه را کامل ببندید (آیکون کنار ساعت ← خروج) و نصب را دوباره اجرا کنید.';
       LogStep('خطا: قفل فایل اجرایی آزاد نشد — نصب لغو شد');
