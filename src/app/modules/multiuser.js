@@ -104,9 +104,13 @@ var LG_AUTH = (function () {
     ['btnPrint', 'exports.print'], ['btnExcel', 'exports.excel'], ['btnPPT', 'exports.pptx'],
     ['btnBackup2', 'products.export'],
   ];
-  var DISABLE_GATES = [
-    /* دکمه‌های «ایجاد» داخل فرم‌ها — در دسترس دیدن محتوا مجاز است؛ عمل ساخت نه */
+  /* (2.1.2 PHASE 5) دکمه‌های عملیاتیِ بدون مجوز از DOM «حذف» می‌شوند — نه
+     صرفاً Disabled (کشف ممیزی 2.1.2). عنصر حذف‌شده در بازسازی DOM و رفرش‌های
+     بعدی هم فقط با مجوز برمی‌گردد (صفحهٔ ورود = DOM تازه). دکمه‌های عکس مودال
+     محصول هم مجوز مستقل خودشان را می‌خواهند (products.images). */
+  var REMOVE_GATES = [
     ['prodNew', 'products.create'], ['catAdd', 'categories.create'],
+    ['p-photoPick', 'products.images'], ['p-photoRemove', 'products.images'],
   ];
 
   /* آیا این تب برای کاربر جاری قابل نمایش است؟ (دفاع در عمق برای switchTab) */
@@ -137,9 +141,9 @@ var LG_AUTH = (function () {
       var b = document.getElementById(g[0]);
       if (b) b.hidden = !can(g[1]);
     });
-    DISABLE_GATES.forEach(function (g) {
+    REMOVE_GATES.forEach(function (g) {
       var b = document.getElementById(g[0]);
-      if (b) b.disabled = !can(g[1]);
+      if (b && !can(g[1])) b.remove(); /* حذف واقعی — نه Disabled */
     });
     /* تب مدیریت: مجوز مستقل tabs.admin + دست‌کم یک زیربخش مجاز (خودِ هر
        زیربخش مجوز مشخص خودش را می‌خواهد — مجوز مدیریتی واحد همه را باز نمی‌کند) */

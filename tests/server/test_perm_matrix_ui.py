@@ -341,6 +341,86 @@ def main():
                "مدیر کل موضوعات سرور/پرتابل را می‌بیند")
             ctx2.close()
 
+            # ---------- ۸) (2.1.2 PHASE 5) حذف واقعی عناصر بی‌مجوز + دکمه‌های پویا ----------
+            print("\n== ۸) PHASE 5: حذف (نه Disabled) + دکمه‌های پویا با مجوز مستقل ==")
+            # داده با دسته/محصول (برای دکمه‌های پویای ردیف)
+            st, jst = boss.req("GET", "/api/state")
+            rev = jst.get("revision")
+            st_data = {"v": 2,
+                       "company": {"name": "شرکت مرجع", "phone": "021-000"},
+                       "settings": {"currency": "toman", "docTitle": "لیست مرجع"},
+                       "categories": [{"id": "c1", "name": "نوشیدنی"}, {"id": "c2", "name": "کیک"}],
+                       "products": [
+                           {"id": "p1", "name": "قهوه لاته", "price": 120000, "unit": "لیوان",
+                            "brand": "", "warranty": "", "description": "", "catId": "c1"},
+                           {"id": "p2", "name": "چیزکیک", "price": 98000, "unit": "برش",
+                            "brand": "", "warranty": "", "description": "", "catId": "c2"},
+                       ]}
+            st, _ = boss.req("PUT", "/api/state", {"state": st_data, "revision": rev})
+            ok(st == 200, "دادهٔ دسته/محصول ذخیره شد")
+
+            r_catview = mkrole("بینندهٔ دسته", ["categories.view", "tabs.categories"])
+            r_catedit = mkrole("ویرایشگر دسته", ["categories.view", "categories.update", "tabs.categories"])
+            r_prodview = mkrole("بینندهٔ محصول", ["products.view", "tabs.products"])
+            r_prodedit = mkrole("ویرایشگر محصول", ["products.view", "products.update", "tabs.products"])
+            pw_catview = mkuser("catview", r_catview)
+            pw_catedit = mkuser("catedit", r_catedit)
+            pw_prodview = mkuser("prodview", r_prodview)
+            pw_prodedit = mkuser("prodedit", r_prodedit)
+
+            # ۸-الف) بینندهٔ دسته: هیچ دکمه‌ای نیست (DOM — نه فقط hidden)
+            login(page, "catview", pw_catview)
+            ok(page.locator("#catList .cat-row").count() == 2, "ردیف‌های دسته دیده می‌شوند")
+            ok(page.locator("#catAdd").count() == 0,
+               "دکمهٔ «افزودن دسته» بدون categories.create از DOM حذف شده (نه Disabled)")
+            ok(page.locator("#catList .cat-row .btn-icon").count() == 0,
+               "دکمه‌های پویای ردیف دسته (بالا/پایین/ویرایش/حذف) اصلاً ساخته نشدند")
+
+            # ۸-ب) ویرایشگر دسته بدون حذف: ویرایش هست، حذف نیست
+            login(page, "catedit", pw_catedit)
+            ok(page.locator('#catList .cat-row button[title="ویرایش نام"]').count() == 2,
+               "ویرایش دسته با categories.update دیده می‌شود")
+            ok(page.locator('#catList .cat-row button[title="حذف"]').count() == 0,
+               "حذف دسته بدون categories.delete در DOM نیست")
+
+            # ۸-ج) بینندهٔ محصول: نه دکمهٔ جدید، نه دکمه‌های ردیف
+            login(page, "prodview", pw_prodview)
+            ok(page.locator("#prodList .prod-row").count() == 2, "ردیف‌های محصول دیده می‌شوند")
+            ok(page.locator("#prodNew").count() == 0,
+               "دکمهٔ «محصول جدید» بدون products.create از DOM حذف شده")
+            ok(page.locator("#prodList .prod-actions .btn-icon").count() == 0,
+               "دکمه‌های پویای ردیف محصول بدون update/delete اصلاً ساخته نشدند")
+
+            # ۸-د) ویرایشگر محصول بدون عکس/حذف: ویرایش هست؛ مودال بدون دکمهٔ عکس
+            login(page, "prodedit", pw_prodedit)
+            ok(page.locator('#prodList .prod-actions button[title="ویرایش"]').count() == 2,
+               "ویرایش محصول با products.update دیده می‌شود")
+            ok(page.locator('#prodList .prod-actions button[title="حذف"]').count() == 0,
+               "حذف محصول بدون products.delete در DOM نیست")
+            # رندر مجدد (جست‌وجو → renderProducts): گیت پایدار می‌ماند
+            page.fill("#prodSearch", "چ")
+            page.wait_for_timeout(600)
+            ok(page.locator('#prodList .prod-actions button[title="حذف"]').count() == 0,
+               "پس از رندر مجدد هم حذفِ بی‌مجاز برنمی‌گردد")
+            page.fill("#prodSearch", "")
+            page.wait_for_timeout(600)
+            # مودال ویرایش: دکمه‌های عکس بدون products.images حذف شده‌اند
+            page.locator('#prodList .prod-actions button[title="ویرایش"]').first.click()
+            page.wait_for_timeout(700)
+            ok(page.locator("#p-photoPick").count() == 0,
+               "دکمهٔ «انتخاب عکس» بدون products.images از DOM حذف شده")
+            ok(page.locator("#p-photoRemove").count() == 0,
+               "دکمهٔ «حذف عکس» بدون products.images از DOM حذف شده")
+            page.keyboard.press("Escape")
+
+            # ۸-هـ) فیلد ورودی فرم بدون Enter-Broken (catName Enter بدون دکمه بی‌صدا نادیده)
+            login(page, "catview", pw_catview)
+            page.fill("#catName", "دستهٔ تزریقی")
+            page.keyboard.press("Enter")
+            page.wait_for_timeout(500)
+            ok(page.locator("#catList .cat-row").count() == 2,
+               "Enter در فرم بدون دکمهٔ افزودن، دستهٔ جدید نمی‌سازد (خطای JS هم نه)")
+
             browser.close()
         # خاتمهٔ تمیز با SIGTERM (سرور خروج کنترل‌شده دارد؛ آزمون‌شده در
         # تست‌های قبلی — این‌جا فقط فرایند بسته می‌شود)

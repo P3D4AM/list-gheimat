@@ -167,7 +167,11 @@ function renderCats() {
     var actions = document.createElement('div');
     actions.style.display = 'flex';
     actions.style.gap = '2px';
-    [['up', 'بالا', i === 0], ['down', 'پایین', i === state.categories.length - 1], ['edit', 'ویرایش نام', false], ['trash', 'حذف', false]].forEach(function (b) {
+    /* (2.1.2 PHASE 5) دکمه‌های پویای هر ردیف فقط با مجوز مستقل ساخته می‌شوند —
+       حذفِ واقعی در رندر اولیه و هر رندر مجدد (renderAll) یکسان است */
+    var _auth = window.LG_AUTH;
+    [['up', 'بالا', i === 0, 'categories.update'], ['down', 'پایین', i === state.categories.length - 1, 'categories.update'], ['edit', 'ویرایش نام', false, 'categories.update'], ['trash', 'حذف', false, 'categories.delete']].forEach(function (b) {
+      if (_auth && !_auth.can(b[3])) return; /* بدون مجوز → عنصر اصلاً ساخته نمی‌شود */
       var btn = document.createElement('button');
       btn.className = 'btn-icon'; btn.title = b[1]; btn.disabled = b[2];
       btn.innerHTML = icon(b[0], 15);
@@ -213,7 +217,10 @@ function catAction(action, cat) {
   persist(); renderAll();
 }
 function bindCats() {
-  $('catAdd').addEventListener('click', function () {
+  /* (2.1.2 PHASE 5) دکمهٔ افزودن دسته بدون مجوز categories.create از DOM حذف
+     می‌شود — اتصال حداکثری باید با عنصرِ احتمالاً حذف‌شده سازگار باشد */
+  var addBtn = $('catAdd');
+  if (addBtn) addBtn.addEventListener('click', function () {
     var inp = $('catName');
     var v = inp.value.trim();
     if (!v) { toast('نام دسته را وارد کنید', 'err'); return; }
@@ -222,7 +229,8 @@ function bindCats() {
     inp.value = '';
     persist(); renderAll();
   });
-  $('catName').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('catAdd').click(); });
+  var nameInp = $('catName');
+  if (nameInp) nameInp.addEventListener('keydown', function (e) { if (e.key === 'Enter' && addBtn) addBtn.click(); });
 }
 
 /* ---------- محصولات ---------- */
@@ -280,7 +288,10 @@ function renderProducts() {
     row.insertBefore(leadEl, row.firstChild);
     var actions = document.createElement('div');
     actions.className = 'prod-actions';
-    [['up', 'بالا', i === 0], ['down', 'پایین', i === state.products.length - 1], ['edit', 'ویرایش', false], ['trash', 'حذف', false]].forEach(function (b) {
+    /* (2.1.2 PHASE 5) دکمه‌های پویای هر ردیف فقط با مجوز مستقل ساخته می‌شوند */
+    var _auth = window.LG_AUTH;
+    [['up', 'بالا', i === 0, 'products.update'], ['down', 'پایین', i === state.products.length - 1, 'products.update'], ['edit', 'ویرایش', false, 'products.update'], ['trash', 'حذف', false, 'products.delete']].forEach(function (b) {
+      if (_auth && !_auth.can(b[3])) return; /* بدون مجوز → عنصر اصلاً ساخته نمی‌شود */
       var btn = document.createElement('button');
       btn.className = 'btn-icon'; btn.title = b[1]; btn.disabled = b[2];
       btn.innerHTML = icon(b[0], 15);
@@ -311,7 +322,9 @@ function prodAction(action, p) {
   persist(); renderAll();
 }
 function bindProducts() {
-  $('prodNew').addEventListener('click', function () { openProductModal(null); });
+  /* (2.1.2 PHASE 5) دکمهٔ محصول جدید بدون مجوز products.create حذف می‌شود */
+  var newBtn = $('prodNew');
+  if (newBtn) newBtn.addEventListener('click', function () { openProductModal(null); });
   $('prodSearch').addEventListener('input', function () { prodFilter.q = this.value.trim(); renderProducts(); });
   $('prodCatFilter').addEventListener('change', function () { prodFilter.cat = this.value; renderProducts(); });
 }
@@ -359,9 +372,15 @@ function renderPhotoPreview() {
   }
   box.id = 'p-photoPrev';
   old.replaceWith(box);
-  /* پس از جایگزینی عنصر، کلیک دوباره متصل می‌شود */
-  box.addEventListener('click', function () { $('p-photoFile').click(); });
-  $('p-photoRemove').style.display = ok ? 'inline-flex' : 'none';
+  /* پس از جایگزینی عنصر، کلیک دوباره متصل می‌شود.
+     (2.1.2 PHASE 5) بدون products.images دکمه‌های عکس حذف‌شده‌اند — پیش‌نمایش
+     دیده می‌شود ولی کلیک، انتخابگر حذف‌شده را صدا نمی‌زند */
+  box.addEventListener('click', function () {
+    var f = $('p-photoFile');
+    if (f && (!window.LG_AUTH || window.LG_AUTH.can('products.images'))) f.click();
+  });
+  var rm = $('p-photoRemove');
+  if (rm) rm.style.display = ok ? 'inline-flex' : 'none';
 }
 function priceHint() {
   var cur = state.settings.currency;
@@ -390,8 +409,11 @@ function bindProductModal() {
       toast('عکس محصول اضافه شد');
     } catch (e) { toast('خواندن عکس ناموفق بود', 'err'); }
   });
-  $('p-photoPick').addEventListener('click', function () { $('p-photoFile').click(); });
-  $('p-photoRemove').addEventListener('click', function () { productPhotoData = ''; renderPhotoPreview(); });
+  /* (2.1.2 PHASE 5) بدون products.images این دکمه‌ها از DOM حذف شده‌اند */
+  var pickBtn = $('p-photoPick');
+  if (pickBtn) pickBtn.addEventListener('click', function () { $('p-photoFile').click(); });
+  var rmBtn = $('p-photoRemove');
+  if (rmBtn) rmBtn.addEventListener('click', function () { productPhotoData = ''; renderPhotoPreview(); });
   $('p-avail').addEventListener('change', function () {
     $('p-availLabel').textContent = this.checked ? 'موجود در انبار' : 'ناموجود';
   });
