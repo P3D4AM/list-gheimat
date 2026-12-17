@@ -242,9 +242,13 @@ jobs:
           $app = Join-Path $dir 'VISTORA\VISTORA.exe'
           $data = Join-Path $dir 'Data'
 
-          # نصب نسخهٔ جاری
+          # نصب نسخهٔ جاری + ساخت Data واقعی با اجرای کوتاه موتور
           Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"" -Wait
           if (-not (Test-Path $app)) { throw 'D: current install failed' }
+          $srv = Start-Process -FilePath $app -ArgumentList "--server --data `"$data`"" -PassThru -WindowStyle Hidden
+          Start-Sleep -Seconds 6
+          if (-not $srv.HasExited) { Stop-Process -Id $srv.Id -Force }
+          Start-Sleep -Seconds 1
           $exeHashBefore = (Get-FileHash $app -Algorithm SHA256).Hash
           Set-Content -Path (Join-Path $data 'DOWNGRADE-CANARY.txt') -Value 'keep' -Encoding UTF8
 

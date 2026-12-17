@@ -110,6 +110,10 @@ Name: "{autodesktop}\ویستورا VISTORA"; Filename: "{app}\VISTORA\VISTORA.e
 ; اجرای برنامه پس از نصب (گزینهٔ تیک‌دار صفحهٔ پایان؛ در Silent رد می‌شود)
 Filename: "{app}\VISTORA\VISTORA.exe"; WorkingDir: "{app}\VISTORA"; Parameters: "--data ""{app}\Data"""; Description: "اجرای ویستورا"; Flags: postinstall nowait skipifsilent
 
+[UninstallDelete]
+; فایل پشتیبان Rollback نصبِ ناتمام قبلی — فایل برنامه است (نه دادهٔ کاربر)
+Type: files; Name: "{app}\VISTORA\VISTORA.exe.previous"
+
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"
 
@@ -605,6 +609,9 @@ begin
 
   InstallSucceeded := True;
   LogStep('نصب فایل‌ها کامل شد');
+  { نصب موفق: پشتیبان Rollback EXE دیگر لازم نیست؛ حذف می‌شود تا نصب
+    «تمیز» بماند (در شکست، همان مسیر بازیابی خودکار دارد) }
+  if ExeBackupPath <> '' then DeleteFile(ExeBackupPath);
 
   // حذف نصب قدیمی v1.x — فقط بعد از تأیید (یا وقتی نصب قدیم اصلاً داده نداشت)
   if LegacyRoot <> '' then begin
@@ -667,8 +674,8 @@ begin
     Log('VISTORA: --- پایان ---');
   end;
   { شکست نصب پس از کپی فایل‌ها (نادر) → EXE قبلی برای Rollback نگه داشته
-    می‌شود؛ نصب بعدی (تعمیر) آن را بازنویسی می‌کند. موفق = حذف پشتیبان
-    قبلی انجام نمی‌شود تا یک لایهٔ بازیابی باقی بماند (فایل کوچک است). }
+    می‌شود (UninstallDelete آن را پاک می‌کند)؛ نصب بعدی (تعمیر) فایل‌ها را
+    بازسازی می‌کند. }
 end;
 
 { ---------- InitializeSetup: بلوکهٔ Downgrade (الحاقیه A §۴) ---------- }
