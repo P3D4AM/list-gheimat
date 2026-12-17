@@ -386,21 +386,28 @@ func (a *App) handleAdminServiceOp(w http.ResponseWriter, r *http.Request) {
         a.requirePerm("network.manage", func(w http.ResponseWriter, r *http.Request, u *SessionUser) {
                 body, _ := readBody(r, 4096)
                 var p struct {
-                        Action string `json:"action"`
+                        Action    string `json:"action"`
+                        StartType string `json:"startType"` /* فقط برای action=set-startup */
                 }
                 if jsonDecode(body, &p) != nil || p.Action == "" {
                         writeErr(w, 400, "نام عملیات (action) لازم است.")
                         return
                 }
                 ip, _ := clientMeta(r)
-                reqID, err := a.beginServiceOp(p.Action, a.Root)
+                reqID, err := a.beginServiceOp(p.Action, p.StartType, a.Root)
                 if err != nil {
                         a.Store.audit(u.ID, u.Username, "server.service", "server", "", ip, "failed",
                                 p.Action+": "+err.Error())
                         writeErr(w, 500, err.Error())
                         return
                 }
-                a.Store.audit(u.ID, u.Username, "server.service", "server", "", ip, "ok", p.Action+" ("+reqID+")")
+                a.Store.audit(u.ID, u.Username, "server.service", "server", "", ip, "ok",
+                        p.Action+func() string {
+                                if p.StartType != "" {
+                                        return "/" + p.StartType
+                                }
+                                return ""
+                        }()+" ("+reqID+")")
                 writeJSON(w, 200, map[string]interface{}{
                         "ok": true, "action": p.Action, "accepted": true,
                         "requestId": reqID, "state": string(elevPending),

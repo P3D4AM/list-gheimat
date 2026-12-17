@@ -234,6 +234,7 @@ func main() {
                 serviceOpFlg = flag.String("service-op", "", "درونی/Elevated: عملیات سرویس ویندوز (install|remove|start|stop|restart|repair)")
                 fwOpFlg      = flag.String("firewall-op", "", "درونی/Elevated: عملیات قاعدهٔ فایروال ویندوز (add|remove)")
                 opIDFlg      = flag.String("op-id", "", "درونی/Elevated: شناسهٔ درخواست برای نوشتن فایل نتیجه (settings/elevops/<id>.result.json)")
+                svcStartFlg  = flag.String("start-type", "", "درونی/Elevated: نوع شروع سرویس برای --service-op set-startup (auto|manual|disabled)")
                 fwPortFlg    = flag.Int("fw-port", 0, "درونی/Elevated: پورت سرور برای قاعدهٔ فایروال (صفر = از پیکربندی دیسک)")
                 fwCidrsFlg   = flag.String("fw-cidrs", "", "درونی/Elevated: CIDRهای مجاز برای قاعدهٔ فایروال (جدا با کاما)")
                 waitParentFlg = flag.Int("wait-parent", 0, "درونی: پیش از اجرا، پایان فرایند والد (بازاجرای سرور) را صبر کن")
@@ -314,7 +315,11 @@ func main() {
         /* (مأموریت GUI ۲.۳) عملیات Elevated سرویس ویندوز از UI — نتیجه
            با شناسهٔ درخواست (2.1.0) در فایل مستقل per-request نوشته می‌شود */
         if *serviceOpFlg != "" {
-                err := performServiceOp(*serviceOpFlg, root)
+                if *serviceOpFlg == "set-startup" && !validStartType(*svcStartFlg) {
+                        fmt.Fprintln(os.Stderr, "برای set-startup مقدار --start-type لازم است (auto|manual|disabled)")
+                        os.Exit(2)
+                }
+                err := performServiceOp(*serviceOpFlg, *svcStartFlg, root)
                 if *opIDFlg != "" {
                         _ = newElevOpsStore(root).WriteHelperResult(root, *opIDFlg, err == nil, errText(err), *serviceOpFlg)
                 } else {

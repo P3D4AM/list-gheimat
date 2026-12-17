@@ -168,6 +168,9 @@ var LG_ADMIN = (function () {
   function mount(root) {
     root.innerHTML = sectionHTML();
     refreshServerBox();
+    /* (2.1.0 فاز ۲) هم‌خوانی دائمی با SCM — تازه‌سازی دوره‌ای وضعیت سرویس */
+    if (svcLiveTimer) clearInterval(svcLiveTimer);
+    svcLiveTimer = setInterval(refreshSvcLive, 5000);
   }
 
   function refreshServerBox() {
@@ -291,13 +294,12 @@ var LG_ADMIN = (function () {
     if (svc.supported === false) {
       svcHTML = '<div class="dim">سرویس ویندوز در این سیستم‌عامل پشتیبانی نمی‌شود (لینوکس: systemd — راهنمای استقرار).</div>';
     } else {
+      /* (2.1.0 فاز ۲/S1) شبکهٔ وضعیت سرویس هر ۵ ثانیه از SCM تازه می‌شود —
+         در #snSvcLive رندر می‌شود تا فرم‌ها و ورودی کاربر دست نخورند بمانند */
+      var startOpts = [['auto', 'خودکار (با روشن‌شدن ویندوز)'], ['manual', 'دستی (فقط با دکمهٔ شروع)'], ['disabled', 'غیرفعال (اجازهٔ اجرا ندارد)']]
+        .map(function (o) { return '<option value="' + o[0] + '"' + (svc.startType === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('');
       svcHTML =
-        '<div class="srv-grid">' +
-        srvCell('سرویس ویندوز', svc.installed
-          ? (svc.running ? '<span class="pill ok">نصب و در حال اجرا</span>' : '<span class="pill">نصب‌شده — متوقف</span>')
-          : '<span class="pill off">نصب نیست</span>') +
-        srvCell('شروع با روشن‌شدن ویندوز', svc.startType === 'auto' ? '<span class="pill ok">خودکار</span>' : '<span class="pill">دستی</span>') +
-        '</div>' +
+        '<div id="snSvcLive">' + renderSvcLive(svc) + '</div>' +
         '<div class="sn-actions">' +
         (svc.installed ? '' : '<button class="btn btn-outline btn-sm" data-svc="install">' + icon('plus', 12) + ' نصب سرویس (نیازمند تأیید مدیر ویندوز)</button>') +
         (svc.installed && !svc.running ? '<button class="btn btn-outline btn-sm" data-svc="start">' + icon('play', 12) + ' شروع سرویس</button>' : '') +
@@ -305,7 +307,10 @@ var LG_ADMIN = (function () {
         (svc.installed ? '<button class="btn btn-outline btn-sm" data-svc="repair">' + icon('restore', 12) + ' بازیابی سرویس</button>' +
           '<button class="btn btn-outline btn-sm danger" data-svc="remove">' + icon('trash', 12) + ' حذف سرویس</button>' : '') +
         '</div>' +
-        '<div class="dim pad8">عملیات سرویس فقط با تأیید پنجرهٔ مدیر ویندوز (UAC) انجام می‌شود؛ خودِ برنامه همیشه با دسترسی عادی اجرا می‌ماند.</div>';
+        (svc.installed ?
+          '<div class="field"><label>نوع شروع سرویس (مستقل از اجرای فعلی — با تأیید مدیر ویندوز)</label>' +
+          '<div class="cidr-add"><select id="snSvcStartup">' + startOpts + '</select>' +
+          '<button class="btn btn-outline btn-sm" data-svc="set-startup">' + icon('save', 12) + ' اعمال نوع شروع</button></div></div>' : '');
     }
     return '<h4 class="sn-sub">چرخهٔ اجرای سرور</h4>' +
       '<div class="sn-form">' +
@@ -321,6 +326,65 @@ var LG_ADMIN = (function () {
       svcHTML +
       '<div id="snSvcOpBox"></div>' +
       '</div>';
+  }
+
+  /* (2.1.0 فاز ۲) برچسب فارسی وضعیت‌های واقعی SCM — هم‌خوانی کامل با services.msc */
+  var svcStateLabels = {
+    running: ['در حال اجرا', 'ok'],
+    'start-pending': ['در حال شروع…', ''],
+    'stop-pending': ['در حال توقف…', ''],
+    stopped: ['متوقف', ''],
+    paused: ['مکث‌شده', ''],
+    'state-': ['نامشخص', 'off']
+  };
+
+  function svcStateLabel(state) {
+    if (svcStateLabels[state]) return svcStateLabels[state];
+    if (state && state.indexOf('state-') === 0) return ['وضعیت ' + state.replace('state-', ''), ''];
+    return ['نامشخص', ''];
+  }
+
+  var svcStartLabels = { auto: 'خودکار', manual: 'دستی', disabled: 'غیرفعال' };
+
+  /* renderSvcLive — شبکهٔ وضعیت سرویس از SCM (نصب/اجرا/PID/نوع شروع/کد خروج) */
+  function renderSvcLive(svc) {
+    svc = svc || {};
+    var st = svcStateLabel(svc.state);
+    var stateCell = !svc.installed
+      ? '<span class="pill off">نصب نیست</span>'
+      : '<span class="pill ' + st[1] + '">' + (svc.running ? icon('check', 12) + ' ' : '') + st[0] + '</span>' +
+        (svc.installed && svc.running && svc.pid ? ' <span class="dim">(PID ' + faNum(svc.pid) + ')</span>' : '') +
+        (svc.installed && !svc.running && svc.exitCode ? ' <span class="dim">(کد خروج ' + faNum(svc.exitCode) + ')</span>' : '');
+    return '<div class="srv-grid">' +
+      srvCell('سرویس ویندوز', stateCell) +
+      srvCell('نوع شروع با روشن‌شدن ویندوز',
+        svc.installed
+          ? (svc.startType ? '<span class="pill' + (svc.startType === 'auto' ? ' ok' : '') + '">' + (svcStartLabels[svc.startType] || svc.startType) + '</span>' : '<span class="dim">نامشخص</span>')
+          : '<span class="dim">—</span>') +
+      '</div>';
+  }
+
+  /* (2.1.0 فاز ۲/S1) تازه‌سازی دوره‌ای وضعیت سرویس (۵ ثانیه) — فقط بخش
+     خدماتی؛ فرم/ورودی کاربر هرگز بازنویسی نمی‌شود و حین عملیات در جریان
+     یا فوکوس کاربر، رد می‌شود تا UI همیشه هم‌خوانی SCM بماند. */
+  var svcLiveTimer = null;
+  var svcOpActive = 0;
+
+  function refreshSvcLive() {
+    var live = document.getElementById('snSvcLive');
+    if (!live) {
+      if (svcLiveTimer) { clearInterval(svcLiveTimer); svcLiveTimer = null; }
+      return;
+    }
+    if (svcOpActive > 0) return;
+    var act = document.activeElement;
+    if (act && live.contains(act)) return; /* کاربر در حال انتخاب/تعامل است */
+    api('GET', 'api/admin/server').then(function (s) {
+      if (!s) return;
+      st.lastServer = s;
+      var el = document.getElementById('snSvcLive');
+      if (el && s.service) el.innerHTML = renderSvcLive(s.service);
+    }).catch(function () { });
   }
 
   function bindServerBox(s, editable) {
@@ -495,7 +559,7 @@ var LG_ADMIN = (function () {
       }).catch(function (e) { errToast(e.message); });
     });
 
-    /* سرویس ویندوز */
+    /* سرویس ویندوز — دکمه‌های عملیات (شامل set-startup از فیلد نوع شروع؛ 2.1.0 فاز ۲) */
     box.querySelectorAll('button[data-svc]').forEach(function (b) {
       b.addEventListener('click', function () { serviceAction(b.dataset.svc, b); });
     });
@@ -537,7 +601,18 @@ var LG_ADMIN = (function () {
     var labels = {
       install: 'نصب سرویس ویندوز', remove: 'حذف سرویس ویندوز',
       start: 'شروع سرویس', stop: 'توقف سرویس', repair: 'بازیابی سرویس',
+      'set-startup': 'تغییر نوع شروع سرویس'
     };
+    var body = { action: action };
+    if (action === 'set-startup') {
+      var sel = document.getElementById('snSvcStartup');
+      if (!sel) return;
+      body.startType = sel.value;
+      if (!sel.value) { errToast('نوع شروع را انتخاب کنید.'); return; }
+      if ((st.lastServer && st.lastServer.service && st.lastServer.service.startType) === sel.value) {
+        errToast('نوع شروع سرویس همین است.'); return;
+      }
+    }
     confirmDlg(labels[action] || action,
       action === 'install'
         ? 'سرویس VISTORA به‌عنوان سرویس واقعی ویندوز (SCM) نصب می‌شود و با روشن‌شدن رایانه، بدون ورود کاربر اجرا می‌شود.<br>پنجرهٔ تأیید مدیر ویندوز (UAC) باز می‌شود — فقط همین عملیات دسترسی مدیر می‌خواهد.'
@@ -545,7 +620,7 @@ var LG_ADMIN = (function () {
       'انجام', action === 'remove', function () {
         var out = document.getElementById('snSvcOpBox');
         out.innerHTML = '<div class="dim pad8">در حال ثبت درخواست…</div>';
-        api('POST', 'api/admin/server/service', { action: action }).then(function (rj) {
+        api('POST', 'api/admin/server/service', body).then(function (rj) {
           pollElevOp(rj && rj.requestId, labels[action] || action, out);
         }).catch(function (e) {
           out.innerHTML = '';
@@ -588,19 +663,27 @@ var LG_ADMIN = (function () {
       errToast('شناسهٔ درخواست دریافت نشد.');
       return;
     }
+    svcOpActive++;
     var tries = 0;
+    var done = false;
+    var finish = function () {
+      if (done) return;
+      done = true;
+      clearInterval(timer);
+      svcOpActive--;
+    };
     var timer = setInterval(function () {
       tries++;
       api('GET', 'api/admin/server/service-op?id=' + encodeURIComponent(reqID)).then(function (rj) {
-        if (!rj || !rj.available) return;
+        if (!rj || !rj.available || done) return;
         out.innerHTML = elevStateHTML(rj.state, rj, label);
         if (rj.state === 'success' || rj.state === 'failed' || rj.state === 'cancelled' || rj.state === 'timeout') {
-          clearInterval(timer);
+          finish();
           setTimeout(refreshServerBox, 1200);
         }
       }).catch(function () { });
       if (tries > 160) {
-        clearInterval(timer);
+        finish();
         out.innerHTML = '<div class="dim pad8">دریافت نتیجهٔ عملیات بیش از حد طول کشید — وضعیت را دوباره بررسی کنید.</div>';
       }
     }, 1000);

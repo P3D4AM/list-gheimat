@@ -368,6 +368,12 @@ func readElevFileAtomic(path string) ([]byte, error) {
         return b, nil
 }
 
+/* validStartType — مقادیر مجاز نوع شروع سرویس ویندوز (auto|manual|disabled)
+   (مشترک بین API و پرچم خط فرمان helper — مستقل از پلتفرم) */
+func validStartType(s string) bool {
+        return s == "auto" || s == "manual" || s == "disabled"
+}
+
 /* errText — متن خطا یا رشتهٔ خالی */
 func errText(err error) string {
         if err == nil {

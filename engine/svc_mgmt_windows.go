@@ -71,33 +71,47 @@ func serviceStatusInfo() map[string]interface{} {
                 return out /* نصب نیست — عادی است */
         }
         defer windows.CloseServiceHandle(sh)
-        var st windows.SERVICE_STATUS
-        if err := windows.QueryServiceStatus(sh, &st); err != nil {
+        /* (2.1.0 فاز ۲/S3) SERVICE_STATUS_PROCESS به‌جای SERVICE_STATUS:
+           علاوه بر وضعیت، PID و کد خروج فرایند هم خوانده می‌شود. */
+        var sp windows.SERVICE_STATUS_PROCESS
+        needed := uint32(0)
+        if err := windows.QueryServiceStatusEx(sh, windows.SC_STATUS_PROCESS_INFO,
+                (*byte)(unsafe.Pointer(&sp)), uint32(unsafe.Sizeof(sp)), &needed); err != nil {
                 out["error"] = err.Error()
                 return out
         }
         out["installed"] = true
-        switch st.CurrentState {
+        switch sp.CurrentState {
         case windows.SERVICE_RUNNING:
                 out["running"] = true
                 out["state"] = "running"
         case windows.SERVICE_STOPPED:
                 out["running"] = false
                 out["state"] = "stopped"
+                /* اگر سرویس با خطا متوقف شده، کد خروج برای تشخیص نمایش داده می‌شود */
+                if sp.Win32ExitCode != 0 && sp.Win32ExitCode != 0xFFFFFFFF {
+                        out["exitCode"] = int(sp.Win32ExitCode)
+                }
         case windows.SERVICE_START_PENDING:
                 out["running"] = true
                 out["state"] = "start-pending"
         case windows.SERVICE_STOP_PENDING:
                 out["running"] = false
                 out["state"] = "stop-pending"
+        case windows.SERVICE_PAUSE_PENDING, windows.SERVICE_PAUSED, windows.SERVICE_CONTINUE_PENDING:
+                out["running"] = false
+                out["state"] = "paused"
         default:
                 out["running"] = false
-                out["state"] = fmt.Sprintf("state-%d", st.CurrentState)
+                out["state"] = fmt.Sprintf("state-%d", sp.CurrentState)
+        }
+        if sp.ProcessId != 0 {
+                out["pid"] = int(sp.ProcessId)
         }
         /* نوع شروع (خودکار با روشن‌شدن ویندوز؟) — بافر QUERY_SERVICE_CONFIG */
-        var needed uint32
+        var needed2 uint32
         buf := make([]byte, 1024)
-        if err := windows.QueryServiceConfig(sh, (*windows.QUERY_SERVICE_CONFIG)(unsafe.Pointer(&buf[0])), uint32(len(buf)), &needed); err == nil {
+        if err := windows.QueryServiceConfig(sh, (*windows.QUERY_SERVICE_CONFIG)(unsafe.Pointer(&buf[0])), uint32(len(buf)), &needed2); err == nil {
                 cfg := (*windows.QUERY_SERVICE_CONFIG)(unsafe.Pointer(&buf[0]))
                 out["startType"] = map[uint32]string{
                         windows.SERVICE_AUTO_START:   "auto",
@@ -210,28 +224,36 @@ func waitForElevHandle(h windows.Handle, timeout time.Duration) (exitCode uint32
 
 /* ---------- نقطهٔ ورود عملیات سرویس از UI ---------- */
 
-func (a *App) beginServiceOp(action, root string) (string, error) {
+func (a *App) beginServiceOp(action, startType, root string) (string, error) {
         switch action {
-        case "install", "remove", "start", "stop", "restart", "repair":
+        case "install", "remove", "start", "stop", "restart", "repair", "set-startup":
         default:
                 return "", fmt.Errorf("عملیات نامعتبر: %s", action)
+        }
+        if action == "set-startup" {
+                if !validStartType(startType) {
+                        return "", fmt.Errorf("نوع شروع نامعتبر: %s (باید auto/manual/disabled باشد)", startType)
+                }
+                if st := serviceStatusInfo(); st["installed"] != true {
+                        return "", fmt.Errorf("سرویس نصب نیست؛ ابتدا آن را نصب کنید")
+                }
         }
         store, wd := a.elevOpsEnsure()
         rec := store.Create("service", action, elevOpDeadline)
         wd.Arm(rec.ID, elevOpDeadline)
-        go a.runElevServiceOp(store, wd, rec.ID, action, root)
+        go a.runElevServiceOp(store, wd, rec.ID, action, startType, root)
         return rec.ID, nil
 }
 
-func (a *App) runElevServiceOp(store *elevOpsStore, wd *ElevWatchdog, id, action, root string) {
+func (a *App) runElevServiceOp(store *elevOpsStore, wd *ElevWatchdog, id, action, startType, root string) {
         defer wd.Disarm(id)
         exe, exeErr := os.Executable()
 
         /* مسیر A: Elevated و نه سرویس — انجام مستقیم در همین فرایند */
         if isElevated() && !isWindowsService() {
                 store.Transition(id, elevRunning, "", "")
-                opErr := performServiceOp(action, root)
-                a.finalizeElevServiceOp(store, id, action, opErr)
+                opErr := performServiceOp(action, startType, root)
+                a.finalizeElevServiceOp(store, id, action, startType, opErr)
                 return
         }
 
@@ -243,7 +265,7 @@ func (a *App) runElevServiceOp(store *elevOpsStore, wd *ElevWatchdog, id, action
                         store.Transition(id, elevFailed, exeErr.Error(), "")
                         return
                 }
-                cmd := exec.Command(exe, "--service-op", action, "--data", root, "--op-id", id)
+                cmd := exec.Command(exe, serviceHelperArgs(action, startType, root, id)...)
                 cmd.SysProcAttr = hiddenSysProcAttr()
                 if err := cmd.Start(); err != nil {
                         store.Transition(id, elevFailed, err.Error(), "")
@@ -255,7 +277,7 @@ func (a *App) runElevServiceOp(store *elevOpsStore, wd *ElevWatchdog, id, action
                         code = 0
                 }
                 a.finishElevHelperOp(store, id, code, false, func() error {
-                        return verifyServiceAction(action)
+                        return verifyServiceAction(action, startType)
                 })
                 return
         }
@@ -266,7 +288,7 @@ func (a *App) runElevServiceOp(store *elevOpsStore, wd *ElevWatchdog, id, action
                 store.Transition(id, elevFailed, exeErr.Error(), "")
                 return
         }
-        proc, err := shellExecuteRunas(exe, "--service-op", action, "--data", root, "--op-id", id)
+        proc, err := shellExecuteRunas(exe, serviceHelperArgs(action, startType, root, id)...)
         if err != nil {
                 if isUACRefused(err) {
                         store.Transition(id, elevCancelled, "پنجرهٔ تأیید مدیر ویندوز رد شد", "")
@@ -278,19 +300,28 @@ func (a *App) runElevServiceOp(store *elevOpsStore, wd *ElevWatchdog, id, action
         store.Transition(id, elevRunning, "", "")
         code, timedOut := waitForElevHandle(proc, elevOpDeadline)
         a.finishElevHelperOp(store, id, code, timedOut, func() error {
-                return verifyServiceAction(action)
+                return verifyServiceAction(action, startType)
         })
 }
 
+/* serviceHelperArgs — آرگومان‌های helper سرویس؛ start-type فقط برای set-startup */
+func serviceHelperArgs(action, startType, root, id string) []string {
+        args := []string{"--service-op", action, "--data", root, "--op-id", id}
+        if action == "set-startup" && startType != "" {
+                args = append(args, "--start-type", startType)
+        }
+        return args
+}
+
 /* finalizeElevServiceOp — پایان مسیر مستقیم (والد خودش Elevated است) */
-func (a *App) finalizeElevServiceOp(store *elevOpsStore, id, action string, opErr error) {
+func (a *App) finalizeElevServiceOp(store *elevOpsStore, id, action, startType string, opErr error) {
         now := time.Now().UTC().Format(time.RFC3339)
         if opErr != nil {
                 store.AttachResult(id, &elevOpResult{ID: id, OK: false, Error: opErr.Error(), At: now})
                 store.Transition(id, elevFailed, opErr.Error(), "")
                 return
         }
-        if err := verifyServiceAction(action); err != nil {
+        if err := verifyServiceAction(action, startType); err != nil {
                 store.Transition(id, elevFailed, "راستی‌آزمایی پس از عملیات: "+err.Error(), "")
                 return
         }
@@ -303,13 +334,14 @@ func (a *App) finalizeElevServiceOp(store *elevOpsStore, id, action string, opEr
 
 /* verifyServiceAction — پس از عملیات سرویس، وضعیت «واقعی» SCM دوباره
    خوانده می‌شود؛ «موفق» یعنی گذار مورد انتظار روی داده است */
-func verifyServiceAction(action string) error {
+func verifyServiceAction(action, startType string) error {
         /* گذارهای start/stop ممکن است چند صد میلی‌ثانیه طول بکشند */
         deadline := time.Now().Add(5 * time.Second)
         for {
                 st := serviceStatusInfo()
                 installed, _ := st["installed"].(bool)
                 state, _ := st["state"].(string)
+                curStart, _ := st["startType"].(string)
                 switch action {
                 case "install", "repair":
                         if installed {
@@ -327,10 +359,14 @@ func verifyServiceAction(action string) error {
                         if installed && state == "stopped" {
                                 return nil
                         }
+                case "set-startup":
+                        if installed && curStart == startType {
+                                return nil
+                        }
                 }
                 if time.Now().After(deadline) {
-                        return fmt.Errorf("وضعیت SCM پس از عملیات %s مطابق انتظار نیست (installed=%v state=%v)",
-                                action, installed, state)
+                        return fmt.Errorf("وضعیت SCM پس از عملیات %s مطابق انتظار نیست (installed=%v state=%v startType=%v)",
+                                action, installed, state, curStart)
                 }
                 time.Sleep(250 * time.Millisecond)
         }
@@ -411,7 +447,7 @@ func quoteArgs(args []string) []string {
 }
 
 /* performServiceOp — عملیات واقعی روی SCM (نیازمند Elevation) */
-func performServiceOp(action, root string) error {
+func performServiceOp(action, startType, root string) error {
         m, err := mgr.Connect()
         if err != nil {
                 return fmt.Errorf("اتصال به Service Control Manager (نیازمند Administrator): %v", err)
@@ -435,8 +471,41 @@ func performServiceOp(action, root string) error {
         case "repair":
                 _ = serviceRemove(m) /* اگر نبود، بی‌صدا رد می‌شود */
                 return serviceInstall(m, root)
+        case "set-startup":
+                /* (2.1.0 فاز ۲/S2) نوع شروع سرویس — مستقل از اجرا/توقف آن */
+                return serviceSetStartup(m, startType)
         }
         return fmt.Errorf("عملیات ناشناخته: %s", action)
+}
+
+/* serviceSetStartup — تغییر StartType بدون دست‌زدن به بقیهٔ پیکربندی:
+   پیکربندی فعلی خوانده می‌شود، فقط StartType عوض می‌شود و همان کپی
+   بازنویسی می‌شود (توصیهٔ مایکروسافت برای ChangeServiceConfig). */
+func serviceSetStartup(m *mgr.Mgr, startType string) error {
+        if !validStartType(startType) {
+                return fmt.Errorf("نوع شروع نامعتبر: %s", startType)
+        }
+        s, err := m.OpenService(svcName)
+        if err != nil {
+                return fmt.Errorf("سرویس نصب نیست")
+        }
+        defer s.Close()
+        cfg, err := s.Config()
+        if err != nil {
+                return fmt.Errorf("خواندن پیکربندی سرویس: %v", err)
+        }
+        switch startType {
+        case "auto":
+                cfg.StartType = mgr.StartAutomatic
+        case "manual":
+                cfg.StartType = mgr.StartManual
+        case "disabled":
+                cfg.StartType = mgr.StartDisabled
+        }
+        if err := s.UpdateConfig(cfg); err != nil {
+                return fmt.Errorf("تغییر نوع شروع سرویس: %v", err)
+        }
+        return nil
 }
 
 func serviceInstall(m *mgr.Mgr, root string) error {

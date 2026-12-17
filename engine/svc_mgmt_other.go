@@ -25,7 +25,7 @@ func serviceStatusInfo() map[string]interface{} {
 
 /* (2.1.0) ماشین حالت Elevated — در لینوکس عملیات از همان ابتدا صادقانه
    «ناموفق» می‌شود؛ POST همان خطای روشن قدیمی را می‌دهد (بدون requestId) */
-func (a *App) beginServiceOp(action, root string) (string, error) {
+func (a *App) beginServiceOp(action, startType, root string) (string, error) {
         return "", fmt.Errorf("مدیریت سرویس ویندوز فقط در خود ویندوز ممکن است (در لینوکس: systemd).")
 }
 
@@ -67,7 +67,7 @@ func spawnDetachedProcess(exe string, args ...string) error {
 var _ = os.Getenv
 
 /* پرچم‌های Elevated (--service-op / --firewall-op) در لینوکس: پاسخ صادقانه */
-func performServiceOp(action, root string) error {
+func performServiceOp(action, startType, root string) error {
         return fmt.Errorf("مدیریت سرویس ویندوز فقط در خود ویندوز ممکن است.")
 }
 
