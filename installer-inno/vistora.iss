@@ -163,6 +163,9 @@ const
   // (پاسکالِ Inno تابع زمان ندارد؛ مهلت با شمار گام و Sleep ساخته می‌شود)
   SvcStopPolls = 43;   // ۴۳ × ۰٫۷s ≈ ۳۰ ثانیه انتظار توقف سرویس
   LockTries = 10;      // ۱۰ × ۱٫۵s = ۱۵ ثانیه برای آزادشدن قفل فایل
+  // (2.1.2 PHASE 1) Helper Elevated — مهلت انتظار نتیجه از پروتکل elevops
+  HelperResultPolls = 170;  // ۱۷۰ × ۰٫۷s ≈ ۱۲۰ ثانیه انتظار نتیجهٔ Helper
+  SE_ERR_ACCESSDENIED = 5;  // ShellExecuteW: رد پنجرهٔ UAC (یا دسترسی رد شده)
 
 var
   LegacyRoot: String;        // ریشهٔ نصب قدیمی v1.x ('' = موجود نیست)
@@ -176,6 +179,10 @@ var
   // (2.1.1 الحاقیه B) چرخهٔ حیات سرویس
   SvcOurs: Boolean;          // سرویس VISTORAِ همین نصب وجود دارد
   SvcWasRunning: Boolean;    // قبل از نصب فعال بود؟
+  // (2.1.2 PHASE 1) وضعیت سرویس + UAC
+  SvcStartTypeSaved: String;   // نوع شروع سرویس پیش از نصب — هرگز تغییر نمی‌کنیم؛ فقط ثبت
+  SvcStopUacCancelled: Boolean; // کاربر پنجرهٔ UACِ توقف سرویس را لغو کرد
+  SvcHelperExeOverride: String; // در حالت حذف‌کننده: EXE نصب‌شده (آرشیو نصب در دسترس نیست)
   // (2.1.1) پشتیبان/Rollback
   ExeBackupPath: String;     // EXE قبلی که با تغییرنام کنار گذاشتیم
   DataBackupDir: String;     // پشتیبان ایمن DB+تنظیمات همین ارتقا
@@ -392,21 +399,168 @@ begin
     Result := Pos(' ' + stateWord, outp) > 0;
 end;
 
-{ توقف سرویس از طریق SCM + انتظار قطعی با مهلت — Kill کورکورانه ممنوع }
+{ ---------- (2.1.2 PHASE 1) UAC کنترل‌شده — Helper = خودِ EXE محصول ---------- }
+
+{ اجرای برنامه با فعل runas (پنجرهٔ واقعی UAC). خروجی‌های <= ۳۲ خطا هستند؛
+  مقدار ۵ (SE_ERR_ACCESSDENIED) = رد پنجرهٔ UAC توسط کاربر.
+  (پاسکال Inno امضای پایدار: HWND/رشته‌ها را خودش تبدیل می‌کند) }
+function ShellExecuteWForElev(hwnd: Longint; lpOperation: String; lpFile: String;
+  lpParameters: String; lpDirectory: String; nShowCmd: Integer): Longint;
+  external 'ShellExecuteW@shell32.dll stdcall';
+
+{ آیا فرایند نصاب از قبل Elevated است؟ («net session» فقط در زمینهٔ Elevated
+  موفق است؛ بدون هیچ عارضه‌ای سطح دسترسی را می‌سنجد — تشخیص سطح دسترسی) }
+function SetupIsElevated(): Boolean;
+var
+  outp: String;
+begin
+  Result := ExecCapture('net.exe', 'session', outp);
+end;
+
+{ نوع شروع سرویس از رجیستری (مستقل از زبان ویندوز: reg.exe مقدار عددی
+  می‌دهد) — فقط برای ثبت در گزارش؛ نصاب هرگز StartType را تغییر نمی‌دهد }
+function ServiceStartTypeFromReg(): String;
+var
+  outp, v: String;
+  p: Integer;
+begin
+  Result := '';
+  if not ExecCapture('reg.exe',
+    'query HKLM\SYSTEM\CurrentControlSet\Services\' + SvcName + ' /v Start', outp) then
+    Exit;
+  p := Pos('0x', outp);
+  if p <= 0 then Exit;
+  v := Copy(outp, p, 3);
+  if v = '0x2' then Result := 'auto'
+  else if v = '0x3' then Result := 'manual'
+  else if v = '0x4' then Result := 'disabled'
+  else if v = '0x1' then Result := 'system'
+  else if v = '0x0' then Result := 'boot';
+end;
+
+{ اجرای Helper Elevated (خودِ EXE محصول — پیلود نسخهٔ جدید، استخراج‌شده در
+  پوشهٔ موقت نصب) و خواندن نتیجه از پروتکل elevops موتور (نوشتن اتمیک در
+  <Data>\settings\elevops\<id>.result.json). قرارداد Helper:
+  «فقط مدیریت سرویس، نه فرمان دلخواه» + اعتبارسنجی ImagePath داخل خود موتور.
+  خروجی:
+    ''                    موفق (راستی‌آزمایی داخل Helper انجام شده)
+    'UAC_CANCELLED'       کاربر پنجرهٔ UAC را لغو کرد
+    'HELPER_TIMEOUT'      نتیجه در مهلت نرسید
+    'HELPER_FAILED: …'    خطای عملیات (پیام موتور)
+    'HELPER_LAUNCH_FAILED_n'  اجرای Helper ممکن نشد
+    'HELPER_EXTRACT_FAILED'   استخراج پیلود به پوشهٔ موقت شکست خورد }
+function RunElevatedServiceOp(action, dataRoot: String): String;
+var
+  h: Longint;
+  opID, resFile, body, errText, exe: String;
+  tries, i, p1, p2: Integer;
+  lines: TArrayOfString;
+begin
+  Result := '';
+  { EXE Helper: در نصاب، پیلود نسخهٔ جدید در پوشهٔ موقت؛ در
+    حذف‌کننده، EXE نصب‌شده (استخراج موقت در حالت حذف معنا ندارد) }
+  if SvcHelperExeOverride <> '' then
+    exe := SvcHelperExeOverride
+  else begin
+    exe := ExpandConstant('{tmp}\VISTORA.exe');
+    try
+      ExtractTemporaryFile('VISTORA.exe');
+    except
+      Result := 'HELPER_EXTRACT_FAILED';
+      Exit;
+    end;
+  end;
+  ExecSeq := ExecSeq + 1;
+  opID := 'setup-' + Copy(GetMD5OfString(ParamStr(0) + '#' + action + '#' + IntToStr(ExecSeq)), 1, 12);
+  resFile := AddBackslash(dataRoot) + 'settings\elevops\' + opID + '.result.json';
+  DeleteFile(resFile); { نتیجهٔ کهنه با همان شناسه نباید خوانده شود }
+  LogStep('Helper Elevated: --service-op ' + action + ' [UAC-HELPER id=' + opID + ']');
+  h := ShellExecuteWForElev(0, 'runas', exe,
+    '--service-op ' + action + ' --data "' + dataRoot + '" --op-id ' + opID,
+    ExpandConstant('{tmp}'), SW_HIDE);
+  if h <= 32 then begin
+    if h = SE_ERR_ACCESSDENIED then
+      Result := 'UAC_CANCELLED'
+    else
+      Result := 'HELPER_LAUNCH_FAILED_' + IntToStr(h);
+    Exit;
+  end;
+  { نظرسنجی فایل نتیجه (Helper پس از اتمام واقعی عملیات می‌نویسد) }
+  for tries := 1 to HelperResultPolls do begin
+    Sleep(700);
+    if FileExists(resFile) then begin
+      body := '';
+      if LoadStringsFromFile(resFile, lines) then
+        for i := 0 to GetArrayLength(lines) - 1 do
+          body := body + lines[i];
+      LogStep('Helper Elevated: نتیجه=' + body);
+      if Pos('"ok":true', body) > 0 then Exit;
+      errText := '';
+      p1 := Pos('"error":"', body);
+      if p1 > 0 then begin
+        errText := Copy(body, p1 + 9, Length(body));
+        p2 := Pos('"', errText);
+        if p2 > 0 then errText := Copy(errText, 1, p2 - 1);
+      end;
+      if errText = '' then errText := body;
+      Result := 'HELPER_FAILED: ' + errText;
+      Exit;
+    end;
+  end;
+  Result := 'HELPER_TIMEOUT';
+end;
+
+{ ---------- (2.1.2 PHASE 1) توقف ایمن ۹-گامی سرویس ----------
+  ۱) وجود سرویس از sc query              ۲) مالکیت: ImagePath داخل ریشهٔ نصب
+  ۳) ثبت وضعیت (WasRunning + StartType)
+  ۴) مسیر سریع: از قبل STOPPED
+  ۵) تلاش SCM در زمینهٔ کاربر (sc.exe stop)
+  ۶) پایش STOP_PENDING/STOPPED تا مهلت (~۳۰ ثانیه)
+  ۷) نرسید → Helper Elevated با UAC کنترل‌شده (خودِ EXE محصول؛ فقط سرویس)
+  ۸) لغو UAC → لغو کل نصب؛ هیچ فایلی تغییر نکرده است
+  ۹) تأیید نهایی STOPPED — وگرنه نصب شروع نمی‌شود (بدون Kill کورکورانه) }
 function StopServiceGracefully(): Boolean;
 var
   tries: Integer;
+  r: String;
 begin
-  Result := not ServiceStateIs('STOPPED');
-  if not Result then Exit; // از قبل متوقف است
-  LogStep('توقف سرویس از طریق Service Control Manager… [SVC-STOP]');
+  Result := False;
+  SvcStopUacCancelled := False;
+  { ۴) مسیر سریع — سرویس از قبل متوقف است }
+  if ServiceStateIs('STOPPED') then begin
+    Result := True;
+    Exit;
+  end;
+  { ۵) تلاش در زمینهٔ کاربر — تصمیم با وضعیت واقعی SCM است، نه پیام sc }
+  LogStep('توقف سرویس از طریق SCM در زمینهٔ کاربر [SVC-STOP]');
   RunHidden('sc.exe', 'stop ' + SvcName, False);
+  { ۶) پایش توقف }
   for tries := 1 to SvcStopPolls do begin
     Sleep(700);
-    if ServiceStateIs('STOPPED') then begin Result := True; LogStep('سرویس متوقف شد (SCM) [SVC-STOPPED]'); exit; end;
+    if ServiceStateIs('STOPPED') then begin
+      Result := True;
+      LogStep('سرویس متوقف شد (SCM) [SVC-STOPPED]');
+      Exit;
+    end;
     if not ServiceStateIs('STOP_PENDING') then break; // وضعیت عوض شد
   end;
-  Result := False;
+  { ۷) توقف با دسترسی کاربر نرسید — برای کاربر استاندارد یعنی Access Denied
+     (DACL پیش‌فرض سرویس فقط به Administrators اجازهٔ توقف می‌دهد) →
+     Helper Elevated: فقط همین عملیات سرویس، با پنجرهٔ UAC واقعی }
+  LogStep('توقف در زمینهٔ کاربر نرسید → Helper Elevated (UAC) [SVC-UAC]');
+  r := RunElevatedServiceOp('stop-setup', AppDataRoot());
+  if r = '' then begin
+    { ۹) راستی‌آزمایی مستقل نصاب }
+    if ServiceStateIs('STOPPED') then begin
+      Result := True;
+      LogStep('سرویس با Helper Elevated متوقف شد [SVC-STOPPED-ELEV]');
+    end
+    else
+      LogStep('هشدار: Helper موفق شد ولی وضعیت هنوز STOPPED نیست');
+    Exit;
+  end;
+  if r = 'UAC_CANCELLED' then SvcStopUacCancelled := True;
+  LogStep('Helper Elevated نتیجه داد: ' + r);
 end;
 
 { آیا سرویس VISTORA «متعلق به همین نصب» است؟ نام تنها کافی نیست —
@@ -430,6 +584,10 @@ begin
   if not SvcOurs then Exit;
   SvcWasRunning := ServiceStateIs('RUNNING') or ServiceStateIs('STOP_PENDING');
   if SvcWasRunning then LogStep('سرویس: WasRunning=1') else LogStep('سرویس: WasRunning=0');
+  { (2.1.2 PHASE 1) ثبت وضعیت سرویس پیش از نصب — بازیابی پس از نصب فقط
+    «اگر فعال بود شروع شود» است؛ StartType هرگز تغییر نمی‌کند (فقط ثبت) }
+  SvcStartTypeSaved := ServiceStartTypeFromReg();
+  if SvcStartTypeSaved <> '' then LogStep('سرویس: StartType=' + SvcStartTypeSaved + ' (ثبت — بدون تغییر)');
   { نوع شروع سرویس از sc qc خوانده می‌شود (پاسکال Inno تابع خواندن DWORD
     از رجیستری ندارد؛ ما Startup Type را هرگز تغییر نمی‌دهیم — فقط ثبت لاگ) }
   if ExecCapture('sc.exe', 'qc ' + SvcName, qcOut) then
@@ -519,6 +677,11 @@ begin
   if LogLines = nil then LogLines := TStringList.Create();
 
   LogStep('=== VISTORA Setup {#VistoraVer} — شروع ===');
+  { (2.1.2 PHASE 1) تشخیص سطح دسترسی نصاب — ثبت برای شفافیت و تشخیص مسیر }
+  if SetupIsElevated() then
+    LogStep('زمینهٔ نصاب: Elevated (دسترسی مدیر)')
+  else
+    LogStep('زمینهٔ نصاب: کاربر عادی — عملیات سرویس در صورت نیاز با UAC انجام می‌شود');
   DetectInstallState();
   if PrevDetected then
     LogStep('وضعیت نصب: ' + InstallKind + ' (نسخهٔ نصب‌شده: ' + PrevVersion + ')')
@@ -532,11 +695,19 @@ begin
       if ServiceStateIs('STOPPED') then
         LogStep('سرویس در مهلت متوقف شد')
       else begin
-        Result := 'سرویس ویندوز VISTORA در مهلت ' + IntToStr(SvcStopPolls * 7 div 10) +
-          ' ثانیه متوقف نشد.' + #13#10 +
-          'برای حفاظت از دیتابیس و فایل‌ها، نصب شروع نمی‌شود.' + #13#10 +
-          'سرویس را از services.msc (سرویس VISTORA Server) دستی متوقف کنید و دوباره تلاش کنید.';
-        LogStep('خطا: توقف سرویس ناموفق — نصب لغو شد');
+        if SvcStopUacCancelled then begin
+          Result := 'پنجرهٔ تأیید مدیر (UAC) لغو شد.' + #13#10 +
+            'برای حفاظت از دیتابیس و فایل‌ها، نصب شروع نمی‌شود و هیچ فایلی تغییر نکرده است.' + #13#10 +
+            'دوباره تلاش کنید و پنجرهٔ تأیید را بپذیرید، یا سرویس VISTORA را از services.msc دستی متوقف کنید.';
+          LogStep('خطا: لغو UAC توقف سرویس — نصب بدون هیچ تغییری لغو شد [UAC-CANCELLED]');
+        end
+        else begin
+          Result := 'سرویس ویندوز VISTORA در مهلت ' + IntToStr(SvcStopPolls * 7 div 10) +
+            ' ثانیه متوقف نشد.' + #13#10 +
+            'برای حفاظت از دیتابیس و فایل‌ها، نصب شروع نمی‌شود.' + #13#10 +
+            'سرویس را از services.msc (سرویس VISTORA Server) دستی متوقف کنید و دوباره تلاش کنید.';
+          LogStep('خطا: توقف سرویس ناموفق — نصب لغو شد');
+        end;
         Exit;
       end;
     end;
@@ -613,7 +784,7 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   rc, tries: Integer;
-  exe, appData: String;
+  exe, appData, r: String;
   restartOK: Boolean;
 begin
   if CurStep = ssInstall then begin
@@ -696,6 +867,19 @@ begin
       if ServiceStateIs('RUNNING') then begin restartOK := True; break; end;
       if ServiceStateIs('STOPPED') then break;
     end;
+    { (2.1.2 PHASE 1) راه‌اندازی با دسترسی کاربر شکست خورد (کاربر استاندارد:
+      Access Denied) → همان Helper Elevated؛ لغو UAC این‌جا «حذف نصب» نمی‌کند —
+      نصب سالم است؛ فقط گزارش صریح (شکست راه‌اندازی جدا از موفقیت نصب) }
+    if not restartOK then begin
+      LogStep('راه‌اندازی با دسترسی کاربر نرسید → Helper Elevated (UAC) [SVC-UAC-START]');
+      r := RunElevatedServiceOp('start-setup', appData);
+      if r = '' then begin
+        restartOK := True;
+        LogStep('سرویس با Helper Elevated راه‌اندازی مجدد شد [SVC-RESTART-ELEV]');
+      end
+      else
+        LogStep('هشدار: Helper Elevated راه‌اندازی ناموفق بود: ' + r + ' [SVC-RESTART-FAILED]');
+    end;
     if restartOK then
       LogStep('سرویس پس از نصب مجدداً راه‌اندازی شد [SVC-RESTART]')
     else begin
@@ -771,9 +955,32 @@ begin
   if CurUninstallStep = usUninstall then
   begin
     // سرویس: اگر متعلق به همین مسیر است و فعال است → توقف SCM
+    // (2.1.2 PHASE 1) همان توقف ۹-گامی؛ برای کاربر استاندارد در صورت لزوم
+    // پنجرهٔ UAC می‌آید؛ شکست توقف = لغو حذف (به‌جای حذف نیمه‌کاره).
+    // در Silent (اتوماسیون/مهاجرت) فقط لاگ — رفتار 2.1.1 حفظ شده است.
+    { در حالت حذف‌کننده، Helper = EXE نصب‌شده (پیش از حذف فایل‌ها) }
+    SvcHelperExeOverride := ExpandConstant('{app}\VISTORA\VISTORA.exe');
     DetectServiceState();
-    if SvcOurs and SvcWasRunning then
-      StopServiceGracefully();
+    if SvcOurs and SvcWasRunning then begin
+      if not StopServiceGracefully() then begin
+        if ServiceStateIs('STOPPED') then
+          LogStep('حذف: سرویس در مهلت متوقف شد')
+        else if UninstallSilent() then
+          LogStep('حذف Silent: توقف سرویس نرسید — ادامهٔ حذف (فایل قفل‌شده ممکن است به تعویق بیفتد)')
+        else begin
+          if SvcStopUacCancelled then
+            MsgBox('پنجرهٔ تأیید مدیر (UAC) لغو شد.' + #13#10 +
+              'برای حفاظت از داده‌ها، حذف برنامه لغو شد و هیچ فایلی تغییر نکرده است.' + #13#10 +
+              'سرویس VISTORA را از services.msc دستی متوقف کنید و دوباره تلاش کنید.', mbError, MB_OK)
+          else
+            MsgBox('سرویس VISTORA در مهلت متوقف نشد.' + #13#10 +
+              'برای جلوگیری از حذف نیمه‌کاره، حذف لغو شد.' + #13#10 +
+              'سرویس را از services.msc دستی متوقف کنید و دوباره تلاش کنید.', mbError, MB_OK);
+          LogStep('حذف: توقف سرویس ناموفق — حذف لغو شد');
+          Abort;
+        end;
+      end;
+    end;
     exe := ExpandConstant('{app}\VISTORA\VISTORA.exe');
     appData := AppDataRoot();
     StopEngineOn(exe, appData);

@@ -1,0 +1,114 @@
+// svcpath.go — (مأموریت 2.1.2 PHASE 1) اعتبارسنجی مالکیت سرویس از روی ImagePath
+//
+// زمینه: نصاب Inno با PrivilegesRequired=lowest اجرا می‌شود؛ برای توقف/
+// راه‌اندازی سرویس ویندوز به‌عنوان کاربر استاندارد، همان EXE محصول
+// («Helper امضاشدنی» — پیلود نصاب) با فعل runas اجرا می‌شود
+// (--service-op stop-setup / start-setup). اصل «فقط مدیریت سرویس، نه فرمان
+// دلخواه» علاوه بر فهرست سفید فعل‌ها، به اعتبارسنجی هدف هم نیاز دارد:
+// سرویسِ VISTORA فقط وقتی دست می‌خورد که واقعاً متعلق به همین نصب باشد —
+// یعنی EXE سرویس داخل ریشهٔ برنامه و پارامتر --data آن با Data همین
+// نصب یکی باشد. این فایل مستقل از سیستم‌عامل است تا روی لینوکس هم
+// واحد-تست شود؛ فراخوانندهٔ آن svc_mgmt_windows.go است.
+package main
+
+import (
+	"fmt"
+	"strings"
+)
+
+/*
+splitCmdLine — توکن‌بندی خط فرمان ویندوز (پشتیبانی از "..." و بدون ”)
+
+	شکل سادهٔ قواعد CommandLineToArgvW برای ImagePath سرویس کافی است:
+	درون گیومه فاصله معنا ندارد؛ گیومهٔ تکی حذف می‌شود.
+*/
+func splitCmdLine(s string) []string {
+	var toks []string
+	i := 0
+	for i < len(s) {
+		for i < len(s) && (s[i] == ' ' || s[i] == '\t') {
+			i++
+		}
+		if i >= len(s) {
+			break
+		}
+		var b strings.Builder
+		inQuote := false
+		for i < len(s) {
+			c := s[i]
+			if c == '"' {
+				inQuote = !inQuote
+				i++
+				continue
+			}
+			if (c == ' ' || c == '\t') && !inQuote {
+				break
+			}
+			b.WriteByte(c)
+			i++
+		}
+		if b.Len() > 0 {
+			toks = append(toks, b.String())
+		}
+	}
+	return toks
+}
+
+/*
+normWinPath — نرمال‌سازی مسیر ویندوز برای مقایسهٔ مستقل از OS:
+
+	\ → / ، حروف کوچک، بدون اسلش انتهایی (مقایسهٔ «C:\A\B» و «c:/a/b»)
+*/
+func normWinPath(p string) string {
+	p = strings.ReplaceAll(p, `\`, "/")
+	p = strings.ToLower(p)
+	for len(p) > 1 && strings.HasSuffix(p, "/") {
+		p = p[:len(p)-1]
+	}
+	return p
+}
+
+/*
+binPathOwnedByRoot — اثبات مالکیت سرویس به یک نصب مشخص.
+
+	bin = ImagePath سرویس (مثل «C:\…\VISTORA\VISTORA.exe --server --data C:\…\Data»)،
+	appRoot = ریشهٔ نصب (پوشهٔ VISTORA شامل EXE)، root = پوشهٔ Data همین نصب.
+	خطا یعنی «این سرویس متعلق به این نصب نیست» → عملیات رد می‌شود.
+*/
+func binPathOwnedByRoot(bin, appRoot, root string) error {
+	if strings.TrimSpace(bin) == "" {
+		return fmt.Errorf("ImagePath سرویس خالی است")
+	}
+	toks := splitCmdLine(bin)
+	if len(toks) == 0 {
+		return fmt.Errorf("ImagePath سرویس ناقص است: %s", bin)
+	}
+	exe := toks[0]
+	appLow := normWinPath(appRoot) + "/"
+	if !strings.HasPrefix(normWinPath(exe), appLow) {
+		return fmt.Errorf("سرویس VISTORA متعلق به این نصب نیست — فایل اجرایی سرویس بیرون از ریشهٔ نصب است (ImagePath: %s)", bin)
+	}
+	for i := 1; i+1 < len(toks); i++ {
+		if strings.EqualFold(toks[i], "--data") {
+			if normWinPath(toks[i+1]) != normWinPath(root) {
+				return fmt.Errorf("سرویس VISTORA متعلق به این نصب نیست — مسیر Data سرویس با Data این نصب یکی نیست (ImagePath: %s)", bin)
+			}
+			return nil
+		}
+	}
+	return fmt.Errorf("در ImagePath سرویس مسیر Data مشخص نیست (ImagePath: %s)", bin)
+}
+
+/*
+svcSetupHelperActions — فعل‌های مجاز Helper نصاب (فهرست سفید؛ هر فعل
+
+	دیگر با پیام صریح رد می‌شود — «نه فرمان دلخواه»)
+*/
+var svcSetupHelperActions = map[string]bool{
+	"stop-setup":  true,
+	"start-setup": true,
+}
+
+func isSvcSetupHelperAction(action string) bool {
+	return svcSetupHelperActions[action]
+}

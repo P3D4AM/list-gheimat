@@ -351,11 +351,11 @@ func verifyServiceAction(action, startType string) error {
                         if !installed {
                                 return nil
                         }
-                case "start", "restart":
+                case "start", "restart", "start-setup":
                         if installed && state == "running" {
                                 return nil
                         }
-                case "stop":
+                case "stop", "stop-setup":
                         if installed && state == "stopped" {
                                 return nil
                         }
@@ -474,8 +474,90 @@ func performServiceOp(action, startType, root string) error {
         case "set-startup":
                 /* (2.1.0 فاز ۲/S2) نوع شروع سرویس — مستقل از اجرا/توقف آن */
                 return serviceSetStartup(m, startType)
+        case "stop-setup", "start-setup":
+                /* (2.1.2 PHASE 1) فعل‌های Helper نصاب — فقط برای همین نصب
+                   (اعتبارسنجی مالکیت ImagePath داخل خود عملیات) */
+                return serviceSetupOp(m, action, root)
         }
         return fmt.Errorf("عملیات ناشناخته: %s", action)
+}
+
+/* ---------- (2.1.2 PHASE 1) فعل‌های Helper نصاب — stop-setup / start-setup ----------
+
+نصاب Inno با PrivilegesRequired=lowest اجرا می‌شود؛ «sc.exe stop/start»
+برای کاربر استاندارد با Access Denied شکست می‌خورد (DACL پیش‌فرض سرویس
+فقط به Administrators اجازهٔ SERVICE_STOP/SERVICE_START می‌دهد). راه‌حل
+با کمترین تغییر معماری: نصاب همان EXE محصول (پیلود نسخهٔ جدید، در {tmp})
+با فعل runas اجرا می‌کند و نتیجه را از پروتکل elevops
+(settings/elevops/<id>.result.json) می‌خواند. این EXE پس از امضای محصول،
+Helper امضاشده است و پنجرهٔ UAC ناشر معتبر را نشان می‌دهد.
+
+دو اصل قرارداد:
+  • «فقط مدیریت سرویس» — فعل از فهرست سفید (svcSetupHelperActions)؛
+    خروجی، فقط وضعیت سرویس همین نصب را تغییر می‌دهد.
+  • «اعتبارسنجی هدف» — پیش از هر کار، ImagePath سرویس باید متعلق به
+    همین ریشهٔ نصب/دیتا باشد (binPathOwnedByRoot). */
+
+func serviceSetupOp(m *mgr.Mgr, action, root string) error {
+        if !isSvcSetupHelperAction(action) {
+                return fmt.Errorf("فعل Helper نصاب مجاز نیست: %s", action)
+        }
+        s, err := m.OpenService(svcName)
+        if err != nil {
+                return fmt.Errorf("سرویس VISTORA نصب نیست")
+        }
+        defer s.Close()
+        appRoot := filepath.Dir(strings.TrimRight(root, `\`))
+        if err := binPathOwnedByRoot(serviceBinPath(s), appRoot, root); err != nil {
+                return err
+        }
+        switch action {
+        case "stop-setup":
+                if q, err := s.Query(); err == nil && q.State == svc.Stopped {
+                        return nil /* از قبل متوقف است — موفق */
+                }
+                if _, err := s.Control(svc.Stop); err != nil {
+                        return fmt.Errorf("ارسال دستور توقف به SCM: %v", err)
+                }
+                /* مهلت بلندتر از توقف از UI: نصاب مسیر بحرانی است و سرویس
+                   بزرگ ممکن است روی دیتابیس سنگین، چند ده ثانیه در
+                   STOP_PENDING بماند (هم‌ارز SvcStopPolls نصاب: ۴۳×۰٫۷s) */
+                deadline := time.Now().Add(35 * time.Second)
+                for time.Now().Before(deadline) {
+                        if q, err := s.Query(); err == nil && q.State == svc.Stopped {
+                                return nil
+                        }
+                        time.Sleep(500 * time.Millisecond)
+                }
+                return fmt.Errorf("سرویس در مهلت ۳۵ ثانیه متوقف نشد")
+        case "start-setup":
+                if q, err := s.Query(); err == nil && q.State == svc.Running {
+                        return nil
+                }
+                if err := s.Start(); err != nil {
+                        return fmt.Errorf("شروع سرویس: %v", err)
+                }
+                /* انتظار واقعی برای RUNNING — START_PENDING مسابقه می‌سازد
+                   (درس 2.1.1: انتظار واقعی پس از sc start) */
+                deadline := time.Now().Add(20 * time.Second)
+                for time.Now().Before(deadline) {
+                        if q, err := s.Query(); err == nil && q.State == svc.Running {
+                                return nil
+                        }
+                        time.Sleep(500 * time.Millisecond)
+                }
+                return fmt.Errorf("سرویس در مهلت ۲۰ ثانیه RUNNING نشد")
+        }
+        return fmt.Errorf("فعل ناشناخته: %s", action)
+}
+
+/* serviceBinPath — ImagePath سرویس بدون تغییر وضعیت آن */
+func serviceBinPath(s *mgr.Service) string {
+        cfg, err := s.Config()
+        if err != nil {
+                return ""
+        }
+        return cfg.BinaryPathName
 }
 
 /* serviceSetStartup — تغییر StartType بدون دست‌زدن به بقیهٔ پیکربندی:

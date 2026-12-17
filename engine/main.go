@@ -235,7 +235,7 @@ func main() {
                 serverGuiFlg = flag.Bool("server-gui", false, "اجرای سرور همراه با ترِی و بازکردن مرورگر (مسیر اصلی کاربر — مأموریت GUI)")
                 setupFlg     = flag.Bool("setup-server", false, "تولید توکن یک‌بارمصرف ساخت اولین مدیر کل (فقط تا وقتی مدیر کلی وجود ندارد)")
                 servePortFlg = flag.Int("server-port", 0, "بازنویسی پورت سرور (درونی/تست)")
-                serviceOpFlg = flag.String("service-op", "", "درونی/Elevated: عملیات سرویس ویندوز (install|remove|start|stop|restart|repair)")
+                serviceOpFlg = flag.String("service-op", "", "درونی/Elevated: عملیات سرویس ویندوز (install|remove|start|stop|restart|repair|set-startup|stop-setup|start-setup — دو فعل آخر مخصوص Helper نصاب)")
                 fwOpFlg      = flag.String("firewall-op", "", "درونی/Elevated: عملیات قاعدهٔ فایروال ویندوز (add|remove)")
                 opIDFlg      = flag.String("op-id", "", "درونی/Elevated: شناسهٔ درخواست برای نوشتن فایل نتیجه (settings/elevops/<id>.result.json)")
                 svcStartFlg  = flag.String("start-type", "", "درونی/Elevated: نوع شروع سرویس برای --service-op set-startup (auto|manual|disabled)")
