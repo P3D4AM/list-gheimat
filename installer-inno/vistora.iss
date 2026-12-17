@@ -454,7 +454,7 @@ end;
 { پشتیبان ایمن دیتابیس + تنظیمات (نه تصاویر — حجم)؛ فقط ۲ نسخهٔ آخر نگه می‌ماند }
 procedure SafetyBackupData();
 var
-  ts, dst, old, appd: String;
+  dst, old, appd: String;
   sr: TFindRec;
   dirs: TStringList;
   i, n: Integer;
@@ -465,9 +465,14 @@ begin
     LogStep('[SBD:0] بدون Data واقعی — رد شد');
     Exit;
   end;
-  ts := GetDateTimeString('yyyymmdd-hhnnss', '-', '');
-  LogStep('[SBD:1] ts=' + ts);
-  appd := ExpandConstant('{localappdata}') + '\VISTORA-Backups\' + ts;
+  { نام یکتای پشتیبان با شمارنده (بدون GetDateTimeString — در Inno 6.7
+    با Type Mismatch زمان‌اجرا شکست می‌خورد؛ این مسیر فقط Pos/DirExists است) }
+  appd := ExpandConstant('{localappdata}') + '\VISTORA-Backups\backup';
+  n := 1;
+  while DirExists(appd + '-' + IntToStr(n)) do
+    n := n + 1;
+  appd := appd + '-' + IntToStr(n);
+  LogStep('[SBD:1] dir=' + appd);
   dst := appd + '\Data';
   dbok := RobocopyTree(ExpandConstant('{app}') + '\Data\database', dst + '\database');
   if dbok then LogStep('[SBD:2] database robocopy=OK') else LogStep('[SBD:2] database robocopy=FAILED');
