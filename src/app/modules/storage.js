@@ -193,15 +193,29 @@ var LGStore = (function (g) {
    * هر ۴ ثانیه /api/health؛ دو شکست پی‌درپی → «قطع»، موفقیت → «وصل».
    * گذار وضعیت به onChange(status, info) گزارش می‌شود؛ UI نوار «در حال اتصال
    * مجدد» را نشان می‌دهد و با برگشتن موتور (کرش/ریکاوری) خودکار ادامه می‌دهد —
-   * بدون بازکردن دوبارهٔ EXE. */
+   * بدون بازکردن دوبارهٔ EXE.
+   * (2.1.1 فاز ۵ — رفع باگ) پشتیبانی از «چند شنونده»: در حالت سرور دو
+   * مصرف‌کننده (نوار قطع موتور + پایشگر دادهٔ مشترک) وجود دارد؛ پیاده‌سازی
+   * قبلی فقط یک فراخوان را نگه می‌داشت و گذار وضعیت به شنوندهٔ دیگر نمی‌رسید —
+   * یعنی نوار قطعی گاهی هرگز نمایش داده نمی‌شد و ذخیرهٔ معلق (flushPendingSave)
+   * با برگشت موتور ادامه پیدا نمی‌کرد. */
   st.engineStatus = 'connected';
+  var engineListeners = [];
   st.watchEngine = function (onChange) {
     if (st.mode !== 'engine') return;
+    engineListeners.push(onChange);
+    ensureEnginePoll();
+  };
+  var enginePollTimer = null;
+  function ensureEnginePoll() {
+    if (enginePollTimer || st.mode !== 'engine') return;
     var fails = 0;
     var report = function (status, info) {
       if (st.engineStatus === status) return;
       st.engineStatus = status;
-      try { onChange(status, info || null); } catch (e) { }
+      engineListeners.forEach(function (cb) {
+        try { cb(status, info || null); } catch (e) { }
+      });
     };
     var poll = function () {
       api('GET', 'api/health').then(function (info) {
@@ -216,7 +230,7 @@ var LGStore = (function (g) {
       });
     };
     poll();
-    setInterval(poll, 4000);
+    enginePollTimer = setInterval(poll, 4000);
     /* برگشت از خواب/فوکوس/شبکه: بلافاصله چک کن */
     g.addEventListener('focus', poll);
     g.addEventListener('online', poll);
