@@ -608,12 +608,9 @@ func (a *App) adminCreateRole(w http.ResponseWriter, r *http.Request, u *Session
 func (a *App) adminUpdateRole(id string) func(w http.ResponseWriter, r *http.Request, u *SessionUser) {
         return func(w http.ResponseWriter, r *http.Request, u *SessionUser) {
                 var isSystem bool
-                if err := a.Store.db.QueryRow("SELECT is_system FROM roles WHERE id=?", id).Scan(&isSystem); err != nil {
+                var curName string
+                if err := a.Store.db.QueryRow("SELECT is_system,name FROM roles WHERE id=?", id).Scan(&isSystem, &curName); err != nil {
                         writeErr(w, 404, "نقش پیدا نشد")
-                        return
-                }
-                if id == roleSuperAdmin {
-                        writeErr(w, 403, "مجوزهای مدیر کل قابل تغییر نیست.")
                         return
                 }
                 body, _ := readBody(r, 32768)
@@ -626,14 +623,17 @@ func (a *App) adminUpdateRole(id string) func(w http.ResponseWriter, r *http.Req
                         writeErr(w, 400, "درخواست نامعتبر")
                         return
                 }
+                /* (2.1.0 فاز ۳/R1) نام و توضیح «همهٔ» نقش‌ها — از جمله مدیر کل و
+                   نقش‌های سیستمی — قابل تغییر است؛ قدرت مدیر کل به id نقش گره
+                   خورده نه به نامش، پس تغییرنام هیچ خطری ندارد. مجوزهای مدیر
+                   کل عمداً تغییرناپذیر می‌ماند (کل سیستم مبتنی بر آن است). */
+                if p.Permissions != nil && id == roleSuperAdmin {
+                        writeErr(w, 403, "مجوزهای مدیر کل کامل و غیرقابل محدودسازی است؛ فقط نام و توضیح این نقش قابل تغییر است.")
+                        return
+                }
                 ip, _ := clientMeta(r)
-                /* (مأموریت GUI ۴.۲) ویرایش نام نقش غیرسیستمی — در همان تراکنش مجوزها */
                 if p.Name != nil {
                         name := trimSpaces(*p.Name)
-                        if isSystem {
-                                writeErr(w, 403, "نام نقش‌های سیستمی قابل تغییر نیست.")
-                                return
-                        }
                         if name == "" || len(name) > 40 {
                                 writeErr(w, 400, "نام نقش لازم است (حداکثر ۴۰ نویسه).")
                                 return
@@ -644,9 +644,6 @@ func (a *App) adminUpdateRole(id string) func(w http.ResponseWriter, r *http.Req
                                 return
                         }
                 }
-                /* (مأموریت ۶.۵) تغییر مجوزهای نقش تراکنشی است: حذف قدیم‌ها و
-                   درج جدیدها در «یک تراکنش»؛ شکست هر درج → Rollback کامل و
-                   گزارش خطا؛ بی‌اعتبارکردن نشست‌ها پس از commit موفق. */
                 if p.Description != nil {
                         if _, err := a.Store.db.Exec("UPDATE roles SET description=? WHERE id=?", *p.Description, id); err != nil {
                                 a.Store.audit(u.ID, u.Username, "role.update", "role", id, ip, "failed", "description: "+err.Error())
@@ -654,6 +651,9 @@ func (a *App) adminUpdateRole(id string) func(w http.ResponseWriter, r *http.Req
                                 return
                         }
                 }
+                /* (مأموریت ۶.۵) تغییر مجوزهای نقش تراکنشی است: حذف قدیم‌ها و
+                   درج جدیدها در «یک تراکنش»؛ شکست هر درج → Rollback کامل و
+                   گزارش خطا؛ بی‌اعتبارکردن نشست‌ها پس از commit موفق. */
                 if p.Permissions != nil {
                         tx, err := a.Store.db.Begin()
                         if err != nil {
@@ -687,7 +687,20 @@ func (a *App) adminUpdateRole(id string) func(w http.ResponseWriter, r *http.Req
                                 a.Logf("هشدار: بی‌اعتبارکردن نشست‌های نقش %s: %v", id, err)
                         }
                 }
-                a.Store.audit(u.ID, u.Username, "role.update", "role", id, ip, "ok", "")
+                a.Store.audit(u.ID, u.Username, "role.update", "role", id, ip, "ok",
+                        func() string {
+                                ch := []string{}
+                                if p.Name != nil && trimSpaces(*p.Name) != curName {
+                                        ch = append(ch, "name: "+curName+" → "+trimSpaces(*p.Name))
+                                }
+                                if p.Description != nil {
+                                        ch = append(ch, "description")
+                                }
+                                if p.Permissions != nil {
+                                        ch = append(ch, fmt.Sprintf("permissions=%d", len(*p.Permissions)))
+                                }
+                                return strings.Join(ch, ", ")
+                        }())
                 writeJSON(w, 200, map[string]interface{}{"ok": true})
         }
 }
@@ -696,25 +709,57 @@ func (a *App) adminDeleteRole(id string) func(w http.ResponseWriter, r *http.Req
         return func(w http.ResponseWriter, r *http.Request, u *SessionUser) {
                 var isSystem bool
                 var count int
-                if err := a.Store.db.QueryRow("SELECT is_system,(SELECT COUNT(*) FROM users WHERE role_id=?) FROM roles WHERE id=?", id, id).
-                        Scan(&isSystem, &count); err != nil {
+                var roleName string
+                if err := a.Store.db.QueryRow("SELECT is_system,name,(SELECT COUNT(*) FROM users WHERE role_id=?) FROM roles WHERE id=?", id, id).
+                        Scan(&isSystem, &roleName, &count); err != nil {
                         writeErr(w, 404, "نقش پیدا نشد")
                         return
                 }
-                if isSystem {
-                        writeErr(w, 403, "نقش‌های سیستمی قابل حذف نیستند.")
-                        return
-                }
                 if count > 0 {
-                        writeErr(w, 403, "این نقش به کاربران اختصاص یافته است و حذفنش مجاز نیست.")
+                        writeErr(w, 403, "این نقش به "+fmt.Sprintf("%d", count)+" کاربر اختصاص یافته است؛ ابتدا کاربران را به نقش دیگر منتقل کنید.")
                         return
                 }
                 ip, _ := clientMeta(r)
-                if _, err := a.Store.db.Exec("DELETE FROM roles WHERE id=?", id); err != nil {
+                /* (2.1.0 فاز ۳/R3) حذف «همهٔ» نقش‌ها — از جمله سیستمی — مجاز است
+                   به‌شرط بی‌کاربری؛ نقش سیستمی حذف‌شده با tombstone در seed
+                   بازنمی‌گردد (حذف واقعی و ماندگار). کاربران نقش مدیر کل
+                   (اگر موجود باشند) توسط شرط count بالا محافظت می‌شوند؛ آخرین
+                   مدیر کل نیز در سطح کاربر اتمیک محافظت شده است (R5 خط پایه). */
+                tx, err := a.Store.db.Begin()
+                if err != nil {
+                        writeErr(w, 500, "خطای دیتابیس")
+                        return
+                }
+                defer func() { _ = tx.Rollback() }()
+                if _, err := tx.Exec("DELETE FROM role_permissions WHERE role_id=?", id); err != nil {
+                        a.Store.audit(u.ID, u.Username, "role.delete", "role", id, ip, "failed", err.Error())
+                        writeErr(w, 500, "حذف مجوزهای نقش ناموفق")
+                        return
+                }
+                if _, err := tx.Exec("DELETE FROM roles WHERE id=?", id); err != nil {
+                        a.Store.audit(u.ID, u.Username, "role.delete", "role", id, ip, "failed", err.Error())
                         writeErr(w, 500, "حذف ناموفق")
                         return
                 }
-                a.Store.audit(u.ID, u.Username, "role.delete", "role", id, ip, "ok", "")
+                if isSystem {
+                        if _, err := tx.Exec("INSERT INTO system_settings(key,value) VALUES(?, '1') "+
+                                "ON CONFLICT(key) DO NOTHING", "role_deleted:"+id); err != nil {
+                                a.Store.audit(u.ID, u.Username, "role.delete", "role", id, ip, "failed", "tombstone: "+err.Error())
+                                writeErr(w, 500, "ثبت حذف ماندگار نقش سیستمی ناموفق")
+                                return
+                        }
+                }
+                if err := tx.Commit(); err != nil {
+                        writeErr(w, 500, "ثبت نهایی ناموفق")
+                        return
+                }
+                a.Store.audit(u.ID, u.Username, "role.delete", "role", id, ip, "ok",
+                        "name="+roleName+func() string {
+                                if isSystem {
+                                        return " system=1"
+                                }
+                                return ""
+                        }())
                 writeJSON(w, 200, map[string]interface{}{"ok": true})
         }
 }

@@ -950,12 +950,18 @@ func TestServerCustomRoles(t *testing.T) {
         if r.StatusCode != http.StatusOK {
                 t.Fatalf("حذف نقش آزاد: %d", r.StatusCode)
         }
-        /* نقش سیستمی قابل حذف نیست */
+        /* (2.1.0 فاز ۳) نقش سیستمیِ بدون کاربر اکنون قابل حذف است — حذف ماندگار:
+           tombstone در system_settings ثبت و seed بعدی آن را بازنمی‌گرداند */
         req, _ = http.NewRequest("DELETE", srv.URL+"/api/admin/roles/"+roleAdmin, nil)
         r, _ = c.Do(req)
         r.Body.Close()
-        if r.StatusCode != http.StatusForbidden {
-                t.Fatalf("حذف نقش سیستمی: %d", r.StatusCode)
+        if r.StatusCode != http.StatusOK {
+                t.Fatalf("حذف نقش سیستمی بدون کاربر (رفتار 2.1.0): %d", r.StatusCode)
+        }
+        var tomb int
+        if err := a.Store.db.QueryRow("SELECT COUNT(*) FROM system_settings WHERE key=?",
+                "role_deleted:"+roleAdmin).Scan(&tomb); err != nil || tomb != 1 {
+                t.Fatalf("tombstone نقش سیستمی حذف‌شده باید ثبت شود؛ count=%d err=%v", tomb, err)
         }
 }
 
@@ -1328,5 +1334,92 @@ func TestServerAdminServerCIDRValidation(t *testing.T) {
         }
         if !cfg.Enabled || len(cfg.AllowedCIDRs) != 1 || cfg.AllowedCIDRs[0] != "192.168.0.0/16" {
                 t.Fatalf("پیکربندی روی دیسک درست نیست: %+v", cfg)
+        }
+}
+
+/* ---------- (2.1.0 فاز ۳) بازطراحی مدیریت نقش‌ها ---------- */
+
+/* TestRoleManagementRedesign — همهٔ نقش‌ها (از جمله سیستمی و مدیر کل)
+قابل تغییرنام و حذف‌اند؛ محدودیت‌های واقعی سمت سرور اعمال می‌شوند:
+مجوزهای مدیر کل تغییرناپذیر است، نقش دارای کاربر حذف نمی‌شود، نقش سیستمیِ
+حذف‌شده با seed بازنمی‌گردد (tombstone) و قدرت مدیر کل به id گره خورده
+نه به نام — پس تغییرنام آن ایمن است. */
+func TestRoleManagementRedesign(t *testing.T) {
+        a, srv := newServerApp(t)
+        mkUser(t, a, "boss", "boss-password-12345", roleSuperAdmin, true)
+        c := newJarClient()
+        if r := loginAs(t, srv, c, "boss", "boss-password-12345"); r.StatusCode != http.StatusOK {
+                t.Fatalf("ورود مدیر کل: %d", r.StatusCode)
+        }
+
+        patch := func(id string, body map[string]interface{}) *http.Response {
+                b, _ := json.Marshal(body)
+                req, _ := http.NewRequest("PATCH", srv.URL+"/api/admin/roles/"+id, strings.NewReader(string(b)))
+                req.Header.Set("Content-Type", "application/json")
+                r, _ := c.Do(req)
+                r.Body.Close()
+                return r
+        }
+        del := func(id string) *http.Response {
+                req, _ := http.NewRequest("DELETE", srv.URL+"/api/admin/roles/"+id, nil)
+                r, _ := c.Do(req)
+                r.Body.Close()
+                return r
+        }
+
+        /* ۱) تغییرنام نقش «مدیر کل» — ایمن: قدرت به id گره خورده است */
+        if r := patch(roleSuperAdmin, map[string]interface{}{"name": "بزرگ"}); r.StatusCode != http.StatusOK {
+                t.Fatalf("تغییرنام مدیر کل باید ۲۰۰ باشد؛ %d", r.StatusCode)
+        }
+        me, _ := c.Get(srv.URL + "/api/auth/me")
+        me.Body.Close()
+        if me.StatusCode != http.StatusOK {
+                t.Fatalf("نشست پس از تغییرنام نقش باید معتبر بماند؛ %d", me.StatusCode)
+        }
+
+        /* ۲) مجوزهای مدیر کل عمداً تغییرناپذیر */
+        if r := patch(roleSuperAdmin, map[string]interface{}{"permissions": []string{"products.view"}}); r.StatusCode != http.StatusForbidden {
+                t.Fatalf("تغییر مجوز مدیر کل باید ۴۰۳ باشد؛ %d", r.StatusCode)
+        }
+
+        /* ۳) تغییرنام نقش سیستمی «کاربر» */
+        if r := patch(roleUser, map[string]interface{}{"name": "کاربر عادی"}); r.StatusCode != http.StatusOK {
+                t.Fatalf("تغییرنام نقش سیستمی باید ۲۰۰ باشد؛ %d", r.StatusCode)
+        }
+
+        /* ۴) حذف نقش مدیر کل «در حالی که کاربر دارد» → ۴۰۳ */
+        if r := del(roleSuperAdmin); r.StatusCode != http.StatusForbidden {
+                t.Fatalf("حذف نقش مدیر کلِ دارای کاربر باید ۴۰۳ باشد؛ %d", r.StatusCode)
+        }
+
+        /* ۵) حذف نقش سیستمیِ بدون کاربر → ۲۰۰؛ و پس از seed دوباره بازنمی‌گردد */
+        if r := del(roleUser); r.StatusCode != http.StatusOK {
+                t.Fatalf("حذف نقش سیستمی بدون کاربر باید ۲۰۰ باشد؛ %d", r.StatusCode)
+        }
+
+        /* بازکردن دیتابیس دوباره — نقش حذف‌شده نباید بازگردد (tombstone) */
+        _ = a.Store.Close()
+        s2, err := openStore(a.Root, testLogger)
+        if err != nil {
+                t.Fatalf("بازکردن مجدد دیتابیس: %v", err)
+        }
+        t.Cleanup(func() { s2.Close() })
+        a.Store = s2 /* سرورِ تست با دیتابیس تازه ادامه می‌دهد */
+        var n int
+        if err := s2.db.QueryRow("SELECT COUNT(*) FROM roles WHERE id=?", roleUser).Scan(&n); err != nil || n != 0 {
+                t.Fatalf("نقش سیستمی حذف‌شده نباید پس از seed بازگردد؛ count=%d err=%v", n, err)
+        }
+        if err := s2.db.QueryRow("SELECT COUNT(*) FROM roles WHERE id=? AND name='بزرگ'", roleSuperAdmin).Scan(&n); err != nil || n != 1 {
+                t.Fatalf("نقش مدیر کل با نام تازه باید موجود باشد؛ count=%d err=%v", n, err)
+        }
+        if err := s2.db.QueryRow("SELECT COUNT(*) FROM roles WHERE id=?", roleAdmin).Scan(&n); err != nil || n != 1 {
+                t.Fatalf("نقش سیستمی admin باید موجود بماند؛ count=%d err=%v", n, err)
+        }
+
+        /* ۶) نشست مدیر پس از بازگشایی هنوز معتبر است و کاربر boss مدیر کل مانده */
+        me2, _ := c.Get(srv.URL + "/api/auth/me")
+        me2.Body.Close()
+        if me2.StatusCode != http.StatusOK {
+                t.Fatalf("نشست مدیر پس از seed جدید باید معتبر بماند؛ %d", me2.StatusCode)
         }
 }

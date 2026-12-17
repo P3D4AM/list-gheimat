@@ -822,8 +822,9 @@ var LG_AUTH = (function () {
             '<div class="role-head"><b>' + escA(r.name) + '</b>' +
             (r.system ? '<span class="pill">سیستمی</span>' : '') +
             (r.userCount ? ' <button class="link-btn" data-act="roleUsers" title="نمایش کاربران این نقش"><span class="dim">' + faNum2(r.userCount) + ' کاربر ▾</span></button>' : '<span class="dim">بدون کاربر</span>') +
-            (r.id !== 'role-superadmin' && can('roles.update') ? ' <button class="btn-icon" data-act="editRole" title="ویرایش نام و توضیح">' + icon('edit', 13) + '</button>' : '') +
-            (r.id !== 'role-superadmin' && !r.system && can('roles.delete') ? '<button class="btn-icon danger" data-act="delRole" title="حذف نقش">' + icon('trash', 14) + '</button>' : '') +
+            /* (2.1.0 فاز ۳) تغییرنام/حذف برای «همهٔ» نقش‌ها آزاد است؛ محدودیت واقعی سمت سرور است: نقش دارای کاربر حذف نمی‌شود و مجوز مدیر کل تغییرناپذیر است */
+            (can('roles.update') ? ' <button class="btn-icon" data-act="editRole" title="ویرایش نام و توضیح">' + icon('edit', 13) + '</button>' : '') +
+            (can('roles.delete') ? '<button class="btn-icon danger" data-act="delRole" title="حذف نقش">' + icon('trash', 14) + '</button>' : '') +
             '</div>' +
             (r.description ? '<div class="dim pad8">' + escA(r.description) + '</div>' : '') +
             '<div class="role-user-list" data-role-users="' + r.id + '" hidden></div>';
@@ -853,8 +854,11 @@ var LG_AUTH = (function () {
       var del = e.target.closest('button[data-act="delRole"]');
       if (del) {
         var card = del.closest('.role-card');
+        var sysMsg = card.dataset.system === '1'
+          ? '<br><span class="dim">این نقش سیستمی است؛ پس از حذف، در راه‌اندازی‌های بعدی بازنمی‌گردد.</span>'
+          : '';
         LG_ADMIN.confirmDlg('حذف نقش',
-          'نقش <b>' + escA(card.querySelector('.role-head b').textContent) + '</b> حذف می‌شود. فقط نقش‌های بدون کاربر قابل حذف‌اند.',
+          'نقش <b>' + escA(card.querySelector('.role-head b').textContent) + '</b> حذف می‌شود. نقش‌هایی که کاربر دارند حذف نمی‌شوند — ابتدا کاربران را به نقش دیگری منتقل کنید.' + sysMsg,
           'حذف نقش', true, function () {
             api('DELETE', 'api/admin/roles/' + card.dataset.id).then(function () {
               okA('نقش حذف شد.'); refresh();
@@ -939,11 +943,14 @@ var LG_AUTH = (function () {
               (rp[pp.key] ? ' checked' : '') + '> ' + escA(pp.description) + '</label>';
           }).join('') + '</td></tr>';
       }).join('');
+      var isSuper = r && r.id === 'role-superadmin';
       var html = '<form id="arForm">' +
         '<div class="field"><label>نام نقش</label><input id="ar-name" required value="' + escA(r ? r.name : '') + '" placeholder="مثلاً: مسئول قیمت‌گذاری"></div>' +
         '<div class="field"><label>توضیح نقش (اختیاری)</label><input id="ar-desc" value="' + escA(r ? (r.description || '') : '') + '" placeholder="این نقش به چه کسی مناسب است؟"></div>' +
-        '<div class="field"><label>مجوزهای نقش</label>' +
-        '<table class="perm-tbl"><tbody>' + permHTML + '</tbody></table></div>' +
+        (isSuper
+          ? '<div class="notice warn">مجوزهای «' + escA(r.name) + '» کامل و غیرقابل محدودسازی است — تغییرنام این نقش ایمن است و هیچ خطری ندارد؛ قدرت نقش به شناسهٔ آن گره خورده است.</div>'
+          : '<div class="field"><label>مجوزهای نقش</label>' +
+            '<table class="perm-tbl"><tbody>' + permHTML + '</tbody></table></div>') +
         '<div class="dlg-actions"><button class="btn btn-primary" type="submit">' + icon('save', 13) + ' ذخیره</button></div>' +
         '</form>';
       dlg(r ? 'ویرایش نقش: ' + r.name : 'نقش جدید', html, function (root) {
@@ -956,8 +963,10 @@ var LG_AUTH = (function () {
           var body = {
             name: root.querySelector('#ar-name').value.trim(),
             description: root.querySelector('#ar-desc').value.trim(),
-            permissions: perms2,
           };
+          if (!isSuper) {
+            body.permissions = perms2; /* مجوز مدیر کل تغییرناپذیر است */
+          }
           var done = function () { LG_ADMIN.busy(sub, false); root.remove(); refresh(); };
           var fail = function (er) { LG_ADMIN.busy(sub, false); errToast(er); };
           if (r) {

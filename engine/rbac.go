@@ -121,10 +121,14 @@ var defaultUserPerms = []string{
         "company.view",
 }
 
-/* seedDefaultRolePerms: مجوزهای پیش‌فرض نقش‌های سیستمی (idempotent؛ فقط سطرهای تازه می‌نویسد) */
+/* seedDefaultRolePerms: مجوزهای پیش‌فرض نقش‌های سیستمی (idempotent؛ فقط سطرهای تازه می‌نویسد)
+   (2.1.0 فاز ۳) نقش حذف‌شده → مجوزها هم دوباره seed نمی‌شوند (بازگشت‌ناپذیری حذف) */
 func (s *Store) seedDefaultRolePerms() error {
         sets := map[string][]string{roleAdmin: defaultAdminPerms, roleUser: defaultUserPerms}
         for role, perms := range sets {
+                if s.roleDeleted(role) || !s.roleExists(role) {
+                        continue
+                }
                 for _, p := range perms {
                         if _, err := s.db.Exec("INSERT INTO role_permissions(role_id,permission) VALUES(?,?) "+
                                 "ON CONFLICT(role_id,permission) DO NOTHING", role, p); err != nil {
@@ -244,9 +248,9 @@ func (s *Store) audit(userID, username, action, entity, entityID, ip, result, de
 
 /* (مأموریت GUI ۲.۱) شمار نشست‌های فعال — برای نمایش وضعیت سرور */
 func (s *Store) activeSessionCount() (int, error) {
-	var n int
-	err := s.db.QueryRow(`SELECT COUNT(*) FROM sessions
-		WHERE revoked_at IS NULL AND expires_at > ?`,
-		time.Now().UTC().Format(time.RFC3339)).Scan(&n)
-	return n, err
+        var n int
+        err := s.db.QueryRow(`SELECT COUNT(*) FROM sessions
+                WHERE revoked_at IS NULL AND expires_at > ?`,
+                time.Now().UTC().Format(time.RFC3339)).Scan(&n)
+        return n, err
 }

@@ -555,6 +555,23 @@ func (a *App) handleSetupCreate(w http.ResponseWriter, r *http.Request) {
                 writeErr(w, http.StatusForbidden, "توکن راه‌اندازی نامعتبر است.")
                 return
         }
+        /* (2.1.0 فاز ۳) اگر نقش «مدیر کل» قبلاً حذف شده باشد (حذف ماندگار)،
+           همین‌جا و داخل همان تراکنش بازسازی می‌شود تا ساخت اولین مدیر کل
+           همیشه ممکن بماند؛ tombstone هم پاک می‌شود تا seed دوباره فعال شود. */
+        if _, err := tx.Exec(`INSERT INTO roles(id,name,is_system,description,created_at)
+                VALUES(?,?,1,?,?)
+                ON CONFLICT(id) DO NOTHING`,
+                roleSuperAdmin, "مدیر کل", "همهٔ اختیارات سیستم؛ فقط با اختیار مدیر کل قابل اعطا",
+                now); err != nil {
+                a.Store.audit("", username, "setup.superadmin", "user", "", ip, "failed", "ensure role: "+err.Error())
+                writeErr(w, 500, "بازسازی نقش مدیر کل ناموفق")
+                return
+        }
+        if _, err := tx.Exec(`DELETE FROM system_settings WHERE key=?`, "role_deleted:"+roleSuperAdmin); err != nil {
+                a.Store.audit("", username, "setup.superadmin", "user", "", ip, "failed", "tombstone: "+err.Error())
+                writeErr(w, 500, "خطای دیتابیس")
+                return
+        }
         /* فقط وقتی هیچ مدیر کل فعالی نیست؛ شرط داخل خود INSERT → ضد Race */
         ins, err := tx.Exec(`INSERT INTO users(id,username,display_name,password_hash,role_id,
                 is_active,must_change_password,created_at,updated_at,created_by)
