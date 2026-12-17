@@ -177,9 +177,13 @@ jobs:
           Set-Content -Path (Join-Path $data 'KEEP-ME.txt') -Value 'upgrade-canary' -Encoding UTF8
           Write-Host 'PASS B.1 installed + real data + canary'
 
-          # ارتقا: نصب دوباره روی نسخهٔ موجود
-          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"" -Wait -PassThru
-          if ($p.ExitCode -ne 0) { throw "upgrade exited $($p.ExitCode)" }
+          # ارتقا: نصب دوباره روی نسخهٔ موجود (با لاگ برای تشخیص خطا)
+          $logB = "$env:RUNNER_TEMP\inno-upgrade-b.log"
+          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"",'/LOG',"`"$logB`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) {
+            if (Test-Path $logB) { Get-Content $logB -Tail 40 | Write-Host }
+            throw "upgrade exited $($p.ExitCode)"
+          }
           if (-not (Test-Path $app)) { throw 'upgrade: EXE missing' }
           if (-not (Test-Path (Join-Path $data 'KEEP-ME.txt'))) { throw 'upgrade: Data canary lost!' }
           if (-not (Test-Path (Join-Path $data 'database\list-gheimat.db'))) { throw 'upgrade: DB lost!' }
