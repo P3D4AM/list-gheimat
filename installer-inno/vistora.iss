@@ -372,14 +372,11 @@ begin
       InstallKind := 'downgrade';
   end else begin
     if loc <> '' then
-      LogStep('نصب قبلی ثبت‌شده در «' + loc + '» معتبر نیست (فایل اجرایی نیست) — نصب پاک/تعمیر انجام می‌شود');
-    { مسیر پیش‌فرض اگر برنامه دارد ولی رجیستری نیست (نصب ناقص قبلی) }
-    if FileExists(ExpandConstant('{app}') + '\VISTORA\VISTORA.exe') then begin
-      PrevDetected := True;
-      PrevVersion := ver; // شاید خالی
-      InstallKind := 'repair';
-      LogStep('EXE بدون رجیستری یافت شد — حالت تعمیر فایل‌ها');
-    end;
+      LogStep('نصب قبلی ثبت‌شده در «' + loc + '» معتبر نیست (فایل اجرایی نیست) — نصب پاک/تعمیر انجام می‌شود')
+    else
+      LogStep('نصب قبلی یافت نشد — حالت نصب پاک');
+    { توجه: ثابت مسیر نصب در InitializeSetup هنوز تعیین نشده و ExpandConstant
+      آن خطا می‌دهد؛ تشخیص فقط بر مبنای رجیستری معتبر است (همین منبع ویندوز است). }
   end;
 end;
 
