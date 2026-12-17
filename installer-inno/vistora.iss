@@ -429,13 +429,11 @@ begin
     LogStep('سرویس VISTORA به این نصب تعلق ندارد (ImagePath بیرون از مسیر نصب) — دست نمی‌خورد');
   if not SvcOurs then Exit;
   SvcWasRunning := ServiceStateIs('RUNNING') or ServiceStateIs('STOP_PENDING');
+  if SvcWasRunning then LogStep('سرویس: WasRunning=1') else LogStep('سرویس: WasRunning=0');
   { نوع شروع سرویس از sc qc خوانده می‌شود (پاسکال Inno تابع خواندن DWORD
     از رجیستری ندارد؛ ما Startup Type را هرگز تغییر نمی‌دهیم — فقط ثبت لاگ) }
   if ExecCapture('sc.exe', 'qc ' + SvcName, qcOut) then
-    LogStep('سرویس: WasRunning=' + IntToStr(ord(SvcWasRunning)) +
-      ' StartupType=' + qcOut)
-  else
-    LogStep('سرویس: WasRunning=' + IntToStr(ord(SvcWasRunning)));
+    LogStep('سرویس: StartupType=' + qcOut);
 end;
 
 { اثبات آزادشدن قفل فایل: تغییرنام EXE جاری با چند تلاش }
@@ -472,10 +470,10 @@ begin
   appd := ExpandConstant('{localappdata}') + '\VISTORA-Backups\' + ts;
   dst := appd + '\Data';
   dbok := RobocopyTree(ExpandConstant('{app}') + '\Data\database', dst + '\database');
-  LogStep('[SBD:2] database robocopy=' + IntToStr(ord(dbok)));
+  if dbok then LogStep('[SBD:2] database robocopy=OK') else LogStep('[SBD:2] database robocopy=FAILED');
   if dbok and DirExists(ExpandConstant('{app}') + '\Data\settings') then begin
     dbok := RobocopyTree(ExpandConstant('{app}') + '\Data\settings', dst + '\settings');
-    LogStep('[SBD:3] settings robocopy=' + IntToStr(ord(dbok)));
+    if dbok then LogStep('[SBD:3] settings robocopy=OK') else LogStep('[SBD:3] settings robocopy=FAILED');
   end;
   DataBackupDir := appd;
   LogStep('پشتیبان ایمن DB+تنظیمات: ' + DataBackupDir);
