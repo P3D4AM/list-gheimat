@@ -10,6 +10,7 @@ package main
 import (
         "encoding/json"
         "reflect"
+        "strings"
 )
 
 func sectionsDifferProducts(a, b *State) bool {
@@ -82,4 +83,31 @@ func sectionsDifferSettingsRest(a, b *State) bool {
    ترجیح ظاهری است و مجوز نمی‌خواهد. */
 func sectionsDifferDemoSeed(a, b *State) bool {
         return a.Meta.Seeded != b.Meta.Seeded
+}
+
+/* (مأموریت 2.1.3 §۷) خلاصهٔ بخش‌های تغییر‌یافته برای گزارش فعالیت —
+   «نرم‌افزارِ درگیرِ تغییر» ثبت می‌شود؛ مقدار قدیم/جدید رکورد-به‌رکورد برای
+   محصولات/شرکت در خروجی‌های PDF/ZIP معنا ندارد و حجم گزارش را غیرقابل‌استفاده
+   می‌کند؛ برای تنظیمات تم، ثبت مسیر-به-مسیر در themesettings.go انجام می‌شود. */
+func sectionsChangedSummary(a, b *State) string {
+        parts := []string{}
+        if sectionsDifferProducts(a, b) {
+                parts = append(parts, "products")
+        }
+        if sectionsDifferCategories(a, b) {
+                parts = append(parts, "categories")
+        }
+        if sectionsDifferCompany(a, b) {
+                parts = append(parts, "company")
+        }
+        if sectionsDifferOutputSettings(a, b) {
+                parts = append(parts, "settings.output")
+        }
+        if sectionsDifferSettingsRest(a, b) {
+                parts = append(parts, "settings.rest")
+        }
+        if sectionsDifferDemoSeed(a, b) {
+                parts = append(parts, "meta.seeded")
+        }
+        return strings.Join(parts, ",")
 }

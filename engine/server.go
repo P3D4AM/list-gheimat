@@ -48,6 +48,11 @@ func (a *App) buildHandler() http.Handler {
         mux.HandleFunc("/api/local/activate-server", a.handleLocalActivateServer)
         /* (2.1.1 فاز ۳) مرکز راهنما — حالت Local: مالک دستگاه همه را می‌بیند */
         mux.HandleFunc("/api/help/catalog", a.handleHelpCatalogLocal)
+        /* (مأموریت 2.1.3 §۲) لایهٔ اشتراکی تنظیمات تم + ترجیحات UI (§۳) —
+           همان منطق هر دو حالت؛ در حالت محلی کاربر نمادین local است */
+        mux.HandleFunc("/api/theme-settings", a.handleThemeSettingsIndex)
+        mux.HandleFunc("/api/theme-settings/", a.handleThemeSettingsItem)
+        mux.HandleFunc("/api/ui-prefs", a.handleUiPrefs)
 
         return a.secure(mux)
 }
@@ -97,6 +102,12 @@ func (a *App) buildServerHandler() http.Handler {
         /* (2.1.1 فاز ۳) مرکز راهنما — فهرست/محتوای مجاز بر اساس مجوز مؤثر؛
            موضوع غیرمجاز نه در فهرست می‌آید و نه با شناسه مستقیم. */
         authed.HandleFunc("/api/help/catalog", a.handleHelpCatalogServer)
+        /* (مأموریت 2.1.3 §۲/§۳) لایهٔ اشتراکی تنظیمات تم + ترجیحات UI —
+           مجوزها در خود handler اعمال می‌شود (pricelists.view / pricelists.format)؛
+           هویت فقط از نشست (§۴). */
+        authed.HandleFunc("/api/theme-settings", a.handleThemeSettingsIndex)
+        authed.HandleFunc("/api/theme-settings/", a.handleThemeSettingsItem)
+        authed.HandleFunc("/api/ui-prefs", a.handleUiPrefs)
         /* (مأموریت GUI ۲.۱–۲.۳) مدیریت چرخهٔ حیات و شبکه از UI */
         authed.HandleFunc("/api/admin/server/restart", a.adminMutationGate(a.handleAdminServerRestart))
         authed.HandleFunc("/api/admin/server/stop", a.adminMutationGate(a.handleAdminServerStop))
@@ -393,6 +404,9 @@ func (a *App) handleHealth(w http.ResponseWriter, r *http.Request) {
                         /* (مأموریت ۳.۴) Revision برای تشخیص تغییرات دیگران —
                            نه فقط تعداد رکوردها (تغییر قیمت/توضیحات هم دیده شود) */
                         base["revision"] = a.stateRevision()
+                        /* (مأموریت 2.1.3 §۶) نسخهٔ کلی لایهٔ اشتراکی تنظیمات تم —
+                           تغییر آن در نبض = همگام‌سازی خودکار کلاینت‌های دیگر */
+                        base["themeSettingsVersion"] = a.Store.themeSettingsVersion()
                 }
         } else {
                 c, _ := a.Store.Counts()
@@ -400,6 +414,9 @@ func (a *App) handleHealth(w http.ResponseWriter, r *http.Request) {
                 base["mode"] = "engine"
                 base["dataDir"] = a.Root
                 base["uiConnected"] = a.uiConnected()
+                /* (مأموریت 2.1.3 §۶) همان نسخهٔ کلی در حالت محلی — دو تب مرورگرِ
+                   همان کاربر هم تغییرات لایه را خودکار می‌گیرند */
+                base["themeSettingsVersion"] = a.Store.themeSettingsVersion()
         }
         writeJSON(w, http.StatusOK, base)
 }

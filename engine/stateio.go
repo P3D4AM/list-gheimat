@@ -313,6 +313,18 @@ func saveStateTx(tx *sql.Tx, root string, st *State, rep ValidateReport) (SaveRe
         }
         settings["preview"] = string(prevJSON)
         /* v3 (v1.3.0): پیکربندی مستقل هر تم × هر قالب‌بندی — JSON کامل در یک خانه */
+        /* (2.1.3 §۵) دفاع در عمق در مرز ذخیره: هر نوشتن themeConfig در SQLite،
+           صرف‌نظر از مسیر فراخوانی، از همان whitelist استثناهای per-theme
+           (bg.zoom/fit/x/y) عبور می‌کند — مسیرهای اشتراکی جایی جز
+           shared_theme_settings نمی‌نشینند. */
+        if st.Settings.ThemeConfig != nil {
+                if b, jerr := json.Marshal(st.Settings.ThemeConfig); jerr == nil {
+                        var m interface{}
+                        if json.Unmarshal(b, &m) == nil {
+                                st.Settings.ThemeConfig = validThemeConfig(m)
+                        }
+                }
+        }
         if st.Settings.ThemeConfig != nil {
                 tcJSON, terr := json.Marshal(st.Settings.ThemeConfig)
                 if terr != nil {

@@ -67,8 +67,9 @@ func TestPermMatrixMigrationFromV210(t *testing.T) {
                 t.Fatal(err)
         }
         s.db.Exec("DELETE FROM role_permissions WHERE role_id=? AND permission='exports.print'", roleUser)
-        /* شبیه‌سازی دیتابیس 2.1.0: مهاجرت v5 هنوز اعمال نشده */
-        if _, err := s.db.Exec("DELETE FROM schema_migrations WHERE version=5"); err != nil {
+        /* شبیه‌سازی دیتابیس 2.1.0: مهاجرت‌های v5 و v6 هنوز اعمال نشده‌اند
+           (2.1.3: v6 idempotent است — CREATE TABLE IF NOT EXISTS + نشانگر داده) */
+        if _, err := s.db.Exec("DELETE FROM schema_migrations WHERE version>=5"); err != nil {
                 t.Fatal(err)
         }
         s.Close()

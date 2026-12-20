@@ -296,6 +296,40 @@ var migrations = []migration{
                         SELECT 'role_defaults_seeded:'||id,'1' FROM roles
                         WHERE id IN ('role-admin','role-user')`,
         }},
+        /* v6 — (مأموریت 2.1.3) معماری متمرکز §۲/§۷/§۹:
+           لایهٔ اشتراکی تنظیمات تم بر اساس اندازهٔ خروجی + تاریخچهٔ نسخه‌ای +
+           ترجیحات UI هر کاربر (جایگزین localStorage). جداول فقط ساخته می‌شوند؛
+           انتقال دادهٔ themeConfig قدیمی در همان تراکنش توسط migrateThemeSettings
+           انجام می‌شود (پایین همین migration). */
+        {version: 6, name: "theme-settings-shared", sql: []string{
+                `CREATE TABLE IF NOT EXISTS shared_theme_settings (
+                        width      INTEGER NOT NULL,
+                        height     INTEGER NOT NULL,
+                        settings   TEXT    NOT NULL DEFAULT '{}',
+                        version    INTEGER NOT NULL DEFAULT 1,
+                        updated_at TEXT    NOT NULL,
+                        updated_by TEXT    NOT NULL DEFAULT '',
+                        PRIMARY KEY (width, height)
+                )`,
+                `CREATE TABLE IF NOT EXISTS shared_theme_settings_history (
+                        id       INTEGER PRIMARY KEY AUTOINCREMENT,
+                        width    INTEGER NOT NULL,
+                        height   INTEGER NOT NULL,
+                        settings TEXT    NOT NULL,
+                        version  INTEGER NOT NULL,
+                        user_id  TEXT    NOT NULL DEFAULT '',
+                        username TEXT    NOT NULL DEFAULT '',
+                        at       TEXT    NOT NULL,
+                        source   TEXT    NOT NULL DEFAULT ''
+                )`,
+                `CREATE INDEX IF NOT EXISTS idx_tsh_size ON shared_theme_settings_history(width, height, version)`,
+                `CREATE TABLE IF NOT EXISTS user_prefs (
+                        user_id TEXT NOT NULL,
+                        key     TEXT NOT NULL,
+                        value   TEXT NOT NULL,
+                        PRIMARY KEY (user_id, key)
+                )`,
+        }},
 }
 
 func (s *Store) migrate(lg *log.Logger) error {
@@ -327,6 +361,14 @@ func (s *Store) migrate(lg *log.Logger) error {
                 if err != nil {
                         _ = tx.Rollback()
                         return fmt.Errorf("ثبت مهاجرت v%d: %w", m.version, err)
+                }
+                /* (مأموریت 2.1.3 §۹) انتقال دادهٔ themeConfig قدیمی → لایه‌های
+                   اشتراکی، در همان تراکنش v6 (تکرارپذیر + پشتیبان خام + گزارش) */
+                if m.version == 6 {
+                        if err := migrateThemeSettings(tx, lg); err != nil {
+                                _ = tx.Rollback()
+                                return fmt.Errorf("مهاجرت تنظیمات تم (v6): %w", err)
+                        }
                 }
                 if err := tx.Commit(); err != nil {
                         return fmt.Errorf("commit مهاجرت v%d: %w", m.version, err)

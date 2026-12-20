@@ -94,10 +94,16 @@ func sampleState(nProducts int) *State {
 
 func TestDBCreateAndMigrations(t *testing.T) {
         s, root := newTestStore(t)
-        /* (2.1.1 فاز ۱+۲) اسکیما v5 = ماتریس کامل مجوزها (تب‌ها + ردیف‌ها) */
-        if s.SchemaVersion() != 5 {
-                t.Fatalf("نسخهٔ اسکیما باید ۵ باشد؛ هست %d", s.SchemaVersion())
+        /* (2.1.3) اسکیما v6 = لایهٔ اشتراکی تنظیمات تم + تاریخچه + ترجیحات UI */
+        if s.SchemaVersion() != 6 {
+                t.Fatalf("نسخهٔ اسکیما باید ۶ باشد؛ هست %d", s.SchemaVersion())
         }
+        var v6Tables int
+        if err := s.db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type='table'
+                AND name IN ('shared_theme_settings','shared_theme_settings_history','user_prefs')`).Scan(&v6Tables); err != nil || v6Tables != 3 {
+                t.Fatalf("جداول 2.1.3 باید ساخته شوند؛ count=%d err=%v", v6Tables, err)
+        }
+        _ = root
         var waTables int
         if err := s.db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type='table'
                 AND name IN ('whatsapp_jobs','whatsapp_log')`).Scan(&waTables); err != nil || waTables != 2 {
@@ -135,7 +141,7 @@ func TestDBCreateAndMigrations(t *testing.T) {
                 t.Fatalf("بازکردن مجدد: %v", err)
         }
         defer s2.Close()
-        if s2.SchemaVersion() != 5 {
+        if s2.SchemaVersion() != 6 {
                 t.Fatalf("بازکردن مجدد نسخه را خراب کرد: %d", s2.SchemaVersion())
         }
 }
@@ -286,7 +292,7 @@ func TestThemeConfigRoundTrip(t *testing.T) {
                                 "fonts":  map[string]interface{}{"family": "shabnam", "title": 1.3},
                         },
                         "mobile": {
-                                "bg": map[string]interface{}{"opacity": 0.8},
+                                "bg": map[string]interface{}{"zoom": 1.8, "opacity": 0.8},
                         },
                 },
         }
@@ -305,18 +311,23 @@ func TestThemeConfigRoundTrip(t *testing.T) {
         if slot == nil {
                 t.Fatalf("قالب‌بندی a4p گم شد: %+v", tc["yalda-night"])
         }
-        if bg, _ := slot["bg"].(map[string]interface{}); bg["opacity"] != 0.42 || bg["fit"] != "contain" {
-                t.Fatalf("پیکربندی پس‌زمینه گم شد: %+v", slot["bg"])
+        /* (2.1.3 §۲) استثناهای per-theme (bg.zoom/fit/x/y) رفت‌وبرگشت می‌شوند؛
+           مسیر اشتراکی bg.opacity باید حذف شود (جای آن لایهٔ اندازه است) */
+        if bg, _ := slot["bg"].(map[string]interface{}); bg["fit"] != "contain" || bg["zoom"] == nil {
+                t.Fatalf("استثنای پس‌زمینه گم شد: %+v", slot["bg"])
         }
-        if tc["yalda-night"]["mobile"] == nil {
+        if _, exists := slot["bg"].(map[string]interface{})["opacity"]; exists {
+                t.Fatal("مسیر اشتراکی bg.opacity نباید در themeConfig بنشیند")
+        }
+        if z, _ := tc["yalda-night"]["mobile"]["bg"].(map[string]interface{})["zoom"].(float64); z != 1.8 {
                 t.Fatalf("استقلال قالب‌بندی‌ها در رفت‌وبرگشت از بین رفت: %+v", tc["yalda-night"])
         }
         /* اعتبارسنجی شکل: شناسهٔ ناامن حذف؛ قالب‌بندی/گروه ناشنته حذف؛ سالم می‌ماند */
         bad := map[string]interface{}{
-                "../evil": map[string]interface{}{"a4p": map[string]interface{}{"bg": map[string]interface{}{"opacity": 0.5}}},
+                "../evil": map[string]interface{}{"a4p": map[string]interface{}{"bg": map[string]interface{}{"zoom": 1.5}}},
                 "nowruz": map[string]interface{}{
-                        "a9":  map[string]interface{}{"bg": map[string]interface{}{"opacity": 0.5}},
-                        "a4p": map[string]interface{}{"hax": map[string]interface{}{"x": 1}, "bg": map[string]interface{}{"opacity": 0.9}},
+                        "a9":  map[string]interface{}{"bg": map[string]interface{}{"zoom": 1.5}},
+                        "a4p": map[string]interface{}{"hax": map[string]interface{}{"x": 1}, "bg": map[string]interface{}{"zoom": 1.9, "opacity": 0.9}},
                 },
         }
         got := validThemeConfig(bad)
@@ -326,8 +337,8 @@ func TestThemeConfigRoundTrip(t *testing.T) {
         if len(got["nowruz"]) != 1 || got["nowruz"]["a4p"] == nil {
                 t.Fatalf("قالب‌بندی ناشنته حذف نشد: %+v", got["nowruz"])
         }
-        if bg, _ := got["nowruz"]["a4p"]["bg"].(map[string]interface{}); bg == nil || bg["opacity"] != 0.9 {
-                t.Fatalf("گروه سالم باید نگه داشته شود: %+v", got["nowruz"]["a4p"])
+        if bg, _ := got["nowruz"]["a4p"]["bg"].(map[string]interface{}); bg == nil || bg["zoom"] != 1.9 {
+                t.Fatalf("استثنای سالم باید نگه داشته شود: %+v", got["nowruz"]["a4p"])
         }
         if _, ok := got["nowruz"]["a4p"]["hax"]; ok {
                 t.Fatalf("گروه ناشنته حذف نشد: %+v", got["nowruz"]["a4p"])
@@ -1289,14 +1300,16 @@ func TestValidateFormatsV14(t *testing.T) {
         if !ok3 || st3.Settings.Format != "a4p" || st3.Settings.Mobile {
                 t.Fatalf("legacy mobile=false → a4p: %+v", st3.Settings)
         }
-        /* themeConfig با اسلات mobile95 و mobile و a4p مستقل — رفت‌وبرگشت کامل */
+        /* themeConfig با اسلات mobile95 و mobile و a4p مستقل — رفت‌وبرگشت کامل
+           (2.1.3: themeConfig فقط استثناهای per-theme است — bg.zoom/fit/x/y؛
+           bg.opacity مسیر اشتراکی است و باید حذف شود → لایهٔ اندازه) */
         rawCfg := raw(map[string]interface{}{
                 "themeConfig": map[string]interface{}{
                         "nowruz": map[string]interface{}{
-                                "mobile95": map[string]interface{}{"bg": map[string]interface{}{"opacity": 0.31}},
-                                "mobile":   map[string]interface{}{"bg": map[string]interface{}{"opacity": 0.83}},
-                                "a4p":      map[string]interface{}{"bg": map[string]interface{}{"opacity": 0.55}},
-                                "a9":       map[string]interface{}{"bg": map[string]interface{}{"opacity": 0.2}}, // ناشناخته → حذف
+                                "mobile95": map[string]interface{}{"bg": map[string]interface{}{"zoom": 1.31, "opacity": 0.31}},
+                                "mobile":   map[string]interface{}{"bg": map[string]interface{}{"zoom": 1.83}},
+                                "a4p":      map[string]interface{}{"bg": map[string]interface{}{"zoom": 1.55}},
+                                "a9":       map[string]interface{}{"bg": map[string]interface{}{"zoom": 1.2}}, // ناشناخته → حذف
                         },
                 },
         })
@@ -1305,13 +1318,17 @@ func TestValidateFormatsV14(t *testing.T) {
                 t.Fatal("state با themeConfig چهارقالبی رد شد")
         }
         tc := st4.Settings.ThemeConfig["nowruz"]
-        if tc["mobile95"]["bg"].(map[string]interface{})["opacity"] != 0.31 ||
-                tc["mobile"]["bg"].(map[string]interface{})["opacity"] != 0.83 ||
-                tc["a4p"]["bg"].(map[string]interface{})["opacity"] != 0.55 {
+        if tc["mobile95"]["bg"].(map[string]interface{})["zoom"] != 1.31 ||
+                tc["mobile"]["bg"].(map[string]interface{})["zoom"] != 1.83 ||
+                tc["a4p"]["bg"].(map[string]interface{})["zoom"] != 1.55 {
                 t.Fatalf("استقلال سه فرمت خراب است: %+v", tc)
         }
         if _, exists := tc["a9"]; exists {
                 t.Fatal("قالب‌بندی ناشناخته باید حذف شود")
+        }
+        /* (2.1.3 §۲) مسیر اشتراکی (bg.opacity) نباید در themeConfig بنشیند */
+        if _, exists := tc["mobile95"]["bg"].(map[string]interface{})["opacity"]; exists {
+                t.Fatal("مسیر اشتراکی bg.opacity باید از themeConfig حذف شود (لایهٔ اندازه)")
         }
         /* پس‌زمینهٔ سفارشی برای mobile95 */
         st5, _, ok5 := ValidateState(raw(map[string]interface{}{

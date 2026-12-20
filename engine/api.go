@@ -209,12 +209,38 @@ func (a *App) handleState(w http.ResponseWriter, r *http.Request) {
                                 fail(403, "برای این ذخیره مجوز «"+missing+"» لازم است.")
                                 return
                         }
-                        a.saveValidatedState(w, &incoming, rep, r)
+                        a.saveValidatedState(w, &incoming, rep, r, sectionsChangedSummary(current, &incoming))
                         a.stateSaveMu.Unlock()
                         return
         }
-        /* حالت موتور محلی (تک‌کاربره): بدون revision/مجوز — مثل قبل */
-        a.saveStateCommon(w, payload.State, r)
+        /* حالت موتور محلی: (2.1.3 §۸) همان کنترل هم‌زمانیِ حالت سرور — بدون
+           مجوزها (کاربر واحد). دو تب مرورگر همان کاربر هم نمی‌توانند بی‌خبر همدیگر
+           را بازنویسی کنند؛ دیالوگ تعارض مشترک است (template.html). */
+        {
+                a.stateSaveMu.Lock()
+                defer a.stateSaveMu.Unlock()
+                cur := a.stateRevision()
+                sent := int64(-1)
+                if payload.Revision != nil {
+                        sent = *payload.Revision
+                } else if h := r.Header.Get("X-LG-Revision"); h != "" {
+                        sent, _ = strconv.ParseInt(h, 10, 64)
+                }
+                if sent < 0 && a.Store.hasInitializedState() {
+                        writeErr(w, 400, "در حالت چندکاربره ذخیره بدون شمارهٔ نسخه مجاز نیست.")
+                        return
+                }
+                if sent != cur && a.Store.hasInitializedState() {
+                        a.Logf("Conflict (local): revision=%d sent=%d", cur, sent)
+                        writeJSON(w, http.StatusConflict, map[string]interface{}{
+                                "error": "داده‌ها در تب/پنجرهٔ دیگری تغییر کرده است. آخرین نسخه را بارگذاری کنید و تغییرات خود را دوباره اعمال کنید.",
+                                "code":  "revision_conflict", "revision": cur,
+                        })
+                        return
+                }
+                a.saveStateCommon(w, payload.State, r)
+                return
+        }
 
         default:
                 http.Error(w, "method", http.StatusMethodNotAllowed)
@@ -232,12 +258,13 @@ func (a *App) saveStateCommon(w http.ResponseWriter, raw map[string]interface{},
                 writeErr(w, 400, "ساختار داده با این برنامه سازگار نیست")
                 return
         }
-        a.saveValidatedState(w, &st, rep, r)
+        a.saveValidatedState(w, &st, rep, r, "")
 }
 
 /* saveValidatedState: ذخیرهٔ تراکنشی State ازقبل‌اعتبارسنجی‌شده (2.1.1: مسیر
-   PUT حالت سرور خودش ValidateState + پالایش مجوزها را انجام داده است). */
-func (a *App) saveValidatedState(w http.ResponseWriter, st *State, rep ValidateReport, r *http.Request) {
+   PUT حالت سرور خودش ValidateState + پالایش مجوزها را انجام داده است).
+   (2.1.3 §۷) sections = خلاصهٔ بخش‌های تغییر‌یافته برای گزارش فعالیت. */
+func (a *App) saveValidatedState(w http.ResponseWriter, st *State, rep ValidateReport, r *http.Request, sections string) {
         res, rev, err := a.Store.SaveStateAtomic(st, rep, nil)
         if err != nil {
                 a.Logf("SaveState: %v", err)
@@ -250,8 +277,11 @@ func (a *App) saveValidatedState(w http.ResponseWriter, st *State, rep ValidateR
         if a.ServerMode {
                 if u := userFrom(r); u != nil {
                         ip, _ := clientMeta(r)
-                        a.Store.audit(u.ID, u.Username, "state.save", "state", "", ip, "ok",
-                                fmt.Sprintf("محصولات=%d دسته‌ها=%d", res.Products, res.Categories))
+                        details := fmt.Sprintf("محصولات=%d دسته‌ها=%d", res.Products, res.Categories)
+                        if sections != "" {
+                                details += " بخش‌ها=" + sections
+                        }
+                        a.Store.audit(u.ID, u.Username, "state.save", "state", "", ip, "ok", details)
                 }
         }
         writeJSON(w, 200, map[string]interface{}{
@@ -408,6 +438,12 @@ func (a *App) handleMigrate(w http.ResponseWriter, r *http.Request) {
                 writeErr(w, 400, "دادهٔ مرورگر ساختار معتبری ندارد")
                 return
         }
+        /* (مأموریت 2.1.3 §۹) مهاجرت LocalStorage قدیمی می‌تواند شامل themeConfig
+           با مسیرهای اشتراکی باشد (کلاینت ۲.۱.۲ قدیمی). مسیرهای اشتراکی پیش از
+           ValidateState از state خام جدا و پس از ذخیرهٔ State، به‌عنوان لایهٔ
+           اندازه ثبت می‌شوند — Data تازه است، پس تعارضی وجود ندارد. */
+        migratedLayers, migrationReport := extractLegacyLayers(raw)
+        _ = migrationReport
         /* پشتیبان موقت: snapshot خامِ دقیقاً همان چیزی که مرورگر فرستاد،
            قبل از هر تغییری در Data — برای بازگشت اضطراری. */
         snapName := "pre-migration-" + time.Now().UTC().Format("20060102-150405") + ".json"
@@ -428,9 +464,57 @@ func (a *App) handleMigrate(w http.ResponseWriter, r *http.Request) {
                 return
         }
         a.Logf("مهاجرت LocalStorage انجام شد: %+v (revision=%d)", res, rev)
+        /* ثبت لایه‌های اشتراکی حاصل از مهاجرت (پس از State موفق؛ ترتیب مهم است
+           چون ذخیرهٔ موفق State نشانگر migration_done را ثبت می‌کند). */
+        layersInfo := 0
+        if len(migratedLayers) > 0 {
+                mu := userFrom(r)
+                by := "local"
+                if mu != nil {
+                        by = mu.ID
+                }
+                for sk, layer := range migratedLayers {
+                        var w2, h2 int
+                        if _, err := fmt.Sscanf(sk, "%dx%d", &w2, &h2); err != nil {
+                                continue
+                        }
+                        if _, _, err := a.Store.SaveThemeLayer(w2, h2, layer, 0, by, "migrate"); err != nil {
+                                /* شکست لایه ≠ شکش مهاجرت State؛ ثبت لاگ + ادامه (داده در snapshot خام موجود است) */
+                                a.Logf("هشدار: لایهٔ اشتراکی %s در مهاجرت ثبت نشد: %v", sk, err)
+                                continue
+                        }
+                        layersInfo++
+                }
+        }
         writeJSON(w, 200, map[string]interface{}{
                 "ok": true, "imported": res, "dropped": rep.Dropped, "snapshot": snapName, "revision": rev,
+                "themeLayers": layersInfo,
         })
+}
+
+/* extractLegacyLayers — از state خام مهاجرت، مسیرهای اشتراکی themeConfig را جدا
+   می‌کند (Data تازه است → برندهٔ قطعی: خودِ دادهٔ مهاجرت؛ گزارش صرفاً اطلاعی). */
+func extractLegacyLayers(raw map[string]interface{}) (map[string]map[string]interface{}, ThemeMigrationReport) {
+        var report ThemeMigrationReport
+        settingsRaw, ok := raw["settings"].(map[string]interface{})
+        if !ok {
+            return nil, report
+        }
+        tcRaw, ok := settingsRaw["themeConfig"].(map[string]interface{})
+        if !ok || len(tcRaw) == 0 {
+            return nil, report
+        }
+        b, err := json.Marshal(tcRaw)
+        if err != nil {
+            return nil, report
+        }
+        legacy := map[string]map[string]map[string]interface{}{}
+        if err := json.Unmarshal(b, &legacy); err != nil {
+            return nil, report
+        }
+        active, _ := settingsRaw["template"].(string)
+        layers, _, rep := splitLegacyThemeConfig(legacy, active)
+        return layers, rep
 }
 
 /* ---------- /api/export/json — پشتیبان سبک با عکس درون‌سازی‌شده ---------- */

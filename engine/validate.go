@@ -264,9 +264,11 @@ func validateSettings(raw map[string]interface{}) (Settings, int) {
         return s, san
 }
 
-/* validThemeConfig — v3 (v1.3.0): پیکربندی مستقل هر تم × هر قالب‌بندی.
-   JS تک‌نویسندهٔ اصلی whitelist است (LGThemeCfg.setVal بازپخش می‌شود)؛ اینجا
-   دفاع در عمق: شکل (تم ← قالب‌بندی ← گروه‌های معروف)، سقف تعداد (۴۰×۴) و سقف حجم. */
+/* validThemeConfig — (مأموریت 2.1.3 §۲/§۵) themeConfig فقط میزبان «استثناهای
+   مستند per-theme» است: bg.zoom/fit/x/y — وابسته به ترکیب پیکسلی تصویر همان تم.
+   مسیرهای اشتراکی (surface/table/fonts/region و bg.opacity) از 2.1.3 در لایهٔ
+   shared_theme_settings ذخیره می‌شوند (themesettings.go) و اینجا به‌عنوان
+   دادهٔ متعلق به جای اشتباه کنار گذاشته می‌شوند (دفاع در عمق). */
 var themeIDRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,40}$`)
 
 func validThemeConfig(raw interface{}) map[string]map[string]map[string]interface{} {
@@ -274,7 +276,6 @@ func validThemeConfig(raw interface{}) map[string]map[string]map[string]interfac
         if !ok {
                 return nil
         }
-        groups := []string{"bg", "surface", "table", "fonts", "region"}
         out := map[string]map[string]map[string]interface{}{}
         nThemes := 0
         for tid, slotRaw := range m {
@@ -299,11 +300,17 @@ func validThemeConfig(raw interface{}) map[string]map[string]map[string]interfac
                                 continue
                         }
                         clean := map[string]interface{}{}
-                        for gk, gv := range cfg {
-                                if !contains(groups, gk) {
-                                        continue
+                        /* فقط گروه bg و فقط کلیدهای zoom/fit/x/y (استثنای مستند) */
+                        if bg, ok := cfg["bg"].(map[string]interface{}); ok {
+                                ex := map[string]interface{}{}
+                                for _, k := range []string{"zoom", "fit", "x", "y"} {
+                                        if v, ok2 := bg[k]; ok2 {
+                                                ex[k] = v
+                                        }
                                 }
-                                clean[gk] = gv
+                                if len(ex) > 0 {
+                                        clean["bg"] = ex
+                                }
                         }
                         if len(clean) > 0 {
                                 fslot[fk] = clean
@@ -317,8 +324,8 @@ func validThemeConfig(raw interface{}) map[string]map[string]map[string]interfac
         if len(out) == 0 {
                 return nil
         }
-        /* سقف حجم: پیکربندی غول‌پیکر ذخیره نمی‌شود (حالت عادی < ۲۰KB) */
-        if b, err := json.Marshal(out); err == nil && len(b) > 256*1024 {
+        /* سقف حجم: پیکربندی غول‌پیکر ذخیره نمی‌شود (حالت عادی < ۲KB) */
+        if b, err := json.Marshal(out); err == nil && len(b) > 64*1024 {
                 return nil
         }
         return out
