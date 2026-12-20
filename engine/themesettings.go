@@ -449,14 +449,18 @@ func (s *Store) SaveThemeLayer(w, h int, raw map[string]interface{}, sentVersion
         if exists {
                 curVersion = cur.Int64
         }
-        /* کنترل هم‌زمانی لایه‌ای (§۵): نسخهٔ ارسالی باید با نسخهٔ فعلی بخواند */
+        /* کنترل هم‌زمانی لایه‌ای (§۵): نسخهٔ ارسالی باید با نسخهٔ فعلی بخواند.
+           (کشف CI ویندوز — همان درس ۲.۱.۲ در SaveState) مسیر تعارض هم «همیشه»
+           Rollback می‌شود؛ تراکنش باز‌مانده روی ویندوز فایل دیتابیس را قفل می‌کند. */
         if exists && sentVersion != curVersion {
                 latest := ThemeLayer{Width: w, Height: h, SizeKey: sizeKey(w, h), Version: curVersion,
                         UpdatedAt: curAt.String, UpdatedBy: curBy.String, UpdatedByName: s.userName(curBy.String)}
                 _ = json.Unmarshal([]byte(curJSON.String), &latest.Settings)
+                _ = tx.Rollback()
                 return res, latest, errThemeConflict
         }
         if !exists && sentVersion > 0 {
+                _ = tx.Rollback()
                 return res, ThemeLayer{}, errThemeConflict
         }
         now := time.Now().UTC().Format(time.RFC3339)

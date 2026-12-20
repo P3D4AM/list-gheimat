@@ -149,6 +149,7 @@ func numAsInt(v interface{}) int64 {
 
 func TestSaveThemeLayerVersioningAndConflict(t *testing.T) {
         s, _ := newTestStore(t)
+        defer s.Close()
         /* لایهٔ جدید: version 0 → 1 */
         res, _, err := s.SaveThemeLayer(2480, 3508, map[string]interface{}{
                 "fonts": map[string]interface{}{"lh": 1.8},
@@ -204,6 +205,7 @@ func TestSaveThemeLayerVersioningAndConflict(t *testing.T) {
 
 func TestMigrateThemeSettingsDeterministicConflict(t *testing.T) {
         s, _ := newTestStore(t)
+        defer s.Close()
         /* شبیه‌سازی دیتابیس ۲.۱.۲: مهاجرت v6 هنوز اجرا نشده (نشانگر حذف)
            ولی جداول با CREATE IF NOT EXISTS موجودند */
         if _, err := s.db.Exec(`DELETE FROM meta WHERE key IN ('theme_settings_migrated','theme_settings_global_version')`); err != nil {
