@@ -162,8 +162,8 @@ print('XLSX-OK')
         import re as _re
         page.evaluate("""()=>{
           state.settings.format='a4l'; state.settings.mobile=false; state.settings.layout='cards';
-          LGThemeCfg.setVal(state, state.settings.template, 'a4l', 'surface.cardGapH', 30);
-          LGThemeCfg.setVal(state, state.settings.template, 'a4l', 'surface.cardGapV', 20);
+          LGThemeShared.setPath('a4l', 'surface.cardGapH', 30);
+          LGThemeShared.setPath('a4l', 'surface.cardGapV', 20);
           renderDoc();
         }""")
         page.wait_for_timeout(400)
@@ -191,7 +191,7 @@ print('XLSX-OK')
            f'ردیف دوم با فاصلهٔ V: y≈{expY2} — {cards[:4]}')
         # بازگردانی به پیش‌فرض برای ادامهٔ تست‌ها
         page.evaluate("""()=>{
-          LGThemeCfg.resetFormat(state, state.settings.template, 'a4l');
+          LGThemeCfg.resetFormat(state, state.settings.template, 'a4l'); LGThemeShared.resetLayer('a4l');
           renderDoc();
         }""")
 

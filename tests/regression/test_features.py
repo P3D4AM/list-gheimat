@@ -208,7 +208,7 @@ def run():
 
         # ---------- ۵) شفافیت پس‌زمینه (مادهٔ ۴): فقط تصویر، نه متن ----------
         page.evaluate("""()=>{
-          LGThemeCfg.setVal(state,'nowruz','a4p','bg.opacity',0.35);
+          LGThemeShared.setPath('a4p','bg.opacity',0.35);
           renderDoc();
         }""")
         page.wait_for_timeout(250)
@@ -243,7 +243,7 @@ def run():
         ok(d['fit'] == 'contain' and d['pos'].startswith('20%') and 'scale(2)' in (d['z'] or ''),
            'حالت/بزرگ‌نمایی/موقعیت تصویر (نسبی) اعمال شد', str(d))
         # بازگردانی این قالب‌بندی → همهٔ پیش‌فرض
-        page.evaluate("""()=>{LGThemeCfg.resetFormat(state,'nowruz','a4p'); renderDoc();}""")
+        page.evaluate("""()=>{LGThemeCfg.resetFormat(state,'nowruz','a4p'); LGThemeShared.resetLayer('a4p'); renderDoc();}""")
         page.wait_for_timeout(250)
         d = page.evaluate("()=>LGThemeCfg.effective(state,'nowruz','a4p').bg")
         ok(d['opacity'] == 1 and d['zoom'] == 1 and d['fit'] == 'cover' and d['x'] == 0.5 and d['y'] == 0.5,
@@ -291,15 +291,15 @@ def run():
         ok(after_r != before_r and reg and reg['x'] < 0.058,
            'درگ بلوک محتوا: منطقهٔ محتوا جابه‌جا شد (مختصات نسبی ذخیره شد)', '%s → %s | %s' % (before_r, after_r, reg))
         page.click('#dragSeg button[data-drag="off"]')
-        page.evaluate("()=>{LGThemeCfg.resetFormat(state,'nowruz','a4p'); renderDoc();}")
+        page.evaluate("()=>{LGThemeCfg.resetFormat(state,'nowruz','a4p'); LGThemeShared.resetLayer('a4p'); renderDoc();}")
 
         # ---------- ۸) فونت‌ها: خانواده/اندازه/رنگ (مادهٔ ۶) ----------
         page.evaluate("""()=>{
-          LGThemeCfg.setVal(state,'nowruz','a4p','fonts.family','shabnam');
-          LGThemeCfg.setVal(state,'nowruz','a4p','fonts.title',1.4);
-          LGThemeCfg.setVal(state,'nowruz','a4p','fonts.price',0.8);
-          LGThemeCfg.setVal(state,'nowruz','a4p','fonts.colorPrice','#b91c1c');
-          LGThemeCfg.setVal(state,'nowruz','a4p','fonts.lh',1.9);
+          LGThemeShared.setPath('a4p','fonts.family','shabnam');
+          LGThemeShared.setPath('a4p','fonts.title',1.4);
+          LGThemeShared.setPath('a4p','fonts.price',0.8);
+          LGThemeShared.setPath('a4p','fonts.colorPrice','#b91c1c');
+          LGThemeShared.setPath('a4p','fonts.lh',1.9);
           renderDoc();
         }""")
         page.wait_for_timeout(250)
@@ -316,15 +316,15 @@ def run():
         ok(abs(float(d['t']) - 1.4) < 0.001 and abs(float(d['p']) - 0.8) < 0.001,
            'اندازهٔ مستقل عنوان/قیمت', str(d))
         ok(d['c'].strip() == '#b91c1c', 'رنگ قیمت کاربر اعمال شد', str(d))
-        page.evaluate("()=>{LGThemeCfg.resetFormat(state,'nowruz','a4p'); renderDoc();}")
+        page.evaluate("()=>{LGThemeCfg.resetFormat(state,'nowruz','a4p'); LGThemeShared.resetLayer('a4p'); renderDoc();}")
 
         # ---------- ۹) جدول: ستون‌ها/عرض/ظاهر (مادهٔ ۷) ----------
         page.evaluate("(n)=>{state.products=n; state.settings.format='a4p'; state.settings.layout='table'; renderDoc();}", make_products(6))
         page.wait_for_timeout(250)
         # ستون‌های صریح + عرض نسبی
         page.evaluate("""()=>{
-          LGThemeCfg.setVal(state,'nowruz','a4p','table.cols',['idx','name','unit','price']);
-          LGThemeCfg.setVal(state,'nowruz','a4p','table.widths',{ name: 3, unit: 1 });
+          LGThemeShared.setPath('a4p','table.cols',['idx','name','unit','price']);
+          LGThemeShared.setPath('a4p','table.widths',{ name: 3, unit: 1 });
           renderDoc();
         }""")
         page.wait_for_timeout(250)
@@ -343,10 +343,10 @@ def run():
            'عرض نسبی ستون محصول (×۳) اعمال شد', str(d))
         # zebra/خطوط عمودی/تراز/بریدن
         page.evaluate("""()=>{
-          LGThemeCfg.setVal(state,'nowruz','a4p','surface.zebra',false);
-          LGThemeCfg.setVal(state,'nowruz','a4p','surface.vlines',true);
-          LGThemeCfg.setVal(state,'nowruz','a4p','table.alignH','center');
-          LGThemeCfg.setVal(state,'nowruz','a4p','table.wrap','truncate');
+          LGThemeShared.setPath('a4p','surface.zebra',false);
+          LGThemeShared.setPath('a4p','surface.vlines',true);
+          LGThemeShared.setPath('a4p','table.alignH','center');
+          LGThemeShared.setPath('a4p','table.wrap','truncate');
           renderDoc();
         }""")
         page.wait_for_timeout(250)
@@ -379,9 +379,9 @@ def run():
             ok(r['old'] >= 1 and r['off'] >= 1, 'چیدمان %s: قیمت قبل + نشان ٪ تخفیف' % lay, str(r))
         # خاموش‌کردن قیمت قبل + جداکنندهٔ هزارگان (همهٔ چیدمان‌ها)
         page.evaluate("""()=>{
-          LGThemeCfg.setVal(state,'nowruz','a4p','table.price.showOld',false);
-          LGThemeCfg.setVal(state,'nowruz','a4p','table.price.showOff',false);
-          LGThemeCfg.setVal(state,'nowruz','a4p','table.price.separator',false);
+          LGThemeShared.setPath('a4p','table.price.showOld',false);
+          LGThemeShared.setPath('a4p','table.price.showOff',false);
+          LGThemeShared.setPath('a4p','table.price.separator',false);
           state.settings.layout='table'; renderDoc();
         }""")
         page.wait_for_timeout(250)
@@ -395,7 +395,7 @@ def run():
            'جداکنندهٔ هزارگان خاموش: عدد ساده (بدون رقم‌های جداشده)', str(d))
 
         # ---------- ۱۱) تنظیمات محتوا (پیشرفته) ----------
-        page.evaluate("(n)=>{LGThemeCfg.resetFormat(state,'nowruz','a4p'); state.products=n; state.settings.layout='table'; renderDoc();}", make_products(6))
+        page.evaluate("(n)=>{LGThemeCfg.resetFormat(state,'nowruz','a4p'); LGThemeShared.resetLayer('a4p'); state.products=n; state.settings.layout='table'; renderDoc();}", make_products(6))
         page.wait_for_timeout(250)
         page.evaluate("()=>{state.settings.layout='cards'; state.settings.preview.showImages=false; renderDoc();}")
         page.wait_for_timeout(250)
@@ -484,7 +484,14 @@ def run():
         page.click('#themeStudio [data-st="reset-theme"]')
         page.wait_for_timeout(500)
         d = page.evaluate("()=>({u: !!state.settings.themeConfig['yalda-night'], eff: LGThemeCfg.effective(state,'yalda-night','a4p').bg.opacity})")
-        ok(not d['u'] and d['eff'] == 1, 'دکمهٔ «بازگردانی کل تم» → حذف همهٔ تنظیمات کاربر', str(d))
+        ok(not d['u'] and abs(d['eff'] - 0.42) < 0.001,
+           '(2.1.3 §۲) «بازگردانی جای تصویر این تم»: استثناها حذف شد؛ تنظیم اشتراکی اندازه باقی ماند', str(d))
+        page.click('#themeStudio [data-st="reset-fmt"]')
+        page.wait_for_timeout(400)
+        page.click('#confirmBack .btn-ok', timeout=4000)
+        page.wait_for_timeout(900)
+        d2 = page.evaluate("()=>LGThemeCfg.effective(state,'yalda-night','a4p').bg.opacity")
+        ok(d2 == 1, '(2.1.3 §۲) «بازگردانی تنظیمات این اندازه» → لایهٔ اشتراکی پاک شد', str(d2))
 
         # ---------- ۱۴-ب) فاصلهٔ مستقل افقی/عمودی کارت‌ها (فاز ۴ VISTORA §۱۲) ----------
         page.evaluate("()=>{state.settings.format='a4p'; state.settings.layout='cards'; renderAll();}")
@@ -525,9 +532,9 @@ def run():
           state.settings.template='winter';
           state.settings.format='a4l';
           state.settings.layout='editorial';
-          LGThemeCfg.setVal(state,'winter','a4l','bg.opacity',0.55);
-          LGThemeCfg.setVal(state,'winter','a4l','surface.cardGapH',26);
-          LGThemeCfg.setVal(state,'winter','a4l','surface.cardGapV',9);
+          LGThemeShared.setPath('a4l','bg.opacity',0.55);
+          LGThemeShared.setPath('a4l','surface.cardGapH',26);
+          LGThemeShared.setPath('a4l','surface.cardGapV',9);
           persist();
         }""")
         page.wait_for_timeout(700)

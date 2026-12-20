@@ -323,6 +323,12 @@ function restoreJSON(file) {
       (notes.length ? '\n\n• ' + notes.join('\n• ') : '') +
       '\n(' + U.faDigits(res.state.products.length) + ' محصول، ' + U.faDigits(res.state.categories.length) + ' دسته)';
     confirmDialog('بازیابی پشتیبان', msg, function () {
+      /* (2.1.3 §۹) پشتیبان قدیمی ممکن است themeConfig با مسیرهای اشتراکی
+         داشته باشد؛ پیش از validateState (که آنها را حذف می‌کند) به لایهٔ
+         اندازه منتقل شوند — همان مهاجرت LocalStorage قدیمی. */
+      if (window.LGThemeShared && typeof window.LGThemeShared.migrateLegacyRaw === 'function') {
+        try { window.LGThemeShared.migrateLegacyRaw(obj && obj.state ? obj.state : obj); } catch (e) { }
+      }
       state = res.state;
       persist();
       renderAll();

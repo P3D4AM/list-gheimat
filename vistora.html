@@ -2005,11 +2005,14 @@ LG_G.LGThemeBG = {
 
 
 /* ------------------------------------------------------------------
- * Theme-Config — پیکربندی مستقل هر تم × هر قالب‌بندی (فاز v1.3.0)
+ * Theme-Config — پیکربندی تم × قالب‌بندی (v1.3.0) + لایهٔ اشتراکی اندازه (2.1.3 §۲)
  *
- * ذخیره‌سازی: settings.themeConfig = { [themeId]: { [formatKey]: {...} } }
- *   هر تم برای هر یک از سه قالب‌بندی (A4 عمودی/افقی/موبایل) پیکربندی
- *   مستقل خودش را دارد؛ مقدار «کاربر» روی «پیش‌فرض تم» اولویت دارد.
+ * ذخیره‌سازی سه‌لایه:
+ *   L1 پیش‌فرض تم — رجیستری (فقط‌خواندنی)
+ *   L2 settings اشتراکی بر اساس «اندازهٔ خروجی» — LGThemeShared (themestore.js):
+ *      سرور = مرجع؛ بین همهٔ تم‌های هم‌اندازه به‌اشتراک (۴۰ مسیر)
+ *   L3 settings.themeConfig = { [themeId]: { [formatKey]: { bg:{zoom,fit,x,y} } } }
+ *      فقط «استثناهای مستند per-theme» — وابسته به ترکیب پیکسلی تصویر همان تم
  *
  * همهٔ مختصات نسبی (۰..۱) ذخیره می‌شوند تا در هر رزولوشنی — پیش‌نمایش،
  * PDF و PNG — همان نتیجه حاصل شود (Section ۵ مأموریت).
@@ -2149,7 +2152,12 @@ var ThemeCfg = (function () {
     return a;
   }
 
-  /* ---------- تنظیمات کاربر (state.settings.themeConfig) ---------- */
+  /* ---------- تنظیمات کاربر — لایهٔ استثناهای per-theme (themeConfig) ----------
+ * (2.1.3 §۲) ساختار سه‌لایه:
+ *   L1 پیش‌فرض تم (defaultsFor) → L2 لایهٔ اشتراکی اندازه (LGThemeShared)
+ *   → L3 استثناهای مستندِ per-theme (bg.zoom/fit/x/y — وابسته به ترکیب
+ *   پیکسلی تصویر همان تم). مابقی مسیرها (۴۰ مسیر اشتراکی) در L2 می‌نیشند.
+ *   تعویض تم هرگز لایهٔ L2 را از بین نمی‌برد (§۲: بدون از دست دادن تنظیمات). */
   function userStore(state) {
     if (!state.settings) state.settings = {};
     if (!state.settings.themeConfig) state.settings.themeConfig = {};
@@ -2164,10 +2172,21 @@ var ThemeCfg = (function () {
     return (st[themeId] && st[themeId][fmtKey]) || null;
   }
 
-  /* پیکربندی مؤثر = پیش‌فرض تم ⊕ تنظیمات کاربر (کاربر اولویت دارد) */
+  /* مسیرهای استثنای per-theme — مستند: وابسته به ترکیب پیکسلی «تصویر همان تم» */
+  var EXCEPTION_PATHS = ['bg.zoom', 'bg.fit', 'bg.x', 'bg.y'];
+  function isExceptionPath(path) { return EXCEPTION_PATHS.indexOf(path) >= 0; }
+  function isSharedPath(path) { return !isExceptionPath(path); }
+
+  /* پیکربندی مؤثر = L1 پیش‌فرض تم ⊕ L2 لایهٔ اشتراکی اندازه ⊕ L3 استثناهای این تم
+     (اولویت L3 > L2 > L1 — قطعی، شفاف، قابل تست؛ هم‌ارز Go) */
   function effective(state, themeId, fmtKey) {
     var d = defaultsFor(themeId, fmtKey);
     if (!d) return null;
+    /* L2 — لایهٔ اشتراکی این اندازه (سرور مرجع است؛ کپی دفاعی) */
+    var TS = LG_G.LGThemeShared;
+    var shared = (TS && TS.layerFor) ? TS.layerFor(fmtKey) : null;
+    if (shared) mergeInto(d, JSON.parse(JSON.stringify(shared)));
+    /* L3 — استثناهای همین تم */
     var u = userSlot(state, themeId, fmtKey, false);
     if (u) mergeInto(d, u);
     /* گیراندن نهایی — ورودی ناامن هرگز رندر را نمی‌شکند */
@@ -2247,9 +2266,14 @@ var ThemeCfg = (function () {
     return d;
   }
 
-  /* ---------- نوشتن تنظیمات (مسیرهای شناخته‌شده؛ مقدار نامعتبر نادیده) ---------- */
-  /* path مثل 'bg.opacity' یا 'surface.fill' یا 'table.price.color' */
+  /* ---------- نوشتن مسیرهای استثنا (مسیرهای شناخته‌شده؛ مقدار نامعتبر نادیده) ----------
+   * (2.1.3 §۲) setVal فقط «استثناهای per-theme» را در themeConfig می‌نویسد.
+   *   مسیرهای اشتراکی از این‌جا رد می‌شوند (false) — جای آن‌ها
+   *   LGThemeShared.setPath است؛ validation.js با همین رد شدن، مسیرهای
+   *   اشتراکی را از themeConfig ورودی حذف می‌کند (هم‌ارز Go).
+   *   path مثل 'bg.zoom' / 'bg.fit' / 'bg.x' / 'bg.y' */
   function setVal(state, themeId, fmtKey, path, value) {
+    if (!isExceptionPath(path)) return false;
     var d = defaultsFor(themeId, fmtKey);
     if (!d) return false;
     var u = userSlot(state, themeId, fmtKey, true);
@@ -2261,70 +2285,9 @@ var ThemeCfg = (function () {
     }
     var key = parts[parts.length - 1];
     switch (path) {
-      case 'bg.opacity': node[key] = r2(clamp(value, R.bgOpacity[0], R.bgOpacity[1], 1)); break;
       case 'bg.zoom': node[key] = r2(clamp(value, R.bgZoom[0], R.bgZoom[1], 1)); break;
       case 'bg.x': case 'bg.y': node[key] = r2(clamp(value, R.bgPos[0], R.bgPos[1], .5)); break;
       case 'bg.fit': if (FITS.indexOf(value) >= 0) node[key] = value; break;
-      case 'surface.fillAlpha': node[key] = r2(clamp(value, R.fillAlpha[0], R.fillAlpha[1], 0)); break;
-      case 'surface.lineW': node[key] = r2(clamp(value, R.lineW[0], R.lineW[1], 1)); break;
-      case 'surface.radius': node[key] = r2(clamp(value, R.radius[0], R.radius[1], 0)); break;
-      case 'surface.rowGap': node[key] = r2(clamp(value, R.rowGap[0], R.rowGap[1], 0)); break;
-      case 'surface.rowH': node[key] = r2(clamp(value, R.rowH[0], R.rowH[1], 1)); break;
-      case 'surface.padX': node[key] = r2(clamp(value, R.padX[0], R.padX[1], 1)); break;
-      case 'surface.cardGapH': node[key] = r2(clamp(value, R.cardGapH[0], R.cardGapH[1], 14)); break;
-      case 'surface.cardGapV': node[key] = r2(clamp(value, R.cardGapV[0], R.cardGapV[1], 14)); break;
-      case 'surface.zebra': case 'surface.vlines': node[key] = !!value; break;
-      case 'surface.fill': case 'surface.headFill': case 'surface.headText':
-      case 'surface.line': case 'surface.text': case 'surface.zebraFill':
-      case 'table.price.color':
-        node[key] = hexColor(value, null) || undefined; break;   /* نامعتبر → حذف override */
-      case 'table.alignH': if (ALIGNS.indexOf(value) >= 0) node[key] = value; break;
-      case 'table.alignV': if (VALIGNS.indexOf(value) >= 0) node[key] = value; break;
-      case 'table.wrap': if (WRAPS.indexOf(value) >= 0) node[key] = value; break;
-      case 'table.cols': {
-        if (value === null || value === undefined) { delete node.cols; break; }
-        if (!Array.isArray(value)) break;
-        var seen = {}, clean = value.filter(function (c) {
-          var ok = COL_IDS.indexOf(c) >= 0 && !seen[c]; seen[c] = true; return ok;
-        });
-        if (clean.indexOf('name') < 0) clean.unshift('name');
-        if (clean.indexOf('price') < 0) clean.push('price');
-        node[key] = clean; break;
-      }
-      case 'table.widths': {
-        if (value === null || value === undefined) { delete node.widths; break; }
-        if (typeof value !== 'object' || Array.isArray(value)) break;
-        var w3 = {};
-        Object.keys(value).forEach(function (k) {
-          if (COL_IDS.indexOf(k) >= 0) w3[k] = r2(clamp(value[k], 0.4, 6, 1));
-        });
-        node[key] = w3; break;
-      }
-      case 'table.price.highlight': case 'table.price.showOld': case 'table.price.showOff':
-      case 'table.price.separator':
-        if (!node.price) node.price = {};
-        node[key] = !!value; break;
-      case 'fonts.lh': node[key] = r2(clamp(value, R.lh[0], R.lh[1], 1.55)); break;
-      case 'fonts.title': case 'fonts.head': case 'fonts.product': case 'fonts.price':
-      case 'fonts.desc': case 'fonts.foot':
-        node[key] = r2(clamp(value, R.scale[0], R.scale[1], 1)); break;
-      case 'fonts.family': if (FONTS.map(function (x) { return x.id; }).indexOf(value) >= 0) node[key] = value; break;
-      case 'fonts.align': if (ALIGNS.indexOf(value) >= 0) node[key] = value; break;
-      case 'fonts.colorTitle': case 'fonts.colorText': case 'fonts.colorPrice':
-        node[key] = hexColor(value, null) || undefined; break;
-      case 'region': {
-        if (value === null) { delete u.region; break; }
-        if (typeof value !== 'object') break;
-        var g2 = {
-          x: r2(clamp(value.x, R.region[0], R.region[1], 0.058)),
-          y: r2(clamp(value.y, R.region[0], R.region[1], 0.235)),
-          w: r2(clamp(value.w, R.sizeW[0], R.sizeW[1], 0.884)),
-          h: r2(clamp(value.h, R.sizeH[0], R.sizeH[1], 0.675)),
-        };
-        if (g2.x + g2.w > 0.99) g2.w = r2(0.99 - g2.x);
-        if (g2.y + g2.h > 0.985) g2.h = r2(0.985 - g2.y);
-        u.region = g2; break;
-      }
       default: return false;
     }
     return true;
@@ -2350,6 +2313,8 @@ var ThemeCfg = (function () {
     defaultsFor: defaultsFor, effective: effective,
     setVal: setVal, resetFormat: resetFormat, resetTheme: resetTheme,
     userSlot: userSlot,
+    EXCEPTION_PATHS: EXCEPTION_PATHS,
+    isExceptionPath: isExceptionPath, isSharedPath: isSharedPath,
   };
 })();
 
@@ -2771,6 +2736,317 @@ LG_G.LGTemplates = LGTemplates;
 
 
 /* ------------------------------------------------------------------
+ * ThemeStore — لایهٔ اشتراکی تنظیمات تم بر اساس اندازهٔ خروجی (2.1.3 §۲/§۶)
+ *
+ * مالکیت: سرور = تنها منبع حقیقت. لایهٔ هر اندازه (مثل 2480x3508) بین همهٔ
+ * تم‌های همان اندازه به‌اشتراک گذاشته می‌شود و Version مستقل دارد
+ * (Optimistic Concurrency لایه‌ای — دو اندازهٔ متفاوت هرگز تضاد نمی‌گیرند).
+ *
+ * حالت‌ها:
+ *   engine  — GET/PUT /api/theme-settings (ذخیره فقط پس از تأیید سرور؛ 409 = تعارض)
+ *   local   — Build تک‌فایل مستقل (خارج از انتشار): همان منطق، ذخیره در
+ *             localStorage — استثنای مستند ممیزی (بدون بک‌اند قابل‌حل نیست)
+ *
+ * این ماژول در Node (تست واحد) هم بدون DOM کار می‌کند.
+ * ------------------------------------------------------------------ */
+'use strict';
+var LG_TS_G = (typeof window !== 'undefined') ? window : globalThis;
+
+var LGThemeShared = (function (g) {
+  'use strict';
+
+  var LOCAL_KEY = 'lg_theme_shared_v1';   /* فقط Build مستقل */
+  var st = {
+    mode: 'local',                        /* 'engine' | 'local' — از LGStore.detect */
+    layers: {},                           /* sizeKey → { settings:{}, version:N } */
+    globalVersion: 0,
+    ready: false,
+    saveTimers: {},                       /* sizeKey → timer — debounce «هر لایه مستقل» */
+    dirty: false,                         /* درگ/ویرایش در جریان → همگام‌سازی خودکار به تعویق */
+    pendingSave: false,                   /* قطع موتور → ارسال پس از اتصال */
+    myEdits: {},                          /* sizeKey → { path: value } — برای «بارگذاری آخرین نسخه + اعمال دوباره» (§۵) */
+    onChange: null,                        /* callback(layersChanged) برای رندر مجدد */
+    retryOnce: {},                        /* sizeKey → true (یک تلاش خودکار پس از 409) */
+  };
+
+  /* ---------- اندازهٔ خروجی (آینهٔ engine/themesettings.go) ---------- */
+  var SIZES = { a4p: [2480, 3508], a4l: [3508, 2480], mobile95: [1440, 3120], mobile: [1440, 2560] };
+  function sizeKeyOf(fmtKey) {
+    var s = SIZES[fmtKey];
+    return s ? s[0] + 'x' + s[1] : null;
+  }
+
+  /* ---------- HTTP ---------- */
+  function api(method, path, body) {
+    return fetch(path, {
+      method: method,
+      headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }).then(function (r) {
+      return r.text().then(function (t) {
+        var parsed = null;
+        try { parsed = t ? JSON.parse(t) : null; } catch (e) { }
+        if (!r.ok) {
+          var err = new Error((parsed && parsed.error) || ('HTTP ' + r.status));
+          err.status = r.status; err.body = parsed;
+          throw err;
+        }
+        return parsed;
+      });
+    });
+  }
+
+  /* ---------- بارگذاری ---------- */
+  function applyServerLayers(res) {
+    var incoming = (res && res.layers) || {};
+    var next = {};
+    Object.keys(incoming).forEach(function (sk) {
+      var l = incoming[sk] || {};
+      next[sk] = { settings: l.settings || {}, version: typeof l.version === 'number' ? l.version : 0 };
+    });
+    st.layers = next;
+    if (res && typeof res.globalVersion === 'number') st.globalVersion = res.globalVersion;
+    st.ready = true;
+  }
+
+  function load() {
+    if (st.mode === 'engine') {
+      return api('GET', 'api/theme-settings').then(function (res) {
+        applyServerLayers(res);
+        return true;
+      });
+    }
+    /* Build مستقل — همان منطق، رسانهٔ محلی */
+    try {
+      var raw = g.localStorage ? g.localStorage.getItem(LOCAL_KEY) : null;
+      applyServerLayers(raw ? JSON.parse(raw) : { layers: {} });
+    } catch (e) { st.layers = {}; st.ready = true; }
+    return Promise.resolve(true);
+  }
+
+  /* ---------- ذخیره (فقط پس از تأیید سرور — §۵) ---------- */
+  function saveNow(sk) {
+    var layer = st.layers[sk];
+    if (!layer) return Promise.resolve(true);
+    if (st.mode !== 'engine') {
+      try { g.localStorage.setItem(LOCAL_KEY, JSON.stringify({ layers: st.layers, globalVersion: st.globalVersion })); } catch (e) { }
+      return Promise.resolve(true);
+    }
+    var parts = sk.split('x');
+    return api('PUT', 'api/theme-settings/' + parts[0] + '/' + parts[1], {
+      settings: layer.settings, version: layer.version,
+    }).then(function (res) {
+      layer.version = (res && typeof res.version === 'number') ? res.version : layer.version + 1;
+      if (res && typeof res.globalVersion === 'number') st.globalVersion = res.globalVersion;
+      delete st.retryOnce[sk];
+      st.dirty = false;
+      st.pendingSave = false;
+      return true;
+    }).catch(function (e) {
+      if (e && e.status === 409) {
+        /* §۵: بارگذاری آخرین نسخه + اعمال دوبارهٔ تغییر خودمان (یک‌بار خودکار) */
+        var latest = (e.body && e.body.latest) || null;
+        if (latest && typeof latest.version === 'number') {
+          layer.settings = latest.settings || {};
+          layer.version = latest.version;
+          var edits = st.myEdits[sk] || {};
+          var n = 0;
+          Object.keys(edits).forEach(function (p) { setPathInLayer(layer, p, edits[p]); n++; });
+          if (n && !st.retryOnce[sk]) {
+            st.retryOnce[sk] = true;
+            return saveNow(sk);
+          }
+        }
+        if (g.toast) g.toast('تنظیمات این اندازه توسط کاربر دیگری تغییر کرد؛ آخرین نسخه بارگذاری شد — تغییر خود را دوباره اعمال کنید.', 'err', 6500);
+        st.dirty = false;
+        fireChange();
+        return false;
+      }
+      /* قطع موتور — بدون موفقیت کاذب؛ صف + ادامه پس از اتصال (§۶) */
+      var S = g.LGStore;
+      if (S && S.engineStatus === 'disconnected') {
+        st.pendingSave = true;
+        return false;
+      }
+      if (e && e.status === 401 && S && S.serverMode) { location.href = 'login'; return false; }
+      if (e && e.status === 403 && g.toast) {
+        g.toast((e.body && e.body.error) || 'شما مجوز ذخیرهٔ این تغییر را ندارید.', 'err', 6000);
+        return false;
+      }
+      if (g.toast) g.toast('ذخیرهٔ تنظیمات تم ناموفق بود؛ دوباره تلاش می‌شود.', 'err', 6000);
+      scheduleSave(sk, 3000);
+      return false;
+    });
+  }
+
+  /* debounce هر لایه مستقل است — ویرایش پیاپی دو اندازه نباید ذخیرهٔ دیگری را لغو کند */
+  function scheduleSave(sk, ms) {
+    clearTimeout(st.saveTimers[sk]);
+    st.saveTimers[sk] = setTimeout(function () { saveNow(sk); }, ms == null ? 450 : ms);
+  }
+
+  /* ---------- نوشتن مسیر در لایه ---------- */
+  function setPathInLayer(layer, path, value) {
+    var parts = path.split('.');
+    var node = layer.settings;
+    for (var i = 0; i < parts.length - 1; i++) {
+      if (!node[parts[i]] || typeof node[parts[i]] !== 'object') node[parts[i]] = {};
+      node = node[parts[i]];
+    }
+    var key = parts[parts.length - 1];
+    if (value === null || value === undefined) delete node[key];
+    else node[key] = value;
+  }
+
+  function ensureLayer(sk) {
+    if (!st.layers[sk]) st.layers[sk] = { settings: {}, version: 0 };
+    return st.layers[sk];
+  }
+
+  /* ---------- API عمومی نوشتن ---------- */
+  /* fmtKey ← مسیر مثل 'fonts.lh' یا 'region' (شیء کامل) */
+  function setPath(fmtKey, path, value) {
+    var sk = sizeKeyOf(fmtKey);
+    if (!sk) return false;
+    var layer = ensureLayer(sk);
+    setPathInLayer(layer, path, value);
+    if (!st.myEdits[sk]) st.myEdits[sk] = {};
+    st.myEdits[sk][path] = value === undefined ? null : value;
+    st.dirty = true;
+    scheduleSave(sk);
+    return true;
+  }
+
+  /* حذف مسیر (مثل region یا table.cols خودکار) */
+  function removePath(fmtKey, path) {
+    return setPath(fmtKey, path, null);
+  }
+
+  /* بازگردانی کامل لایهٔ یک اندازه (دکمهٔ «بازگردانی تنظیمات اشتراکی») */
+  function resetLayer(fmtKey) {
+    var sk = sizeKeyOf(fmtKey);
+    if (!sk) return false;
+    var layer = ensureLayer(sk);
+    layer.settings = {};
+    st.myEdits[sk] = {};
+    st.dirty = true;
+    scheduleSave(sk, 0);
+    return true;
+  }
+
+  /* ---------- خواندن ---------- */
+  function layerFor(fmtKey) {
+    var sk = sizeKeyOf(fmtKey);
+    if (!sk) return null;
+    var l = st.layers[sk];
+    return l ? l.settings : null;
+  }
+
+  function fireChange() { if (st.onChange) { try { st.onChange(); } catch (e) { } } }
+
+  /* ---------- همگام‌سازی خودکار (§۶ — نبض /api/health) ---------- */
+  /* موتور نسخهٔ کلی را در health می‌آورد؛ تغییر = کسی ذخیره کرده.
+     حالت عادی: بارگذاری بی‌صدا + رندر (بدون reload/خروج/پاک‌کردن کش).
+     درگ یا ویرایش ذخیره‌نشده: تعویق تا پایان تعامل (بنر لازم نیست — این
+     تنظیمات نمایشی‌اند و ذخیره ۴۵۰ms بعد انجام می‌شود). */
+  var syncBusy = false;
+  function syncCheck(infoThemeVersion) {
+    if (st.mode !== 'engine') return;
+    if (typeof infoThemeVersion !== 'number' || infoThemeVersion === st.globalVersion) return;
+    if (syncBusy) return;
+    if (st.dirty || st.pendingSave) return;   /* تغییرات محلی در جریان — پس از ذخیره خودش می‌رسد */
+    syncBusy = true;
+    api('GET', 'api/theme-settings').then(function (res) {
+      applyServerLayers(res);
+      fireChange();
+    }).catch(function () { }).then(function () { syncBusy = false; });
+  }
+
+  /* اتصال مجدد موتور → ذخیرهٔ معلق لایه را بفرست (idempotent با version) */
+  function flushPending() {
+    if (!st.pendingSave) return;
+    st.pendingSave = false;
+    Object.keys(st.layers).forEach(function (sk) {
+      if (st.dirty) saveNow(sk);
+    });
+  }
+
+  /* ---------- مهاجرت دادهٔ قدیمی Build مستقل (فقط حالت local) ---------- */
+  /* state خام قدیمی ممکن است themeConfig با مسیرهای اشتراکی داشته باشد؛
+     پیش از validateState (که آنها را حذف می‌کند) به لایهٔ محلی منتقل می‌شوند —
+     قاعدهٔ قطعی: مقدار تم فعال، وگرنه اولین تم مرتب‌شده (هم‌ارز Go). */
+  function migrateLegacyRaw(rawState) {
+    if (st.mode !== 'local') return false;
+    try {
+      if (!rawState || !rawState.settings) return false;
+      var tc = rawState.settings.themeConfig;
+      if (!tc || typeof tc !== 'object') return false;
+      var active = rawState.settings.template || '';
+      var perSize = {};
+      var themeIds = Object.keys(tc).sort();
+      themeIds.forEach(function (tid) {
+        var slot = tc[tid] || {};
+        Object.keys(slot).forEach(function (fk) {
+          var sk = sizeKeyOf(fk);
+          if (!sk) return;
+          var cfg = slot[fk] || {};
+          Object.keys(cfg).forEach(function (group) {
+            var gm = cfg[group];
+            if (!gm || typeof gm !== 'object') return;
+            Object.keys(gm).forEach(function (key) {
+              var shared = LG_TS_G.LGThemeCfg ? LG_TS_G.LGThemeCfg.isSharedPath(group + '.' + key) : (group !== 'bg' || key === 'opacity');
+              if (shared) {
+                if (!perSize[sk]) perSize[sk] = {};
+                if (!perSize[sk][group + '.' + key]) perSize[sk][group + '.' + key] = [];
+                perSize[sk][group + '.' + key].push({ theme: tid, value: gm[key] });
+              }
+            });
+          });
+        });
+      });
+      if (!Object.keys(perSize).length) return false;
+      Object.keys(perSize).forEach(function (sk) {
+        var layer = ensureLayer(sk);
+        layer.version = Math.max(layer.version, 1);
+        Object.keys(perSize[sk]).forEach(function (path) {
+          var entries = perSize[sk][path];
+          var winner = entries[0], conflicted = false;
+          for (var i = 1; i < entries.length; i++) {
+            if (JSON.stringify(entries[i].value) !== JSON.stringify(winner.value)) conflicted = true;
+          }
+          if (conflicted) {
+            winner = entries[0];
+            for (var j = 0; j < entries.length; j++) if (entries[j].theme === active) winner = entries[j];
+          }
+          setPathInLayer(layer, path, winner.value);
+        });
+      });
+      try { g.localStorage.setItem(LOCAL_KEY, JSON.stringify({ layers: st.layers, globalVersion: st.globalVersion })); } catch (e) { }
+      return true;
+    } catch (e) { return false; }
+  }
+
+  return {
+    sizeKeyOf: sizeKeyOf,
+    load: load, setPath: setPath, removePath: removePath, resetLayer: resetLayer,
+    layerFor: layerFor, syncCheck: syncCheck, flushPending: flushPending,
+    migrateLegacyRaw: migrateLegacyRaw,
+    get layers() { return st.layers; },
+    get globalVersion() { return st.globalVersion; },
+    get ready() { return st.ready; },
+    set mode(v) { st.mode = v; },
+    get mode() { return st.mode; },
+    set onChange(fn) { st.onChange = fn; },
+    set dirty(v) { st.dirty = v; },
+    get dirty() { return st.dirty; },
+    _st: st,
+  };
+})(LG_TS_G);
+
+LG_TS_G.LGThemeShared = LGThemeShared;
+
+
+/* ------------------------------------------------------------------
  * Storage — لایهٔ ذخیره‌سازی دوحالتی (هستهٔ معماری Portable — فاز ۲)
  *
  * دو حالت پشتیبانی می‌شود:
@@ -2861,13 +3137,19 @@ var LGStore = (function (g) {
         return out.state;
       });
     }
-    /* حالت محلی — منطق دقیقاً همان نسخهٔ قبل */
+    /* حالت محلی — منطق دقیقاً همان نسخهٔ قبل + (2.1.3 §۹) مهاجرت یک‌بارهٔ
+       مسیرهای اشتراکی themeConfig قدیمی به لایهٔ محلی، پیش از اعتبارسنجی
+       (پس از validateState این مسیرها حذف می‌شوند — بدون این مهاجرت گم می‌شدند) */
     return new Promise(function (resolve) {
       var out = null;
       try {
         var raw = g.localStorage ? g.localStorage.getItem(LG_STORE_KEY) : null;
         if (raw) {
-          var res = VAL.validateState(JSON.parse(raw));
+          var parsed = JSON.parse(raw);
+          if (g.LGThemeShared && typeof g.LGThemeShared.migrateLegacyRaw === 'function') {
+            try { g.LGThemeShared.migrateLegacyRaw(parsed); } catch (e) { }
+          }
+          var res = VAL.validateState(parsed);
           if (res.ok) {
             if (res.report.dropped > 0) {
               try { console.warn('دادهٔ ذخیره‌شده دارای ' + res.report.dropped + ' مورد نامعتبر بود که حذف شد.'); } catch (e) { }
@@ -2881,12 +3163,14 @@ var LGStore = (function (g) {
   };
 
   /* ---------- نوشتن state ---------- */
-  /* حالت سرور: همراه با شمارهٔ نسخه (Optimistic Concurrency) — تعارض = err.conflict=true
-     + err.latestRevision؛ UI دیالوگ بارگذاری نسخهٔ جدید نشان می‌دهد (بخش ۱۰.۴). */
+  /* کنترل هم‌زمانی (Optimistic Concurrency) — (2.1.3 §۸) در «کل حالت engine»
+     فعال است (نه فقط سرور): دو تب مرورگر همان کاربر هم نمی‌توانند بی‌خبر
+     همدیگر را بازنویسی کنند. تعارض = err.conflict=true + err.latestRevision؛
+     UI دیالوگ «بارگذاری نسخهٔ جدید» نشان می‌دهد (بخش ۱۰.۴). */
   st.save = function (s) {
     if (st.mode === 'engine') {
       var body = { state: s };
-      if (st.serverMode && typeof st.stateRevision === 'number' && st.stateRevision >= 0) {
+      if (typeof st.stateRevision === 'number' && st.stateRevision >= 0) {
         body.revision = st.stateRevision;
       }
       return api('PUT', 'api/state', body).then(function (res) {
@@ -2973,6 +3257,16 @@ var LGStore = (function (g) {
    * با برگشت موتور ادامه پیدا نمی‌کرد. */
   st.engineStatus = 'connected';
   var engineListeners = [];
+  /* (2.1.3 §۶) watchPoll — شنوندهٔ «هر نتیجهٔ نبض» (نه فقط گذار وضعیت).
+     همگام‌سازی خودکار لایهٔ اشتراکی و بنر دادهٔ مشترک به نسخه‌های داخل
+     /api/health نگاه می‌کنند؛ با گذار-تنها، در اتصال پایدار هرگز صدا زده
+     نمی‌شدند (رفع باگ کتم‌شدهٔ ۲.۱.۱ + مبنای §۶ مأموریت ۲.۱.۳). */
+  var pollListeners = [];
+  st.watchPoll = function (onInfo) {
+    if (st.mode !== 'engine') return;
+    pollListeners.push(onInfo);
+    ensureEnginePoll();
+  };
   st.watchEngine = function (onChange) {
     if (st.mode !== 'engine') return;
     engineListeners.push(onChange);
@@ -2994,6 +3288,9 @@ var LGStore = (function (g) {
         fails = 0;
         st.engineInfo = info || st.engineInfo;
         report('connected', info);
+        pollListeners.forEach(function (cb) {
+          try { cb(info || null); } catch (e) { }
+        });
       }).catch(function (e) {
         /* در حالت سرور، 401 یعنی نشست منقضی شده → صفحهٔ ورود */
         if (st.serverMode && e && e.status === 401) { location.href = 'login'; return; }
@@ -5048,7 +5345,8 @@ var LG_AUTH = (function () {
         }
       }
     };
-    S.watchEngine(function (status, info) { if (status === 'connected') check(info); });
+    /* (2.1.3 §۶) هر نتیجهٔ نبض بررسی می‌شود — نه فقط گذار وضعیت (رفع باگ کتم‌شده) */
+    S.watchPoll(function (info) { if (info) check(info); });
     var bar = document.createElement('div');
     bar.id = 'sharedBar';
     bar.className = 'engine-banner shared';
@@ -8300,6 +8598,12 @@ function restoreJSON(file) {
       (notes.length ? '\n\n• ' + notes.join('\n• ') : '') +
       '\n(' + U.faDigits(res.state.products.length) + ' محصول، ' + U.faDigits(res.state.categories.length) + ' دسته)';
     confirmDialog('بازیابی پشتیبان', msg, function () {
+      /* (2.1.3 §۹) پشتیبان قدیمی ممکن است themeConfig با مسیرهای اشتراکی
+         داشته باشد؛ پیش از validateState (که آنها را حذف می‌کند) به لایهٔ
+         اندازه منتقل شوند — همان مهاجرت LocalStorage قدیمی. */
+      if (window.LGThemeShared && typeof window.LGThemeShared.migrateLegacyRaw === 'function') {
+        try { window.LGThemeShared.migrateLegacyRaw(obj && obj.state ? obj.state : obj); } catch (e) { }
+      }
       state = res.state;
       persist();
       renderAll();
@@ -8352,17 +8656,32 @@ var LGHelp = (function (g) {
   var SHOTS = g.LGHelpShots || {};
 
   var OB_KEY = 'pricelist_help_onboard_v1';
+  /* (2.1.3 §۳) onboarding = ترجیح کاربر روی سرور در حالت engine؛
+     localStorage فقط در Build مستقل (خارج از انتشار). */
+  function engineMode() {
+    try { return !!(g.LGStore && g.LGStore.mode === 'engine'); } catch (e) { return false; }
+  }
   function onboarded() {
+    if (engineMode() && g.LGUiPrefs) {
+      var v = g.LGUiPrefs.get('onboarding');
+      if (v !== null && v !== undefined) return !!v;
+      /* مهاجرت یک‌بارهٔ مقدار قدیمی مرورگر → سرور */
+      try {
+        if (g.localStorage && g.localStorage.getItem(OB_KEY) === '1') { markOnboarded(); return true; }
+      } catch (e) { }
+      return false;
+    }
     try { return g.localStorage && g.localStorage.getItem(OB_KEY) === '1'; } catch (e) { return false; }
   }
   function markOnboarded() {
+    if (engineMode() && g.LGUiPrefs) { g.LGUiPrefs.save('onboarding', true); return; }
     try { g.localStorage && g.localStorage.setItem(OB_KEY, '1'); } catch (e) { }
   }
 
   /* ---------- کاتالوگ (2.1.1) ----------
    * INLINE_CATALOG در حالت استندالون با Build درون‌خطی می‌شود؛ در حالت
    * engine مقدار null است و بارگذاری از API انجام می‌شود. */
-  var INLINE_CATALOG = {"v": 1, "groups": [{"id": "basics", "title": "شروع کار"}, {"id": "content", "title": "محتوا و داده‌ها"}, {"id": "design", "title": "طراحی، تم و قالب"}, {"id": "output", "title": "خروجی‌ها"}, {"id": "engine", "title": "نسخهٔ پرتابل، نصب و موتور"}, {"id": "multiuser", "title": "سرور و کاربرد چندنفره"}], "topics": [{"id": "start", "g": "basics", "title": "شروع سریع — پنج قدم", "kw": "شروع اول کار آموزش جدید راه اندازی راهنمای سریع quick", "shot": "preview", "perm": {}, "body": "<p>ویستورا کاملاً آفلاین کار می‌کند و همهٔ چیز را همان‌جا روی سیستم شما نگه می‌دارد:<\/p><ol><li>در تب <b>شرکت و تنظیمات<\/b>، نام شرکت، لوگو، شماره‌های تماس و واحد پول (تومان/ریال/دلار/یورو) را وارد کنید.<\/li><li>در تب <b>دسته‌بندی‌ها<\/b> دسته‌های محصولات را بسازید (مثلاً «لیزر و IPL»).<\/li><li>در تب <b>محصولات<\/b> کالاها را با عکس، قیمت، تخفیف، برند، گارانتی و موجودی اضافه کنید.<\/li><li>در تب <b>پیش‌نمایش و خروجی<\/b> یکی از ۱۳ تم تصویری را انتخاب و قالب‌بندی/چیدمان را تعیین کنید؛ با دکمهٔ «تنظیمات محتوا و استودیوی تم» پنل تنظیمات کنار پیش‌نمایش باز می‌شود.<\/li><li>خروجی بگیرید: PDF، PNG، ZIP تصاویر، Excel، PowerPoint یا چاپ.<\/li><\/ol><p>همهٔ تغییرات خودکار ذخیره می‌شود؛ در نسخهٔ پرتابل در پوشهٔ <b>Data<\/b> کنار برنامه.<\/p>"}, {"id": "company", "g": "basics", "title": "مشخصات شرکت و لوگو", "kw": "شرکت لوگو سربرگ نام تلفن ایمیل آدرس مشخصات برند", "shot": "company", "perm": {"all": ["tabs.company", "company.view"]}, "body": "<p>در تب <b>شرکت و تنظیمات<\/b>:<\/p><ul><li><b>لوگو<\/b>: روی کادر لوگو کلیک کنید یا فایل را بکشید و رها کنید. PNG با پس‌زمینهٔ شفاف یا SVG بهترین نتیجه را می‌دهد.<\/li><li>نام، زمینهٔ فعالیت، تلفن ثابت/همراه، ایمیل، وب‌سایت، اینستاگرام، تلگرام و آدرس — مواردی که خالی باشند در خروجی نمایش داده نمی‌شوند.<\/li><li><b>واحد پول<\/b> و <b>عنوان سند<\/b> (مثل «لیست قیمت محصولات») سرصفحهٔ همهٔ خروجی‌ها را می‌سازند.<\/li><\/ul><p>این مشخصات در سربرگ و پانویس هر صفحهٔ PDF/PNG/PowerPoint تکرار می‌شود.<\/p>"}, {"id": "categories", "g": "basics", "title": "دسته‌بندی محصولات", "kw": "دسته گروه بندی مرتب سازی دسته بندی", "shot": "", "perm": {"all": ["tabs.categories", "categories.view"]}, "body": "<p>در تب <b>دسته‌بندی‌ها<\/b> نام دستهٔ جدید را بنویسید و «افزودن دسته» را بزنید.<\/p><ul><li>محصولات در خروجی بر اساس همین دسته‌ها جدا و مرتب می‌شوند.<\/li><li>ترتیب دسته‌ها = ترتیب نمایش در لیست؛ با دکمه‌های جابه‌جایی تغییرش دهید.<\/li><li>حذف دسته‌ای که محصول دارد، محصولاتش را به دستهٔ <b>«سایر»<\/b> منتقل می‌کند (پیام تأیید قبل از حذف می‌آید).<\/li><\/ul>"}, {"id": "products", "g": "basics", "title": "افزودن و ویرایش محصول", "kw": "محصول کالا عکس قیمت جدید ویرایش حذف موجودی انبار", "shot": "products", "perm": {"all": ["tabs.products", "products.view"]}, "body": "<p>در تب <b>محصولات<\/b> روی «محصول جدید» بزنید و در پنجرهٔ بازشده:<\/p><ul><li><b>نام محصول<\/b> (اجباری) و دسته‌بندی را تعیین کنید.<\/li><li><b>قیمت<\/b> را با عدد بنویسید (جداکنندهٔ هزار اختیاری است)؛ قیمت پیش از تخفیف را هم اگر پر کنید، تخفیف به‌صورت خط‌خورده نمایش داده می‌شود.<\/li><li><b>عکس<\/b>: فایل را انتخاب کنید؛ برنامه خودش برای چاپ بهینه‌اش می‌کند (حداکثر بعد ۹۰۰ پیکسل).<\/li><li>واحد فروش، کد کالا، برند/سازنده، گارانتی، موجودی و توضیحات اختیاری‌اند.<\/li><\/ul><p>جست‌وجوی نوار بالا و فیلتر دسته، محصولات زیاد را سریع پیدا می‌کند. ویرایش با کلیک روی ردیف و حذف با دکمهٔ حذف (بعد از تأیید) انجام می‌شود.<\/p>"}, {"id": "pricing", "g": "basics", "title": "قیمت، تخفیف و واحد پول", "kw": "قیمت تخفیف ارزان ریال تومان دلار یورو واحد", "shot": "", "perm": {"all": ["tabs.products", "products.view"]}, "body": "<ul><li><b>قیمت<\/b> فقط عدد است؛ نمایش با جداکنندهٔ هزار و رقم فارسی انجام می‌شود.<\/li><li><b>قیمت پیش از تخفیف<\/b> پر شود، قیمت جدید به‌عنوان قیمت فروش و قیمت قبلی خط‌خورده کنارش نمایش می‌یابد.<\/li><li><b>واحد پول<\/b> در «شرکت و تنظیمات» انتخاب می‌شود: تومان، ریال، دلار، یورو. با کلید «کلمهٔ واحد پول» در تنظیمات محتوا می‌توانید کلمهٔ واحد را کنار هر قیمت نشان دهید یا پنهان کنید.<\/li><\/ul>"}, {"id": "themes", "g": "design", "title": "۱۳ تم تصویری و گالری", "kw": "تم قالب گرافیک گالری تصویری پوستر پس زمینه", "shot": "gallery", "perm": {"all": ["tabs.preview", "pricelists.view"]}, "body": "<p>در تب <b>پیش‌نمایش و خروجی<\/b>، نوار «قالب» گالری ۱۳ تم تصویری است:<\/p><ul><li>چهار تم فصلی (<b>بهار، تابستان، پاییز، زمستان<\/b>) همیشه در صدر گالری‌اند؛ بعد تم‌های مناسبتی (نوروز، شب یلدا، رمضان، روز زن، روز معلم، روز مهندس، ولنتاین) و بعد تم‌های تجاری (بلک فرایدی، جشنوارهٔ تخفیف).<\/li><li>تم <b>«پیشنهاد فصل»<\/b> با برچسب سبز مشخص می‌شود.<\/li><li>هر تم با هر دو برچسب «تیره» یا روشن شناخته می‌شود تا روی خروجی چاپی انتخاب درست کنید.<\/li><li>انتخاب هر تمی ترتیب گالری را عوض نمی‌کند و فقط برای همین لیست ذخیره می‌شود.<\/li><\/ul><p>تصاویر تم‌ها از پوشهٔ Background برنامه خوانده و داخل خود نرم‌افزار تعبیه شده‌اند — آفلاین کامل.<\/p>"}, {"id": "season", "g": "design", "title": "تم پیش‌فرض هوشمند فصلی", "kw": "فصل بهار تابستان پاییز زمستان پیشنهاد پیش فرض شمسی تقویم", "shot": "", "perm": {"all": ["tabs.preview", "pricelists.view"]}, "body": "<p>برنامه از <b>تقویم شمسی<\/b> سیستم شما فصل جاری را تشخیص می‌دهد:<\/p><ul><li>بهار ۱ فروردین تا ۳۰ خرداد — تابستان ۱ تیر تا ۳۱ شهریور — پاییز ۱ مهر تا ۳۰ آذر — زمستان ۱ دی تا پایان اسفند.<\/li><li><b>لیست جدید<\/b> به‌طور خودکار از تم فصل جاری شروع می‌شود (برچسب «پیشنهاد فصل» در گالری).<\/li><li>تم فصلی فقط «پیشنهاد شروع» است: هر لیست، تم انتخابی خودش را به‌خاطر می‌سپارد و دفعهٔ بعد دقیقاً همان باز می‌شود — حتی اگر فصل عوض شده باشد.<\/li><\/ul>"}, {"id": "theme-studio", "g": "design", "title": "استودیوی تم — سفارشی‌سازی", "kw": "استودیو رنگ فونت جدول شفافیت تنظیم تم سفارشی فاصله کارت گپ", "shot": "studio", "perm": {"all": ["tabs.preview", "pricelists.format"]}, "body": "<p>با دکمهٔ «تنظیمات محتوا و استودیوی تم»، پنل کناری باز می‌شود. بخش <b>استودیوی تم<\/b>:<\/p><ul><li>شفافیت/حالت/بزرگ‌نمایی و جای تصویر پس‌زمینه.<\/li><li>رنگ‌ها و خطوط جدول، رنگ قیمت، فونت و اندازه‌ها (وزیرمتن، شبنم، ساحل) و رنگ متن/عنوان.<\/li><li>انتخاب و ترتیب/عرض/تراز ستون‌های جدول.<\/li><li>فاصلهٔ مستقل <b>افقی<\/b> و <b>عمودی<\/b> کارت‌ها (چیدمان کارتی/مجله‌ای) — در همهٔ خروجی‌ها (PDF/PNG/PowerPoint) یکسان اعمال می‌شود.<\/li><li>موقعیت بلوک محتوا روی صفحه.<\/li><\/ul><p>هر تنظیم برای هر <b>ترکیب تم×قالب‌بندی<\/b> جداگانه ذخیره می‌شود؛ یعنی سفارشی‌سازی «بهار در A4 عمودی» با «بهار در موبایل» فرق دارد. ابزار «جابه‌جایی» (خاموش/پس‌زمینه/بلوک محتوا) اجازه می‌دهد مستقیم روی پیش‌نمایش بکشید.<\/p>"}, {"id": "side-panel", "g": "design", "title": "پنل کناری کنار پیش‌نمایش", "kw": "پنل کناری کشویی استودیو تنظیمات محتوا نمایش همزمان", "shot": "preview", "perm": {"all": ["tabs.preview", "pricelists.view"]}, "body": "<ul><li>پنل «تنظیمات محتوا و استودیوی تم» از سمت راست باز می‌شود و <b>پیش‌نمایش زنده کنار آن سرجایش می‌ماند<\/b> — نتیجهٔ هر تغییر را همان لحظه می‌بینید.<\/li><li>اسکرول پنل مستقل است و صفحه را جابه‌جا نمی‌کند.<\/li><li>در نمایشگرهای کوچک، پنل به Drawer تمام‌عرض با پس‌زمینهٔ تیره تبدیل می‌شود (بستن با ✕، کلیک روی نوار تیره یا Esc).<\/li><li>وضعیت باز/بسته به‌خاطر سپرده می‌شود.<\/li><\/ul>"}, {"id": "formats", "g": "design", "title": "قالب‌بندی صفحه", "kw": "a4 عمودی افقی موبایل فرمت قالب بندی ابعاد رزولوشن 9:19.5", "shot": "preview", "perm": {"all": ["tabs.preview", "pricelists.view"]}, "body": "<p>چهار قالب‌بندی با رندر در رزولوشن کامل:<\/p><ul><li><b>A4 عمودی<\/b> — ۲۱۰×۲۹۷ میلی‌متر (رندر ۲۴۸۰×۳۵۰۸)<\/li><li><b>A4 افقی<\/b> — ۲۹۷×۲۱۰ میلی‌متر (رندر ۳۵۰۸×۲۴۸۰)<\/li><li><b>موبایل 9:19.5<\/b> — ۱۴۴۰×۳۱۲۰؛ پیش‌فرض موبایل و قالب‌بندی پیش‌فرض لیست جدید<\/li><li><b>موبایل 9:16<\/b> — ۱۴۴۰×۲۵۶۰؛ برای نمایشگرهای قدیمی‌تر<\/li><\/ul><p>تنظیمات پس‌زمینه، مناطق، موقعیت و چیدمانِ هر قالب‌بندی <b>جداگانه<\/b> ذخیره می‌شود؛ تغییر موبایل اثری روی A4 ندارد (و برعکس). پیش‌نمایش، PDF، PNG، ZIP، PowerPoint و چاپ همه با همین ابعاد ساخته می‌شوند.<\/p>"}, {"id": "layouts", "g": "design", "title": "چیدمان محتوا", "kw": "چیدمان جدول کارتی مجله ای لیست", "shot": "", "perm": {"all": ["tabs.preview", "pricelists.view"]}, "body": "<ul><li><b>جدولی<\/b> — لیست رسمی و متراکم؛ مناسب لیست‌های طولانی.<\/li><li><b>کارتی<\/b> — کارت محصول با عکس؛ مناسب کاتالوگ تصویری (تعداد ستون کارت‌ها به قالب‌بندی بستگی دارد).<\/li><li><b>مجله‌ای<\/b> — چیدمان نامتقارن ممتاز برای لیست‌های کوتاه.<\/li><\/ul><p>صفحه‌بندی هوشمند در هر سه چیدمان فعال است: ضد-عنوان‌یتیتیم، تکرار سرستون جدول در صفحات بعد و تداوب راه‌راه (zebra).<\/p>"}, {"id": "backgrounds", "g": "design", "title": "پس‌زمینهٔ سفارشی و جابه‌جایی", "kw": "پس زمینه تصویر سفارشی درگ جابجایی بلوک شفافیت", "shot": "", "perm": {"all": ["tabs.preview", "pricelists.view"]}, "body": "<ul><li>در استودیوی تم می‌توانید برای هر تم×قالب‌بندی <b>تصویر پس‌زمینهٔ دلخواه<\/b> بارگذاری کنید؛ تصویر سفارشی همیشه بر تصویر اصلی تم اولویت دارد.<\/li><li>شفافیت، حالت پرکردن، بزرگ‌نمایی و نقطهٔ کانونی تصویر قابل تنظیم است.<\/li><li>حالت <b>جابه‌جایی<\/b>: «پس‌زمینه» یا «بلوک محتوا» را مستقیماً روی پیش‌نمایش بکشید — مختصات نسبی ذخیره می‌شود و در همهٔ قالب‌بندی‌ها درست می‌ماند.<\/li><\/ul>"}, {"id": "pagination", "g": "output", "title": "صفحه‌بندی و ناوبری صفحات", "kw": "صفحه بندی ناوبری بیست شماره صفحه برو", "shot": "pagenav", "perm": {"all": ["tabs.preview", "pricelists.view"]}, "body": "<p>در سندهای چندصفحه‌ای، نوار ناوبری حداکثر <b>۲۰ شمارهٔ هم‌زمان<\/b> نشان می‌دهد:<\/p><ul><li>دکمه‌های «بازهٔ قبلی/بعدی» پنجرهٔ ۲۰تایی را جابه‌جا می‌کنند و دکمه‌های اول/آخر به سر و ته سند می‌پرند.<\/li><li>در جابه‌جایی بین بازه‌ها، شمارهٔ صفحهٔ فعال حفظ می‌شود.<\/li><li>مربع «برو…» ورود مستقیم شمارهٔ صفحه است — با رقم فارسی هم کار می‌کند.<\/li><\/ul><p><b>محدودیت فقط نمایشی است<\/b>: تعداد واقعی صفحات خروجی محدود نمی‌شود؛ لیست ۳۰۰ محصولی که ۴۵ صفحه می‌شود، در PDF/PNG/ZIP همان ۴۵ صفحه است.<\/p>"}, {"id": "preview", "g": "output", "title": "پیش‌نمایش = خروجی واقعی", "kw": "پیش نمایش زنده پیشنمایش همان خروجی", "shot": "", "perm": {"all": ["tabs.preview", "pricelists.view"]}, "body": "<p>پیش‌نمایش با همان موتور خروجی ساخته می‌شود: همان تم، پس‌زمینه، فونت، جدول و همان صفحه‌بندی که در PDF/PNG/ZIP/PowerPoint می‌رود. چیزی که می‌بینید دقیقاً چیزی است که می‌گیرید — موتور جدا برای پیش‌نمایش وجود ندارد.<\/p><p>برای PDF با متن قابل جست‌وجو از دکمهٔ <b>«چاپ»<\/b> و «ذخیره به‌صورت PDF» مرورگر استفاده کنید.<\/p>"}, {"id": "outputs-pdf", "g": "output", "title": "PDF و چاپ", "kw": "pdf چاپ پرینت ذخیره متن قابل جستجو", "shot": "", "perm": {"all": ["tabs.preview"], "any": ["exports.pdf", "exports.print"]}, "body": "<ul><li><b>دکمهٔ PDF<\/b>: فایل PDF با ابعاد دقیق قالب‌بندی (مثلاً A4 عمودی یا ۱۴۴۰×۳۱۲۰) ساخته می‌شود.<\/li><li><b>دکمهٔ چاپ<\/b>: پنجرهٔ چاپ مرورگر باز می‌شود؛ با «ذخیره به‌صورت PDF» خروجی برداری با <b>متن قابل جست‌وجو<\/b> می‌گیرید.<\/li><\/ul><p>در هر دو حالت، همان چیزی که در پیش‌نمایش می‌بینید چاپ می‌شود.<\/p>"}, {"id": "outputs-images", "g": "output", "title": "PNG و ZIP تصاویر", "kw": "png تصویر عکس zip همه صفحات خروجی عکس", "shot": "", "perm": {"all": ["tabs.preview"], "any": ["exports.png", "exports.zip"]}, "body": "<ul><li><b>PNG<\/b>: تصویر صفحهٔ فعال با رزولوشن کامل قالب‌بندی (مثلاً ۲۴۸۰×۳۵۰۸ برای A4 عمودی).<\/li><li><b>ZIP تصاویر<\/b>: همهٔ صفحات سند، هرکدام یک PNG با نام صفحه، داخل یک فایل ZIP.<\/li><\/ul><p>مناسب ارسال در پیام‌رسان‌ها یا شبکه‌های اجتماعی.<\/p>"}, {"id": "outputs-office", "g": "output", "title": "Excel و PowerPoint", "kw": "excel اکسل powerpoint پاورپوینت اسلاید جدول داده", "shot": "", "perm": {"all": ["tabs.preview"], "any": ["exports.excel", "exports.pptx"]}, "body": "<ul><li><b>Excel<\/b>: دادهٔ ساختاری محصولات (نام، دسته، قیمت، تخفیف، برند، گارانتی، موجودی، کد) — قابل فیلتر و مرتب؛ برای حسابداری و انبار.<\/li><li><b>PowerPoint<\/b>: هر صفحهٔ سند یک اسلاید قابل ویرایش با همان تم و چیدمان — مناسب ارائه.<\/li><\/ul>"}, {"id": "server-vs-local", "g": "multiuser", "title": "سه حالت اجرا: پرتابل، نصبی و سرور", "kw": "سرور server شبکه چندکاربره چند نفره اشتراکی", "shot": "", "perm": {"any": ["data.portable.view", "server.status"]}, "body": "<p>برنامهٔ «ویستورا» در سه حالت اجرا می‌شود و حالت را خودتان انتخاب می‌کنید:<\/p><ul><li><b>پرتابل<\/b>: یک پوشه، بدون نصب؛ داده‌ها در همان پوشه (Data). تک‌کاربره.<\/li><li><b>نصبی<\/b>: نصب استاندارد ویندوز با میان‌بر/آیکون؛ داده‌ها در مسیر پایدار پروفایل کاربر (سطح والد نصب). تک‌کاربره.<\/li><li><b>سرور (جدید)<\/b>: نصب یک‌باره روی یک رایانهٔ سرور در شبکه؛ چند کاربر هم‌زمان از مرورگر (بدون نصب چیزی) با حساب و مجوزهای جدا وارد می‌شوند و روی داده‌های <b>مشترک<\/b> کار می‌کنند.<\/li><\/ul><p>تغییر حالت، داده‌های حالت‌های دیگر را حذف یا بازنویسی نمی‌کند. راهنمای کامل استقرار سرور در «مدیریت ← وضعیت سرور» و مستندات پروژه است.<\/p>"}, {"id": "server-login", "g": "multiuser", "title": "ورود، حساب کاربری و نشست‌ها", "kw": "ورود login رمز عبور حساب خروج نشست session", "shot": "", "perm": {}, "body": "<p>در حالت سرور، ورود اجباری است: نشانی سرور را در مرورگر باز می‌کنید و با نام کاربری/رمز وارد می‌شوید.<\/p><ul><li>نام و نقش شما بالای صفحه (دکمهٔ حساب) دیده می‌شود.<\/li><li><b>تغییر رمز عبور<\/b> از منوی حساب؛ حداقل ۱۲ کاراکتر. بعد از تغییر، همهٔ دستگاه‌های دیگر شما از حساب خارج می‌شوند.<\/li><li><b>نشست‌های من<\/b>: فهرست دستگاه‌های متصل (IP/مرورگر) و «خروج از همهٔ دستگاه‌ها».<\/li><li>اگر مدیر برای شما رمز اولیه ساخته باشد، در اولین ورود باید آن را عوض کنید.<\/li><\/ul><p>رمزها به‌صورت امن (Argon2id) نگه‌داری می‌شوند و اطلاعاتی در مرورگر ذخیره نمی‌شود مگر یک کوکی امن نشست.<\/p>"}, {"id": "server-users", "g": "multiuser", "title": "کاربران، نقش‌ها و مجوزها", "kw": "کاربر نقش مجوز مدیر کل admin دسترسی پنل مدیریت", "shot": "", "perm": {"any": ["users.view", "roles.view"]}, "body": "<p>از تب <b>مدیریت<\/b>:<\/p><ul><li><b>مدیریت ← کاربران<\/b>: فهرست با جست‌وجو و فیلتر (نقش/وضعیت)، ایجاد کاربر (نام کاربری، نام نمایشی، رمز اولیه، نقش، الزام تغییر رمز در اولین ورود)، ویرایش، فعال/غیرفعال، بازنشانی رمز (رمز موقت فقط یک‌بار نمایش داده می‌شود)، خاتمهٔ نشست‌ها، حذف با تأیید و مشاهدهٔ جزئیات + سابقهٔ عملیات.<\/li><li><b>مدیریت ← نقش‌ها و دسترسی‌ها<\/b>: نقش سفارشی با نام، توضیح و مجوزهای دلخواه بسازید؛ مجوزها بر اساس امکانات واقعی برنامه دسته‌بندی شده‌اند. تغییر مجوزهای نقش بعد از ذخیره، اعمال مجدد در ورود بعدی کاربران آن نقش است.<\/li><li><b>مدیریت ← نشست‌ها<\/b>: نشست‌های فعال با IP و زمان شروع/انقضا؛ خاتمهٔ یک نشست، همهٔ نشست‌های یک کاربر یا همهٔ نشست‌ها (با تأیید ویژه).<\/li><li><b>مدیریت ← گزارش فعالیت<\/b>: گزارش عملیات‌ها با فیلتر کاربر/عملیات/زمان/نتیجه و خروجی CSV.<\/li><\/ul><p>حساب پیش‌فرض وجود ندارد؛ آخرین مدیر کل هرگز قابل حذف/غیرفعال‌سازی نیست و هیچ کاربری نمی‌تواند مجوز خود را ارتقا دهد.<\/p>"}, {"id": "server-conflict", "g": "multiuser", "title": "داده‌های مشترک و تداخل ویرایش", "kw": "همزمان تعارض تداخل conflict نسخه مشترک بروزرسانی", "shot": "", "perm": {}, "body": "<p>در حالت سرور همهٔ کاربران مجاز روی همان داده‌های مشترک کار می‌کنند. اگر هم‌زمان با شما کسی ذخیره کرده باشد:<\/p><ul><li>هنگام ذخیره، پیام «تغییرات دیگری ذخیره شده است» می‌بینید — تغییرات شما بی‌دلیل حذف نمی‌شود.<\/li><li><b>بارگذاری آخرین نسخه<\/b>: نسخهٔ تازه از سرور می‌آید و تغییرات خود را دوباره اعمال می‌کنید.<\/li><li><b>ذخیرهٔ دوبارهٔ من<\/b>: نسخهٔ تازه مبنای کار شما قرار می‌گیرد و ذخیره دوباره تلاش می‌شود.<\/li><li>اگر کسی داده‌ها را عوض کرده باشد، نوار زرد «به‌روزرسانی» بالای صفحه ظاهر می‌شود؛ با بازآوری، نسخهٔ جدید را می‌بینید.<\/li><\/ul><p>سیستم با «شمارهٔ نسخه» جلوی بازنویسی حذف‌وخیر تغییرات دیگران را می‌گیرد.<\/p>"}, {"id": "server-admin", "g": "multiuser", "title": "راه‌اندازی سرور — بدون خط فرمان", "kw": "نصب سرور setup توکن راه اندازی مدیر کل wizard ویزارد اولین اجرا", "shot": "", "perm": {"any": ["server.activation", "server.status", "network.manage"]}, "body": "<p>راه‌اندازی سرور روی رایانهٔ سرور (یک‌بار برای همیشه) — همه‌چیز از داخل خود برنامه:<\/p><ol><li>بستهٔ سرور را در یک پوشهٔ قابل‌نوشتن قرار دهید و فایل اجرایی <code>VISTORA<\/code> را باز کنید (حالت گرافیکی سرور).<\/li><li>در اولین اجرا، «ویزارد راه‌اندازی» به‌طور خودکار در مرورگر باز می‌شود: بررسی پوشهٔ داده‌ها و سلامت دیتابیس ← ساخت حساب اولین مدیر کل ← تنظیم شبکه و پورت ← نمایش نشانی اتصال کلاینت‌ها ← بررسی فایروال.<\/li><li>نام کاربری و رمز (حداقل ۱۲ کاراکتر) مدیر کل را در همان ویزارد وارد کنید؛ توکن یک‌بارمصرف به‌صورت خودکار در همین رایانه تولید و مصرف می‌شود (روی صفحهٔ راه دور باید از توکن چاپی استفاده شود).<\/li><li>پس از پایان، با حساب خودتان وارد می‌شوید و به داشبورد مدیریت می‌روید.<\/li><\/ol><p>هیچ نیازی به CMD یا ویرایش فایل JSON نیست. دستورهای خط فرمان (<code>--setup-server<\/code> و <code>--server<\/code>) فقط برای عیب‌یابی پیشرفته باقی مانده‌اند. برای اجرای دائمی، «سرویس ویندوز» را از «مدیریت ← سرور و شبکه» نصب کنید.<\/p>"}, {"id": "server-network", "g": "multiuser", "title": "فعال‌سازی اشتراک‌گذاری شبکه و اتصال کلاینت‌ها", "kw": "شبکه network اشتراک sharing پورت ip cidr فایروال firewall کلاینت آدرس اتصال", "shot": "", "perm": {"any": ["server.status", "network.manage"]}, "body": "<p>از <b>مدیریت ← سرور و شبکه<\/b> (نیازمند مجوز مدیریت شبکه):<\/p><ol><li>«فعال‌سازی اشتراک‌گذاری شبکه» را روشن کنید و کارت شبکه/حالت شنود و پورت را مشخص کنید.<\/li><li>در صورت نیاز محدودهٔ IP مجاز (CIDR) را اضافه کنید — مثلاً <code>192.168.1.0/24<\/code> یعنی فقط نشانی‌های 192.168.1.1 تا 192.168.1.254. خالی بگذارید تا همهٔ IPهای خصوصی شبکهٔ محلی مجاز باشند.<\/li><li>«ذخیرهٔ تنظیمات» و سپس «راه‌اندازی مجدد سرور» را بزنید (پیام نیاز به ری‌استارت خودکار نمایش داده می‌شود).<\/li><li>نشانی نمایش‌داده‌شده (مثل <code>http://192.168.1.10:47700/<\/code>) را کپی کنید و روی رایانه‌های دیگرِ همان شبکه در مرورگر باز کنید — کلاینت‌ها هیچ نصبی نیاز ندارند.<\/li><li>با دکمهٔ «بررسی اتصال شبکه» وضعیت کارت‌ها و قاعدهٔ فایروال را ببینید.<\/li><\/ol><p><b>امنیت:<\/b> ارتباط روی HTTP رمزنگاری نمی‌شود؛ سرور فقط برای شبکهٔ محلی است و درخواست‌های اینترنت عمومی پذیرفته نمی‌شوند (IPهای عمومی در سطح برنامهٔ سرور رد می‌شوند). فایروال ویندوز را فقط برای زیرشبکهٔ داخلی باز کنید.<\/p><p><b>اجرای خودکار با روشن‌شدن ویندوز:<\/b> همان‌جا خاموش/روشن می‌شود؛ برای اجرای دائمی بدون ورود کاربر، «سرویس ویندوز» را نصب کنید (فقط همان عملیات، تأیید مدیر ویندوز می‌گیرد).<\/p>"}, {"id": "uninstall", "g": "engine", "title": "حذف برنامه؛ تفاوت حذف عادی و حذف کامل", "kw": "حذف uninstall نصب را برفع کن پاک کن purge data داده", "shot": "", "perm": {"any": ["data.portable.view"]}, "body": "<p>حذف برنامه از ویندوز (Apps / Add or Remove Programs یا میان‌بر Uninstall):<\/p><ul><li><b>حذف عادی<\/b>: برنامه حذف می‌شود اما <b>داده‌های شما حفظ می‌شود<\/b> (محصولات، عکس‌ها، تنظیمات) تا نصب مجدد همان داده‌ها را برگرداند.<\/li><li><b>حذف کامل (Purge)<\/b>: فقط با انتخاب صریح و تأیید مجدد، پوشهٔ داده‌ها هم کاملاً پاک می‌شود — خلاصهٔ محتوای حذف‌شده پیش از عمل گزارش می‌شود.<\/li><li>اگر برنامه در حال اجرا باشد، ابتدا به‌صورت کنترل‌شده متوقف می‌شود و در صورت ناتوانی، حذف متوقف می‌شود تا چیزی خراب نشود.<\/li><li>میان‌برها، اجرای خودکار و ثبت ویندوز هم پاک‌سازی می‌شوند و اگر چیزی باقی بماند، صادقانه گزارش می‌شود.<\/li><\/ul><p>در نسخهٔ پرتابل، حذف = پاک‌کردن پوشهٔ برنامه (داده‌ها داخل همان پوشهٔ Data هستند؛ برای نگه‌داشتن، فقط پوشهٔ Data را جابه‌جا کنید).<\/p>"}, {"id": "server-backup", "g": "multiuser", "title": "پشتیبان سرور و انتقال از نسخهٔ پرتابل", "kw": "پشتیبان سرور انتقال پرتابل بازیابی restore migrate", "shot": "", "perm": {"any": ["backup.view", "backup.create", "products.export"]}, "body": "<p>در حالت سرور:<\/p><ul><li>«پشتیبان کامل (ZIP)» شامل دیتابیس + همهٔ عکس‌ها و تنظیمات است و روی خود سرور ذخیره/دانلود می‌شود (مجوز جدا دارد).<\/li><li>«بازیابی کامل» فقط با مجوز ویژه انجام می‌شود و قبل از آن خودکار پشتیبان گرفته می‌شود.<\/li><\/ul><p>برای <b>انتقال داده‌های پرتابل به سرور<\/b>: در نسخهٔ پرتابل «پشتیبان کامل (ZIP)» بگیرید و همان فایل را روی سرور «بازیابی» کنید — محصولات، عکس‌ها، دسته‌ها، شرکت و تنظیمات همه منتقل می‌شوند. بازیابی روی فضای کاری خالی انجام می‌شود و چیزی را بی‌اجازه بازنویسی نمی‌کند.<\/p>"}, {"id": "backup", "g": "engine", "title": "پشتیبان‌گیری و بازیابی", "kw": "پشتیبان بکاپ بازیابی restore zip json ذخیره", "shot": "backup", "perm": {"any": ["products.export", "products.import", "data.portable.view"]}, "body": "<p>دو مسیر مکمل (هر دو در نوار بالا و تب پیش‌نمایش):<\/p><ul><li><b>پشتیبان‌گیری / بازیابی (JSON)<\/b>: یک فایل سبک با همهٔ داده‌ها و عکس‌های درون‌سازی‌شده؛ در هر نسخه‌ای از برنامه (حتی تک‌فایل مرورگری) قابل بازیابی است.<\/li><li><b>پشتیبان کامل (ZIP)<\/b> — فقط نسخهٔ پرتابل: دیتابیس + همهٔ عکس‌ها و تنظیمات در یک ZIP داخل <span dir=\"ltr\">Data/backups<\/span>؛ بازیابی کامل از همان تب.<\/li><\/ul><p>اگر دیتابیس خراب شود، بازیابی از خط فرمان هم ممکن است: <span dir=\"ltr\">VISTORA.exe --restore \"file.zip\"<\/span> — پیش از بازنویسی، از دادهٔ فعلی پشتیبان نجات گرفته می‌شود.<\/p>"}, {"id": "portable-data", "g": "engine", "title": "داده‌های پرتابل کجاست؟", "kw": "data داده پوشه ذخیره sqlite انتقال فلش جابجایی", "shot": "backup", "perm": {"any": ["data.portable.view"]}, "body": "<p>در نسخهٔ پرتابل همهٔ اطلاعات در پوشهٔ <b>Data<\/b> کنار فایل اجرایی است (نه در مرورگر، نه جای دیگر):<\/p><ul><li><span dir=\"ltr\">Data/database/list-gheimat.db<\/span> — پایگاه دادهٔ SQLite<\/li><li><span dir=\"ltr\">Data/images/…<\/span> — عکس‌های واقعی محصولات و لوگو<\/li><li><span dir=\"ltr\">Data/backups<\/span> و <span dir=\"ltr\">Data/exports<\/span> — پشتیبان‌ها و خروجی‌ها<\/li><\/ul><p><b>انتقال به سیستم/فلش دیگر = کپی کل پوشهٔ برنامه.<\/b> اگر قبلاً از نسخهٔ مرورگری استفاده می‌کردید، برنامه در اولین اجرا «مهاجرت داده‌های مرورگر» را پیشنهاد می‌دهد و تا تأیید شما هیچ‌چیز حذف نمی‌شود.<\/p>"}, {"id": "engine", "g": "engine", "title": "موتور محلی: اجرا، ترِی و خروج کامل", "kw": "موتور اجرا تری ساعت بستن قفل تک نمونه خروج", "shot": "", "perm": {"any": ["data.portable.view"]}, "body": "<ul><li><b>بستن تب مرورگر، موتور را خاموش نمی‌کند<\/b> — موتور محلی روشن می‌ماند تا وقتی خودتان «خروج کامل» بزنید. اگر تب را در پس‌زمینه هم بگذارید (که مرورگرها کندش می‌کنند) هیچ خطری برای داده‌ها نیست.<\/li><li>در ویندوز، آیکون برنامه کنار <b>ساعت<\/b> می‌نشیند: کلیک چپ = باز کردن برنامه، راست‌کلیک = منوی «خروج کامل».<\/li><li>آدرس برنامه روی <b>پورت پایدار<\/b> (پیش‌فرض ۴۷۶۹۹) سرو می‌شود؛ اگر موتور به هر دلیلی قطع/کرش کند، ناظر آن را خودکار با همان پورت بالا می‌آورد و صفحهٔ باز دوباره وصل می‌شود — نیازی به بازکردن دوبارهٔ EXE نیست.<\/li><li>اجرای دوبارهٔ EXE هم موتور دومی نمی‌سازد؛ فقط همان برنامه را باز می‌کند (تک‌نمونه).<\/li><li>«خروج کامل» = راست‌کلیک آیکون کنار ساعت → خروج، یا از خط فرمان: <span dir=\"ltr\">VISTORA.exe --exit<\/span><\/li><\/ul>"}, {"id": "install", "g": "engine", "title": "نصب ویندوزی: نصب، ارتقا، حذف", "kw": "نصب نصاب uninstall ارتقا حذف اینستالر installer آپدیت", "shot": "", "perm": {}, "body": "<p>بستهٔ <b>VISTORA-Setup<\/b> (نسخهٔ نصب‌شدهٔ ویندوز ۱۰/۱۱ ۶۴بیتی):<\/p><ul><li>بدون نیاز به دسترسی مدیر نصب می‌شود؛ محل نصب: <span dir=\"ltr\">%LOCALAPPDATA%\\VISTORA<\/span> (قابل‌نوشتن، بدون دخالت Program Files).<\/li><li>میان‌بر دسکتاپ و استارت‌منو می‌سازد؛ هیچ پیش‌نیازی (Node/NET/…) نمی‌خواهد.<\/li><li><b>ارتقا<\/b>: نصب نسخهٔ جدید روی نسخهٔ قبلی، برنامه را جایگزین و <b>پوشهٔ Data را دست‌نخورده<\/b> نگه می‌دارد.<\/li><li><b>حذف<\/b> از «افزودن/حذف برنامه‌ها»: به‌طور پیش‌فرض <b>داده‌ها حفظ می‌شوند<\/b>؛ حذف کامل داده گزینه‌ای جدا با هشدار است.<\/li><li>داده‌های نسخهٔ پرتابل را می‌توانید با <span dir=\"ltr\">VISTORA.exe --import-data \"…\\Portable\\Data\"<\/span> به نصب تازه منتقل کنید.<\/li><\/ul>"}, {"id": "offline-privacy", "g": "engine", "title": "آفلاین بودن و حریم خصوصی", "kw": "آفلاین اینترنت حریم خصوصی امنیت بدون نت", "shot": "", "perm": {}, "body": "<ul><li>این برنامه <b>هیچ اتصالی به اینترنت برقرار نمی‌کند<\/b> — نه ارسال داده، نه دریافت تبلیغ، نه حساب کاربری.<\/li><li>موتور محلی فقط روی ۱۲۷.۰٫۰٫۱ (لوپ‌بک همان سیستم) گوش می‌دهد و صفحه‌های دیگر نمی‌توانند به داده‌های شما دست بزنند (محافظت Host/Origin فعال است).<\/li><li>داده‌ها فقط روی دیسک خودتان (پوشهٔ Data) ذخیره می‌شوند.<\/li><\/ul>"}]};
+  var INLINE_CATALOG = {"v": 1, "groups": [{"id": "basics", "title": "شروع کار"}, {"id": "content", "title": "محتوا و داده‌ها"}, {"id": "design", "title": "طراحی، تم و قالب"}, {"id": "output", "title": "خروجی‌ها"}, {"id": "engine", "title": "نسخهٔ پرتابل، نصب و موتور"}, {"id": "multiuser", "title": "سرور و کاربرد چندنفره"}], "topics": [{"id": "start", "g": "basics", "title": "شروع سریع — پنج قدم", "kw": "شروع اول کار آموزش جدید راه اندازی راهنمای سریع quick", "shot": "preview", "perm": {}, "body": "<p>ویستورا کاملاً آفلاین کار می‌کند و همهٔ چیز را همان‌جا روی سیستم شما نگه می‌دارد:<\/p><ol><li>در تب <b>شرکت و تنظیمات<\/b>، نام شرکت، لوگو، شماره‌های تماس و واحد پول (تومان/ریال/دلار/یورو) را وارد کنید.<\/li><li>در تب <b>دسته‌بندی‌ها<\/b> دسته‌های محصولات را بسازید (مثلاً «لیزر و IPL»).<\/li><li>در تب <b>محصولات<\/b> کالاها را با عکس، قیمت، تخفیف، برند، گارانتی و موجودی اضافه کنید.<\/li><li>در تب <b>پیش‌نمایش و خروجی<\/b> یکی از ۱۳ تم تصویری را انتخاب و قالب‌بندی/چیدمان را تعیین کنید؛ با دکمهٔ «تنظیمات محتوا و استودیوی تم» پنل تنظیمات کنار پیش‌نمایش باز می‌شود.<\/li><li>خروجی بگیرید: PDF، PNG، ZIP تصاویر، Excel، PowerPoint یا چاپ.<\/li><\/ol><p>همهٔ تغییرات خودکار ذخیره می‌شود؛ در نسخهٔ پرتابل در پوشهٔ <b>Data<\/b> کنار برنامه.<\/p>"}, {"id": "company", "g": "basics", "title": "مشخصات شرکت و لوگو", "kw": "شرکت لوگو سربرگ نام تلفن ایمیل آدرس مشخصات برند", "shot": "company", "perm": {"all": ["tabs.company", "company.view"]}, "body": "<p>در تب <b>شرکت و تنظیمات<\/b>:<\/p><ul><li><b>لوگو<\/b>: روی کادر لوگو کلیک کنید یا فایل را بکشید و رها کنید. PNG با پس‌زمینهٔ شفاف یا SVG بهترین نتیجه را می‌دهد.<\/li><li>نام، زمینهٔ فعالیت، تلفن ثابت/همراه، ایمیل، وب‌سایت، اینستاگرام، تلگرام و آدرس — مواردی که خالی باشند در خروجی نمایش داده نمی‌شوند.<\/li><li><b>واحد پول<\/b> و <b>عنوان سند<\/b> (مثل «لیست قیمت محصولات») سرصفحهٔ همهٔ خروجی‌ها را می‌سازند.<\/li><\/ul><p>این مشخصات در سربرگ و پانویس هر صفحهٔ PDF/PNG/PowerPoint تکرار می‌شود.<\/p>"}, {"id": "categories", "g": "basics", "title": "دسته‌بندی محصولات", "kw": "دسته گروه بندی مرتب سازی دسته بندی", "shot": "", "perm": {"all": ["tabs.categories", "categories.view"]}, "body": "<p>در تب <b>دسته‌بندی‌ها<\/b> نام دستهٔ جدید را بنویسید و «افزودن دسته» را بزنید.<\/p><ul><li>محصولات در خروجی بر اساس همین دسته‌ها جدا و مرتب می‌شوند.<\/li><li>ترتیب دسته‌ها = ترتیب نمایش در لیست؛ با دکمه‌های جابه‌جایی تغییرش دهید.<\/li><li>حذف دسته‌ای که محصول دارد، محصولاتش را به دستهٔ <b>«سایر»<\/b> منتقل می‌کند (پیام تأیید قبل از حذف می‌آید).<\/li><\/ul>"}, {"id": "products", "g": "basics", "title": "افزودن و ویرایش محصول", "kw": "محصول کالا عکس قیمت جدید ویرایش حذف موجودی انبار", "shot": "products", "perm": {"all": ["tabs.products", "products.view"]}, "body": "<p>در تب <b>محصولات<\/b> روی «محصول جدید» بزنید و در پنجرهٔ بازشده:<\/p><ul><li><b>نام محصول<\/b> (اجباری) و دسته‌بندی را تعیین کنید.<\/li><li><b>قیمت<\/b> را با عدد بنویسید (جداکنندهٔ هزار اختیاری است)؛ قیمت پیش از تخفیف را هم اگر پر کنید، تخفیف به‌صورت خط‌خورده نمایش داده می‌شود.<\/li><li><b>عکس<\/b>: فایل را انتخاب کنید؛ برنامه خودش برای چاپ بهینه‌اش می‌کند (حداکثر بعد ۹۰۰ پیکسل).<\/li><li>واحد فروش، کد کالا، برند/سازنده، گارانتی، موجودی و توضیحات اختیاری‌اند.<\/li><\/ul><p>جست‌وجوی نوار بالا و فیلتر دسته، محصولات زیاد را سریع پیدا می‌کند. ویرایش با کلیک روی ردیف و حذف با دکمهٔ حذف (بعد از تأیید) انجام می‌شود.<\/p>"}, {"id": "pricing", "g": "basics", "title": "قیمت، تخفیف و واحد پول", "kw": "قیمت تخفیف ارزان ریال تومان دلار یورو واحد", "shot": "", "perm": {"all": ["tabs.products", "products.view"]}, "body": "<ul><li><b>قیمت<\/b> فقط عدد است؛ نمایش با جداکنندهٔ هزار و رقم فارسی انجام می‌شود.<\/li><li><b>قیمت پیش از تخفیف<\/b> پر شود، قیمت جدید به‌عنوان قیمت فروش و قیمت قبلی خط‌خورده کنارش نمایش می‌یابد.<\/li><li><b>واحد پول<\/b> در «شرکت و تنظیمات» انتخاب می‌شود: تومان، ریال، دلار، یورو. با کلید «کلمهٔ واحد پول» در تنظیمات محتوا می‌توانید کلمهٔ واحد را کنار هر قیمت نشان دهید یا پنهان کنید.<\/li><\/ul>"}, {"id": "themes", "g": "design", "title": "۱۳ تم تصویری و گالری", "kw": "تم قالب گرافیک گالری تصویری پوستر پس زمینه", "shot": "gallery", "perm": {"all": ["tabs.preview", "pricelists.view"]}, "body": "<p>در تب <b>پیش‌نمایش و خروجی<\/b>، نوار «قالب» گالری ۱۳ تم تصویری است:<\/p><ul><li>چهار تم فصلی (<b>بهار، تابستان، پاییز، زمستان<\/b>) همیشه در صدر گالری‌اند؛ بعد تم‌های مناسبتی (نوروز، شب یلدا، رمضان، روز زن، روز معلم، روز مهندس، ولنتاین) و بعد تم‌های تجاری (بلک فرایدی، جشنوارهٔ تخفیف).<\/li><li>تم <b>«پیشنهاد فصل»<\/b> با برچسب سبز مشخص می‌شود.<\/li><li>هر تم با هر دو برچسب «تیره» یا روشن شناخته می‌شود تا روی خروجی چاپی انتخاب درست کنید.<\/li><li>انتخاب هر تمی ترتیب گالری را عوض نمی‌کند و فقط برای همین لیست ذخیره می‌شود.<\/li><\/ul><p>تصاویر تم‌ها از پوشهٔ Background برنامه خوانده و داخل خود نرم‌افزار تعبیه شده‌اند — آفلاین کامل.<\/p>"}, {"id": "season", "g": "design", "title": "تم پیش‌فرض هوشمند فصلی", "kw": "فصل بهار تابستان پاییز زمستان پیشنهاد پیش فرض شمسی تقویم", "shot": "", "perm": {"all": ["tabs.preview", "pricelists.view"]}, "body": "<p>برنامه از <b>تقویم شمسی<\/b> سیستم شما فصل جاری را تشخیص می‌دهد:<\/p><ul><li>بهار ۱ فروردین تا ۳۰ خرداد — تابستان ۱ تیر تا ۳۱ شهریور — پاییز ۱ مهر تا ۳۰ آذر — زمستان ۱ دی تا پایان اسفند.<\/li><li><b>لیست جدید<\/b> به‌طور خودکار از تم فصل جاری شروع می‌شود (برچسب «پیشنهاد فصل» در گالری).<\/li><li>تم فصلی فقط «پیشنهاد شروع» است: هر لیست، تم انتخابی خودش را به‌خاطر می‌سپارد و دفعهٔ بعد دقیقاً همان باز می‌شود — حتی اگر فصل عوض شده باشد.<\/li><\/ul>"}, {"id": "theme-studio", "g": "design", "title": "استودیوی تم — سفارشی‌سازی", "kw": "استودیو رنگ فونت جدول شفافیت تنظیم تم سفارشی فاصله کارت گپ", "shot": "studio", "perm": {"all": ["tabs.preview", "pricelists.format"]}, "body": "<p>با دکمهٔ «تنظیمات محتوا و استودیوی تم»، پنل کناری باز می‌شود. بخش <b>استودیوی تم<\/b>:<\/p><ul><li>شفافیت/حالت/بزرگ‌نمایی و جای تصویر پس‌زمینه.<\/li><li>رنگ‌ها و خطوط جدول، رنگ قیمت، فونت و اندازه‌ها (وزیرمتن، شبنم، ساحل) و رنگ متن/عنوان.<\/li><li>انتخاب و ترتیب/عرض/تراز ستون‌های جدول.<\/li><li>فاصلهٔ مستقل <b>افقی<\/b> و <b>عمودی<\/b> کارت‌ها (چیدمان کارتی/مجله‌ای) — در همهٔ خروجی‌ها (PDF/PNG/PowerPoint) یکسان اعمال می‌شود.<\/li><li>موقعیت بلوک محتوا روی صفحه.<\/li><\/ul><p>تنظیمات در سطح <b>اندازهٔ خروجی<\/b> بین همهٔ تم‌های هم‌اندازه به‌اشتراک گذاشته می‌شود؛ یعنی اگر فونت یا فاصلهٔ سطرها را برای «A4 عمودی» تعیین کنید، همان تنظیم روی هر ۱۳ تمِ A4 عمودی اعمال می‌شود و «A4 افقی» و «موبایل» هرکدام تنظیم مستقل خودشان را دارند (نسخهٔ ۲.۱.۳). تنها <b>جای تصویر پس‌زمینه<\/b> (بزرگ‌نمایی/حالت/موقعیت) مخصوص همان تم است — چون به ترکیب پیکسلی تصویر آن تم وابسته است. در حالت چندکاربره (سرور) همهٔ همکاران همین تنظیمات اشتراکی را می‌بینند و تغییر هر همکار خودکار برای بقیه اعمال می‌شود. ابزار «جابه‌جایی» (خاموش/پس‌زمینه/بلوک محتوا) اجازه می‌دهد مستقیم روی پیش‌نمایش بکشید.<\/p>"}, {"id": "side-panel", "g": "design", "title": "پنل کناری کنار پیش‌نمایش", "kw": "پنل کناری کشویی استودیو تنظیمات محتوا نمایش همزمان", "shot": "preview", "perm": {"all": ["tabs.preview", "pricelists.view"]}, "body": "<ul><li>پنل «تنظیمات محتوا و استودیوی تم» از سمت راست باز می‌شود و <b>پیش‌نمایش زنده کنار آن سرجایش می‌ماند<\/b> — نتیجهٔ هر تغییر را همان لحظه می‌بینید.<\/li><li>اسکرول پنل مستقل است و صفحه را جابه‌جا نمی‌کند.<\/li><li>در نمایشگرهای کوچک، پنل به Drawer تمام‌عرض با پس‌زمینهٔ تیره تبدیل می‌شود (بستن با ✕، کلیک روی نوار تیره یا Esc).<\/li><li>وضعیت باز/بسته به‌خاطر سپرده می‌شود.<\/li><\/ul>"}, {"id": "formats", "g": "design", "title": "قالب‌بندی صفحه", "kw": "a4 عمودی افقی موبایل فرمت قالب بندی ابعاد رزولوشن 9:19.5", "shot": "preview", "perm": {"all": ["tabs.preview", "pricelists.view"]}, "body": "<p>چهار قالب‌بندی با رندر در رزولوشن کامل:<\/p><ul><li><b>A4 عمودی<\/b> — ۲۱۰×۲۹۷ میلی‌متر (رندر ۲۴۸۰×۳۵۰۸)<\/li><li><b>A4 افقی<\/b> — ۲۹۷×۲۱۰ میلی‌متر (رندر ۳۵۰۸×۲۴۸۰)<\/li><li><b>موبایل 9:19.5<\/b> — ۱۴۴۰×۳۱۲۰؛ پیش‌فرض موبایل و قالب‌بندی پیش‌فرض لیست جدید<\/li><li><b>موبایل 9:16<\/b> — ۱۴۴۰×۲۵۶۰؛ برای نمایشگرهای قدیمی‌تر<\/li><\/ul><p>تنظیمات پس‌زمینه، مناطق، موقعیت و چیدمانِ هر قالب‌بندی <b>جداگانه<\/b> ذخیره می‌شود؛ تغییر موبایل اثری روی A4 ندارد (و برعکس). پیش‌نمایش، PDF، PNG، ZIP، PowerPoint و چاپ همه با همین ابعاد ساخته می‌شوند.<\/p>"}, {"id": "layouts", "g": "design", "title": "چیدمان محتوا", "kw": "چیدمان جدول کارتی مجله ای لیست", "shot": "", "perm": {"all": ["tabs.preview", "pricelists.view"]}, "body": "<ul><li><b>جدولی<\/b> — لیست رسمی و متراکم؛ مناسب لیست‌های طولانی.<\/li><li><b>کارتی<\/b> — کارت محصول با عکس؛ مناسب کاتالوگ تصویری (تعداد ستون کارت‌ها به قالب‌بندی بستگی دارد).<\/li><li><b>مجله‌ای<\/b> — چیدمان نامتقارن ممتاز برای لیست‌های کوتاه.<\/li><\/ul><p>صفحه‌بندی هوشمند در هر سه چیدمان فعال است: ضد-عنوان‌یتیتیم، تکرار سرستون جدول در صفحات بعد و تداوب راه‌راه (zebra).<\/p>"}, {"id": "backgrounds", "g": "design", "title": "پس‌زمینهٔ سفارشی و جابه‌جایی", "kw": "پس زمینه تصویر سفارشی درگ جابجایی بلوک شفافیت", "shot": "", "perm": {"all": ["tabs.preview", "pricelists.view"]}, "body": "<ul><li>در استودیوی تم می‌توانید برای هر تم×قالب‌بندی <b>تصویر پس‌زمینهٔ دلخواه<\/b> بارگذاری کنید (تصویر سفارشی per-theme است)؛ تصویر سفارشی همیشه بر تصویر اصلی تم اولویت دارد.<\/li><li>شفافیت، حالت پرکردن، بزرگ‌نمایی و نقطهٔ کانونی تصویر قابل تنظیم است.<\/li><li>حالت <b>جابه‌جایی<\/b>: «پس‌زمینه» یا «بلوک محتوا» را مستقیماً روی پیش‌نمایش بکشید — مختصات نسبی ذخیره می‌شود و در همهٔ قالب‌بندی‌ها درست می‌ماند.<\/li><\/ul>"}, {"id": "pagination", "g": "output", "title": "صفحه‌بندی و ناوبری صفحات", "kw": "صفحه بندی ناوبری بیست شماره صفحه برو", "shot": "pagenav", "perm": {"all": ["tabs.preview", "pricelists.view"]}, "body": "<p>در سندهای چندصفحه‌ای، نوار ناوبری حداکثر <b>۲۰ شمارهٔ هم‌زمان<\/b> نشان می‌دهد:<\/p><ul><li>دکمه‌های «بازهٔ قبلی/بعدی» پنجرهٔ ۲۰تایی را جابه‌جا می‌کنند و دکمه‌های اول/آخر به سر و ته سند می‌پرند.<\/li><li>در جابه‌جایی بین بازه‌ها، شمارهٔ صفحهٔ فعال حفظ می‌شود.<\/li><li>مربع «برو…» ورود مستقیم شمارهٔ صفحه است — با رقم فارسی هم کار می‌کند.<\/li><\/ul><p><b>محدودیت فقط نمایشی است<\/b>: تعداد واقعی صفحات خروجی محدود نمی‌شود؛ لیست ۳۰۰ محصولی که ۴۵ صفحه می‌شود، در PDF/PNG/ZIP همان ۴۵ صفحه است.<\/p>"}, {"id": "preview", "g": "output", "title": "پیش‌نمایش = خروجی واقعی", "kw": "پیش نمایش زنده پیشنمایش همان خروجی", "shot": "", "perm": {"all": ["tabs.preview", "pricelists.view"]}, "body": "<p>پیش‌نمایش با همان موتور خروجی ساخته می‌شود: همان تم، پس‌زمینه، فونت، جدول و همان صفحه‌بندی که در PDF/PNG/ZIP/PowerPoint می‌رود. چیزی که می‌بینید دقیقاً چیزی است که می‌گیرید — موتور جدا برای پیش‌نمایش وجود ندارد.<\/p><p>برای PDF با متن قابل جست‌وجو از دکمهٔ <b>«چاپ»<\/b> و «ذخیره به‌صورت PDF» مرورگر استفاده کنید.<\/p>"}, {"id": "outputs-pdf", "g": "output", "title": "PDF و چاپ", "kw": "pdf چاپ پرینت ذخیره متن قابل جستجو", "shot": "", "perm": {"all": ["tabs.preview"], "any": ["exports.pdf", "exports.print"]}, "body": "<ul><li><b>دکمهٔ PDF<\/b>: فایل PDF با ابعاد دقیق قالب‌بندی (مثلاً A4 عمودی یا ۱۴۴۰×۳۱۲۰) ساخته می‌شود.<\/li><li><b>دکمهٔ چاپ<\/b>: پنجرهٔ چاپ مرورگر باز می‌شود؛ با «ذخیره به‌صورت PDF» خروجی برداری با <b>متن قابل جست‌وجو<\/b> می‌گیرید.<\/li><\/ul><p>در هر دو حالت، همان چیزی که در پیش‌نمایش می‌بینید چاپ می‌شود.<\/p>"}, {"id": "outputs-images", "g": "output", "title": "PNG و ZIP تصاویر", "kw": "png تصویر عکس zip همه صفحات خروجی عکس", "shot": "", "perm": {"all": ["tabs.preview"], "any": ["exports.png", "exports.zip"]}, "body": "<ul><li><b>PNG<\/b>: تصویر صفحهٔ فعال با رزولوشن کامل قالب‌بندی (مثلاً ۲۴۸۰×۳۵۰۸ برای A4 عمودی).<\/li><li><b>ZIP تصاویر<\/b>: همهٔ صفحات سند، هرکدام یک PNG با نام صفحه، داخل یک فایل ZIP.<\/li><\/ul><p>مناسب ارسال در پیام‌رسان‌ها یا شبکه‌های اجتماعی.<\/p>"}, {"id": "outputs-office", "g": "output", "title": "Excel و PowerPoint", "kw": "excel اکسل powerpoint پاورپوینت اسلاید جدول داده", "shot": "", "perm": {"all": ["tabs.preview"], "any": ["exports.excel", "exports.pptx"]}, "body": "<ul><li><b>Excel<\/b>: دادهٔ ساختاری محصولات (نام، دسته، قیمت، تخفیف، برند، گارانتی، موجودی، کد) — قابل فیلتر و مرتب؛ برای حسابداری و انبار.<\/li><li><b>PowerPoint<\/b>: هر صفحهٔ سند یک اسلاید قابل ویرایش با همان تم و چیدمان — مناسب ارائه.<\/li><\/ul>"}, {"id": "server-vs-local", "g": "multiuser", "title": "سه حالت اجرا: پرتابل، نصبی و سرور", "kw": "سرور server شبکه چندکاربره چند نفره اشتراکی", "shot": "", "perm": {"any": ["data.portable.view", "server.status"]}, "body": "<p>برنامهٔ «ویستورا» در سه حالت اجرا می‌شود و حالت را خودتان انتخاب می‌کنید:<\/p><ul><li><b>پرتابل<\/b>: یک پوشه، بدون نصب؛ داده‌ها در همان پوشه (Data). تک‌کاربره.<\/li><li><b>نصبی<\/b>: نصب استاندارد ویندوز با میان‌بر/آیکون؛ داده‌ها در مسیر پایدار پروفایل کاربر (سطح والد نصب). تک‌کاربره.<\/li><li><b>سرور (جدید)<\/b>: نصب یک‌باره روی یک رایانهٔ سرور در شبکه؛ چند کاربر هم‌زمان از مرورگر (بدون نصب چیزی) با حساب و مجوزهای جدا وارد می‌شوند و روی داده‌های <b>مشترک<\/b> کار می‌کنند.<\/li><\/ul><p>تغییر حالت، داده‌های حالت‌های دیگر را حذف یا بازنویسی نمی‌کند. راهنمای کامل استقرار سرور در «مدیریت ← وضعیت سرور» و مستندات پروژه است.<\/p>"}, {"id": "server-login", "g": "multiuser", "title": "ورود، حساب کاربری و نشست‌ها", "kw": "ورود login رمز عبور حساب خروج نشست session", "shot": "", "perm": {}, "body": "<p>در حالت سرور، ورود اجباری است: نشانی سرور را در مرورگر باز می‌کنید و با نام کاربری/رمز وارد می‌شوید.<\/p><ul><li>نام و نقش شما بالای صفحه (دکمهٔ حساب) دیده می‌شود.<\/li><li><b>تغییر رمز عبور<\/b> از منوی حساب؛ حداقل ۱۲ کاراکتر. بعد از تغییر، همهٔ دستگاه‌های دیگر شما از حساب خارج می‌شوند.<\/li><li><b>نشست‌های من<\/b>: فهرست دستگاه‌های متصل (IP/مرورگر) و «خروج از همهٔ دستگاه‌ها».<\/li><li>اگر مدیر برای شما رمز اولیه ساخته باشد، در اولین ورود باید آن را عوض کنید.<\/li><\/ul><p>رمزها به‌صورت امن (Argon2id) نگه‌داری می‌شوند و اطلاعاتی در مرورگر ذخیره نمی‌شود مگر یک کوکی امن نشست.<\/p>"}, {"id": "server-users", "g": "multiuser", "title": "کاربران، نقش‌ها و مجوزها", "kw": "کاربر نقش مجوز مدیر کل admin دسترسی پنل مدیریت", "shot": "", "perm": {"any": ["users.view", "roles.view"]}, "body": "<p>از تب <b>مدیریت<\/b>:<\/p><ul><li><b>مدیریت ← کاربران<\/b>: فهرست با جست‌وجو و فیلتر (نقش/وضعیت)، ایجاد کاربر (نام کاربری، نام نمایشی، رمز اولیه، نقش، الزام تغییر رمز در اولین ورود)، ویرایش، فعال/غیرفعال، بازنشانی رمز (رمز موقت فقط یک‌بار نمایش داده می‌شود)، خاتمهٔ نشست‌ها، حذف با تأیید و مشاهدهٔ جزئیات + سابقهٔ عملیات.<\/li><li><b>مدیریت ← نقش‌ها و دسترسی‌ها<\/b>: نقش سفارشی با نام، توضیح و مجوزهای دلخواه بسازید؛ مجوزها بر اساس امکانات واقعی برنامه دسته‌بندی شده‌اند. تغییر مجوزهای نقش بعد از ذخیره، اعمال مجدد در ورود بعدی کاربران آن نقش است.<\/li><li><b>مدیریت ← نشست‌ها<\/b>: نشست‌های فعال با IP و زمان شروع/انقضا؛ خاتمهٔ یک نشست، همهٔ نشست‌های یک کاربر یا همهٔ نشست‌ها (با تأیید ویژه).<\/li><li><b>مدیریت ← گزارش فعالیت<\/b>: گزارش عملیات‌ها با فیلتر کاربر/عملیات/زمان/نتیجه و خروجی CSV.<\/li><\/ul><p>حساب پیش‌فرض وجود ندارد؛ آخرین مدیر کل هرگز قابل حذف/غیرفعال‌سازی نیست و هیچ کاربری نمی‌تواند مجوز خود را ارتقا دهد.<\/p>"}, {"id": "server-conflict", "g": "multiuser", "title": "داده‌های مشترک و تداخل ویرایش", "kw": "همزمان تعارض تداخل conflict نسخه مشترک بروزرسانی", "shot": "", "perm": {}, "body": "<p>در حالت سرور همهٔ کاربران مجاز روی همان داده‌های مشترک کار می‌کنند. اگر هم‌زمان با شما کسی ذخیره کرده باشد:<\/p><ul><li>هنگام ذخیره، پیام «تغییرات دیگری ذخیره شده است» می‌بینید — تغییرات شما بی‌دلیل حذف نمی‌شود.<\/li><li><b>بارگذاری آخرین نسخه<\/b>: نسخهٔ تازه از سرور می‌آید و تغییرات خود را دوباره اعمال می‌کنید.<\/li><li><b>ذخیرهٔ دوبارهٔ من<\/b>: نسخهٔ تازه مبنای کار شما قرار می‌گیرد و ذخیره دوباره تلاش می‌شود.<\/li><li>اگر کسی داده‌ها را عوض کرده باشد، نوار زرد «به‌روزرسانی» بالای صفحه ظاهر می‌شود؛ با بازآوری، نسخهٔ جدید را می‌بینید.<\/li><\/ul><p>سیستم با «شمارهٔ نسخه» جلوی بازنویسی حذف‌وخیر تغییرات دیگران را می‌گیرد.<\/p>"}, {"id": "server-admin", "g": "multiuser", "title": "راه‌اندازی سرور — بدون خط فرمان", "kw": "نصب سرور setup توکن راه اندازی مدیر کل wizard ویزارد اولین اجرا", "shot": "", "perm": {"any": ["server.activation", "server.status", "network.manage"]}, "body": "<p>راه‌اندازی سرور روی رایانهٔ سرور (یک‌بار برای همیشه) — همه‌چیز از داخل خود برنامه:<\/p><ol><li>بستهٔ سرور را در یک پوشهٔ قابل‌نوشتن قرار دهید و فایل اجرایی <code>VISTORA<\/code> را باز کنید (حالت گرافیکی سرور).<\/li><li>در اولین اجرا، «ویزارد راه‌اندازی» به‌طور خودکار در مرورگر باز می‌شود: بررسی پوشهٔ داده‌ها و سلامت دیتابیس ← ساخت حساب اولین مدیر کل ← تنظیم شبکه و پورت ← نمایش نشانی اتصال کلاینت‌ها ← بررسی فایروال.<\/li><li>نام کاربری و رمز (حداقل ۱۲ کاراکتر) مدیر کل را در همان ویزارد وارد کنید؛ توکن یک‌بارمصرف به‌صورت خودکار در همین رایانه تولید و مصرف می‌شود (روی صفحهٔ راه دور باید از توکن چاپی استفاده شود).<\/li><li>پس از پایان، با حساب خودتان وارد می‌شوید و به داشبورد مدیریت می‌روید.<\/li><\/ol><p>هیچ نیازی به CMD یا ویرایش فایل JSON نیست. دستورهای خط فرمان (<code>--setup-server<\/code> و <code>--server<\/code>) فقط برای عیب‌یابی پیشرفته باقی مانده‌اند. برای اجرای دائمی، «سرویس ویندوز» را از «مدیریت ← سرور و شبکه» نصب کنید.<\/p>"}, {"id": "server-network", "g": "multiuser", "title": "فعال‌سازی اشتراک‌گذاری شبکه و اتصال کلاینت‌ها", "kw": "شبکه network اشتراک sharing پورت ip cidr فایروال firewall کلاینت آدرس اتصال", "shot": "", "perm": {"any": ["server.status", "network.manage"]}, "body": "<p>از <b>مدیریت ← سرور و شبکه<\/b> (نیازمند مجوز مدیریت شبکه):<\/p><ol><li>«فعال‌سازی اشتراک‌گذاری شبکه» را روشن کنید و کارت شبکه/حالت شنود و پورت را مشخص کنید.<\/li><li>در صورت نیاز محدودهٔ IP مجاز (CIDR) را اضافه کنید — مثلاً <code>192.168.1.0/24<\/code> یعنی فقط نشانی‌های 192.168.1.1 تا 192.168.1.254. خالی بگذارید تا همهٔ IPهای خصوصی شبکهٔ محلی مجاز باشند.<\/li><li>«ذخیرهٔ تنظیمات» و سپس «راه‌اندازی مجدد سرور» را بزنید (پیام نیاز به ری‌استارت خودکار نمایش داده می‌شود).<\/li><li>نشانی نمایش‌داده‌شده (مثل <code>http://192.168.1.10:47700/<\/code>) را کپی کنید و روی رایانه‌های دیگرِ همان شبکه در مرورگر باز کنید — کلاینت‌ها هیچ نصبی نیاز ندارند.<\/li><li>با دکمهٔ «بررسی اتصال شبکه» وضعیت کارت‌ها و قاعدهٔ فایروال را ببینید.<\/li><\/ol><p><b>امنیت:<\/b> ارتباط روی HTTP رمزنگاری نمی‌شود؛ سرور فقط برای شبکهٔ محلی است و درخواست‌های اینترنت عمومی پذیرفته نمی‌شوند (IPهای عمومی در سطح برنامهٔ سرور رد می‌شوند). فایروال ویندوز را فقط برای زیرشبکهٔ داخلی باز کنید.<\/p><p><b>اجرای خودکار با روشن‌شدن ویندوز:<\/b> همان‌جا خاموش/روشن می‌شود؛ برای اجرای دائمی بدون ورود کاربر، «سرویس ویندوز» را نصب کنید (فقط همان عملیات، تأیید مدیر ویندوز می‌گیرد).<\/p>"}, {"id": "uninstall", "g": "engine", "title": "حذف برنامه؛ تفاوت حذف عادی و حذف کامل", "kw": "حذف uninstall نصب را برفع کن پاک کن purge data داده", "shot": "", "perm": {"any": ["data.portable.view"]}, "body": "<p>حذف برنامه از ویندوز (Apps / Add or Remove Programs یا میان‌بر Uninstall):<\/p><ul><li><b>حذف عادی<\/b>: برنامه حذف می‌شود اما <b>داده‌های شما حفظ می‌شود<\/b> (محصولات، عکس‌ها، تنظیمات) تا نصب مجدد همان داده‌ها را برگرداند.<\/li><li><b>حذف کامل (Purge)<\/b>: فقط با انتخاب صریح و تأیید مجدد، پوشهٔ داده‌ها هم کاملاً پاک می‌شود — خلاصهٔ محتوای حذف‌شده پیش از عمل گزارش می‌شود.<\/li><li>اگر برنامه در حال اجرا باشد، ابتدا به‌صورت کنترل‌شده متوقف می‌شود و در صورت ناتوانی، حذف متوقف می‌شود تا چیزی خراب نشود.<\/li><li>میان‌برها، اجرای خودکار و ثبت ویندوز هم پاک‌سازی می‌شوند و اگر چیزی باقی بماند، صادقانه گزارش می‌شود.<\/li><\/ul><p>در نسخهٔ پرتابل، حذف = پاک‌کردن پوشهٔ برنامه (داده‌ها داخل همان پوشهٔ Data هستند؛ برای نگه‌داشتن، فقط پوشهٔ Data را جابه‌جا کنید).<\/p>"}, {"id": "server-backup", "g": "multiuser", "title": "پشتیبان سرور و انتقال از نسخهٔ پرتابل", "kw": "پشتیبان سرور انتقال پرتابل بازیابی restore migrate", "shot": "", "perm": {"any": ["backup.view", "backup.create", "products.export"]}, "body": "<p>در حالت سرور:<\/p><ul><li>«پشتیبان کامل (ZIP)» شامل دیتابیس + همهٔ عکس‌ها و تنظیمات است و روی خود سرور ذخیره/دانلود می‌شود (مجوز جدا دارد).<\/li><li>«بازیابی کامل» فقط با مجوز ویژه انجام می‌شود و قبل از آن خودکار پشتیبان گرفته می‌شود.<\/li><\/ul><p>برای <b>انتقال داده‌های پرتابل به سرور<\/b>: در نسخهٔ پرتابل «پشتیبان کامل (ZIP)» بگیرید و همان فایل را روی سرور «بازیابی» کنید — محصولات، عکس‌ها، دسته‌ها، شرکت و تنظیمات همه منتقل می‌شوند. بازیابی روی فضای کاری خالی انجام می‌شود و چیزی را بی‌اجازه بازنویسی نمی‌کند.<\/p>"}, {"id": "backup", "g": "engine", "title": "پشتیبان‌گیری و بازیابی", "kw": "پشتیبان بکاپ بازیابی restore zip json ذخیره", "shot": "backup", "perm": {"any": ["products.export", "products.import", "data.portable.view"]}, "body": "<p>دو مسیر مکمل (هر دو در نوار بالا و تب پیش‌نمایش):<\/p><ul><li><b>پشتیبان‌گیری / بازیابی (JSON)<\/b>: یک فایل سبک با همهٔ داده‌ها و عکس‌های درون‌سازی‌شده؛ در هر نسخه‌ای از برنامه (حتی تک‌فایل مرورگری) قابل بازیابی است.<\/li><li><b>پشتیبان کامل (ZIP)<\/b> — فقط نسخهٔ پرتابل: دیتابیس + همهٔ عکس‌ها و تنظیمات در یک ZIP داخل <span dir=\"ltr\">Data/backups<\/span>؛ بازیابی کامل از همان تب.<\/li><\/ul><p>اگر دیتابیس خراب شود، بازیابی از خط فرمان هم ممکن است: <span dir=\"ltr\">VISTORA.exe --restore \"file.zip\"<\/span> — پیش از بازنویسی، از دادهٔ فعلی پشتیبان نجات گرفته می‌شود.<\/p>"}, {"id": "portable-data", "g": "engine", "title": "داده‌های پرتابل کجاست؟", "kw": "data داده پوشه ذخیره sqlite انتقال فلش جابجایی", "shot": "backup", "perm": {"any": ["data.portable.view"]}, "body": "<p>در نسخهٔ پرتابل همهٔ اطلاعات در پوشهٔ <b>Data<\/b> کنار فایل اجرایی است (نه در مرورگر، نه جای دیگر):<\/p><ul><li><span dir=\"ltr\">Data/database/list-gheimat.db<\/span> — پایگاه دادهٔ SQLite<\/li><li><span dir=\"ltr\">Data/images/…<\/span> — عکس‌های واقعی محصولات و لوگو<\/li><li><span dir=\"ltr\">Data/backups<\/span> و <span dir=\"ltr\">Data/exports<\/span> — پشتیبان‌ها و خروجی‌ها<\/li><\/ul><p><b>انتقال به سیستم/فلش دیگر = کپی کل پوشهٔ برنامه.<\/b> اگر قبلاً از نسخهٔ مرورگری استفاده می‌کردید، برنامه در اولین اجرا «مهاجرت داده‌های مرورگر» را پیشنهاد می‌دهد و تا تأیید شما هیچ‌چیز حذف نمی‌شود.<\/p>"}, {"id": "engine", "g": "engine", "title": "موتور محلی: اجرا، ترِی و خروج کامل", "kw": "موتور اجرا تری ساعت بستن قفل تک نمونه خروج", "shot": "", "perm": {"any": ["data.portable.view"]}, "body": "<ul><li><b>بستن تب مرورگر، موتور را خاموش نمی‌کند<\/b> — موتور محلی روشن می‌ماند تا وقتی خودتان «خروج کامل» بزنید. اگر تب را در پس‌زمینه هم بگذارید (که مرورگرها کندش می‌کنند) هیچ خطری برای داده‌ها نیست.<\/li><li>در ویندوز، آیکون برنامه کنار <b>ساعت<\/b> می‌نشیند: کلیک چپ = باز کردن برنامه، راست‌کلیک = منوی «خروج کامل».<\/li><li>آدرس برنامه روی <b>پورت پایدار<\/b> (پیش‌فرض ۴۷۶۹۹) سرو می‌شود؛ اگر موتور به هر دلیلی قطع/کرش کند، ناظر آن را خودکار با همان پورت بالا می‌آورد و صفحهٔ باز دوباره وصل می‌شود — نیازی به بازکردن دوبارهٔ EXE نیست.<\/li><li>اجرای دوبارهٔ EXE هم موتور دومی نمی‌سازد؛ فقط همان برنامه را باز می‌کند (تک‌نمونه).<\/li><li>«خروج کامل» = راست‌کلیک آیکون کنار ساعت → خروج، یا از خط فرمان: <span dir=\"ltr\">VISTORA.exe --exit<\/span><\/li><\/ul>"}, {"id": "install", "g": "engine", "title": "نصب ویندوزی: نصب، ارتقا، حذف", "kw": "نصب نصاب uninstall ارتقا حذف اینستالر installer آپدیت", "shot": "", "perm": {}, "body": "<p>بستهٔ <b>VISTORA-Setup<\/b> (نسخهٔ نصب‌شدهٔ ویندوز ۱۰/۱۱ ۶۴بیتی):<\/p><ul><li>بدون نیاز به دسترسی مدیر نصب می‌شود؛ محل نصب: <span dir=\"ltr\">%LOCALAPPDATA%\\VISTORA<\/span> (قابل‌نوشتن، بدون دخالت Program Files).<\/li><li>میان‌بر دسکتاپ و استارت‌منو می‌سازد؛ هیچ پیش‌نیازی (Node/NET/…) نمی‌خواهد.<\/li><li><b>ارتقا<\/b>: نصب نسخهٔ جدید روی نسخهٔ قبلی، برنامه را جایگزین و <b>پوشهٔ Data را دست‌نخورده<\/b> نگه می‌دارد.<\/li><li><b>حذف<\/b> از «افزودن/حذف برنامه‌ها»: به‌طور پیش‌فرض <b>داده‌ها حفظ می‌شوند<\/b>؛ حذف کامل داده گزینه‌ای جدا با هشدار است.<\/li><li>داده‌های نسخهٔ پرتابل را می‌توانید با <span dir=\"ltr\">VISTORA.exe --import-data \"…\\Portable\\Data\"<\/span> به نصب تازه منتقل کنید.<\/li><\/ul>"}, {"id": "offline-privacy", "g": "engine", "title": "آفلاین بودن و حریم خصوصی", "kw": "آفلاین اینترنت حریم خصوصی امنیت بدون نت", "shot": "", "perm": {}, "body": "<ul><li>این برنامه <b>هیچ اتصالی به اینترنت برقرار نمی‌کند<\/b> — نه ارسال داده، نه دریافت تبلیغ، نه حساب کاربری.<\/li><li>موتور محلی فقط روی ۱۲۷.۰٫۰٫۱ (لوپ‌بک همان سیستم) گوش می‌دهد و صفحه‌های دیگر نمی‌توانند به داده‌های شما دست بزنند (محافظت Host/Origin فعال است).<\/li><li>داده‌ها فقط روی دیسک خودتان (پوشهٔ Data) ذخیره می‌شوند.<\/li><\/ul>"}]};
 
   var GROUPS = [];
   var TOPICS = [];
@@ -9316,10 +9635,11 @@ function renderThemeStudio() {
 
   html += '<div class="st-head">' +
     '<div class="st-title">' + icon('image', 14) + ' استودیوی تم <b>' + esc(tpl.name) + '</b> — ' + esc(T.fmt(fk).name) +
-    '<span class="st-note">تنظیمات فقط برای همین تم در همین قالب‌بندی ذخیره می‌شود.</span></div>' +
+    '<span class="st-note">تنظیمات در سطح «اندازهٔ خروجی» بین همهٔ تم‌های هم‌اندازه به‌اشتراک گذاشته می‌شود؛ جای تصویر مخصوص همین تم است.</span></div>' +
     '<div class="st-actions">' +
-    '<button class="btn btn-outline btn-sm" data-st="reset-fmt">بازگردانی این قالب‌بندی</button>' +
-    '<button class="btn btn-ghost btn-sm" data-st="reset-theme">بازگردانی کل تم</button>' +
+    '<button class="btn btn-outline btn-sm" data-st="layer-history">' + icon('clock', 13) + ' تاریخچه</button>' +
+    '<button class="btn btn-outline btn-sm" data-st="reset-fmt">بازگردانی تنظیمات این اندازه (همهٔ تم‌ها)</button>' +
+    '<button class="btn btn-ghost btn-sm" data-st="reset-theme">بازگردانی جای تصویر این تم</button>' +
     '</div></div>';
 
   /* --- پس‌زمینه --- */
@@ -9490,8 +9810,9 @@ function ensurePreviewSettings() {
 
 /* ---------- پنل کناری تنظیمات (v1.4.0 — Section ۲) ----------
  * کشویی سمت راست؛ پیش‌نمایش زنده کنار آن می‌ماند و در فضای باقی‌مانده
- * مقیاس می‌گیرد. اسکرول پنل مستقل است (overscroll contain). وضعیت باز/بسته
- * فقط تنظیم ظاهری مرورگر است — جزو داده‌های کاربر ذخیره نمی‌شود. */
+ * مقیاس می‌گیرد. اسکرول پنل مستقل است (overscroll contain).
+ * (2.1.3 §۳) وضعیت باز/بسته ترجیح کاربر است — در حالت engine روی سرور
+ * ذخیره می‌شود (user_prefs)؛ localStorage فقط در Build مستقل باقی است. */
 var PANEL_KEY = 'lg_studio_panel_v1';
 function setStudioPanel(open) {
   document.body.classList.toggle('panel-open', !!open);
@@ -9502,7 +9823,8 @@ function setStudioPanel(open) {
   }
   var st = $('advState');
   if (st) st.textContent = open ? 'بستن' : 'نمایش';
-  try { localStorage.setItem(PANEL_KEY, open ? '1' : '0'); } catch (e) { }
+  if (window.LGUiPrefs && Store.mode === 'engine') LGUiPrefs.save('studioPanel', !!open);
+  else { try { localStorage.setItem(PANEL_KEY, open ? '1' : '0'); } catch (e) { } }
   /* مقیاس پیش‌نمایش: فوری + یک‌بار پس از پایان انیمیشن ۰٫۲۴ ثانیه‌ای */
   updatePreviewScale();
   clearTimeout(setStudioPanel._t);
@@ -9669,10 +9991,19 @@ function bindPreview() {
 var persistT = null;
 function schedulePersist() { clearTimeout(persistT); persistT = setTimeout(persist, 450); }
 
+/* (2.1.3 §۲) نوشتن استودیو دو مسیر دارد:
+ *   مسیر اشتراکی (۴۰ مسیر) → لایهٔ اندازه در LGThemeShared + ذخیرهٔ سرور خودش
+ *   مسیر استثنا (bg.zoom/fit/x/y) → themeConfig + persist کل state */
 function studioApply(path, value) {
-  var tpl = T.safe(state.settings.template);
-  LGThemeCfg.setVal(state, tpl.id, state.settings.format, path, value);
-  scheduleDocRender(); schedulePersist();
+  var fk = state.settings.format;
+  if (LGThemeCfg.isSharedPath(path)) {
+    LGThemeShared.setPath(fk, path, value);
+    scheduleDocRender();
+  } else {
+    var tpl = T.safe(state.settings.template);
+    LGThemeCfg.setVal(state, tpl.id, fk, path, value);
+    scheduleDocRender(); schedulePersist();
+  }
 }
 
 function collectStudioCols() {
@@ -9693,12 +10024,12 @@ function bindThemeStudio() {
     if (path.charAt(0) === '#') {
       if (path.indexOf('#w-') === 0) {
         var col = path.slice(3);
-        var tpl = T.safe(state.settings.template);
-        var cfg = LGThemeCfg.effective(state, tpl.id, state.settings.format);
-        var w = (cfg.table.widths) || {};
+        var fk0 = state.settings.format;
+        var cfg0 = LGThemeCfg.effective(state, T.safe(state.settings.template).id, fk0);
+        var w = (cfg0.table.widths) || {};
         w[col] = parseFloat(el.value);
-        LGThemeCfg.setVal(state, tpl.id, state.settings.format, 'table.widths', w);
-        scheduleDocRender(); schedulePersist();
+        LGThemeShared.setPath(fk0, 'table.widths', w);
+        scheduleDocRender();
         var disp = root.querySelector('[data-val="' + path + '"]');
         if (disp) disp.textContent = ST_FMT.x(parseFloat(el.value));
       }
@@ -9708,6 +10039,18 @@ function bindThemeStudio() {
     if (el.type === 'range') val = parseFloat(el.value);
     else if (el.type === 'checkbox') val = el.checked;
     else val = el.value;
+    /* اسلایدرهای جای بلوک محتوا — مسیرهای لخت x/y/w/h → region لایهٔ اشتراکی (§۲) */
+    if (['x', 'y', 'w', 'h'].indexOf(path) >= 0) {
+      var cfgR = LGThemeCfg.effective(state, T.safe(state.settings.template).id, state.settings.format);
+      var rr = (cfgR && cfgR.region) || T.DEFAULT_REGIONS[state.settings.format].content;
+      var reg = { x: rr.x, y: rr.y, w: rr.w, h: rr.h };
+      reg[path] = parseFloat(el.value);
+      LGThemeShared.setPath(state.settings.format, 'region', reg);
+      scheduleDocRender();
+      var dR = root.querySelector('[data-val="' + path + '"]');
+      if (dR) dR.textContent = ST_FMT.pct(parseFloat(el.value));
+      return;
+    }
     studioApply(path, val);
     if (el.type === 'range') {
       var d2 = root.querySelector('[data-val="' + path + '"]');
@@ -9720,24 +10063,24 @@ function bindThemeStudio() {
     var tpl = T.safe(state.settings.template);
     var fk = state.settings.format;
     if (path === '#autoCols') {
-      /* روشن: ستون‌ها خودکار؛ خاموش: ساختار صریح از ستون‌های فعلی */
+      /* روشن: ستون‌ها خودکار؛ خاموش: ساختار صریح از ستون‌های فعلی (§۲: اشتراکی) */
       var seed;
       if (el.checked) seed = null;
       else {
         var ctx = buildRenderCtx();
         seed = tableColsFor(ctx, docGroups());
       }
-      LGThemeCfg.setVal(state, tpl.id, fk, 'table.cols', seed);
-      persist(); renderDoc(); renderThemeStudio();
+      LGThemeShared.setPath(fk, 'table.cols', seed);
+      renderDoc(); renderThemeStudio();
       return;
     }
     if (el.hasAttribute && el.hasAttribute('data-col')) {
-      LGThemeCfg.setVal(state, tpl.id, fk, 'table.cols', collectStudioCols());
-      persist(); renderDoc(); renderThemeStudio();
+      LGThemeShared.setPath(fk, 'table.cols', collectStudioCols());
+      renderDoc(); renderThemeStudio();
       return;
     }
     if (el.type === 'color' || el.tagName === 'SELECT') {
-      studioApply(path, el.value); persist();
+      studioApply(path, el.value);
     }
   });
   root.addEventListener('click', function (e) {
@@ -9746,16 +10089,79 @@ function bindThemeStudio() {
     var tpl = T.safe(state.settings.template);
     var fk = state.settings.format;
     if (btn.dataset.st === 'reset-fmt') {
-      LGThemeCfg.resetFormat(state, tpl.id, fk);
-      persist(); renderAll(); toast('تنظیمات این قالب‌بندی به حالت اولیهٔ تم بازگشت');
+      /* (2.1.3 §۲) بازگردانی «لایهٔ اشتراکی این اندازه» — همهٔ تم‌های هم‌اندازه */
+      confirmDialog('بازگردانی تنظیمات این اندازه',
+        'تنظیمات استودیوی تم برای این اندازهٔ خروجی به پیش‌فرض تم‌ها برمی‌گردد. این کار روی همهٔ تم‌های هم‌اندازه و همهٔ همکاران اعمال می‌شود. ادامه می‌دهید؟',
+        function () {
+          LGThemeShared.resetLayer(fk);
+          renderAll();
+        });
     } else if (btn.dataset.st === 'reset-theme') {
+      /* بازگردانی استثناهای per-theme (موقعیت تصویر همین تم) */
       LGThemeCfg.resetTheme(state, tpl.id);
-      persist(); renderAll(); toast('کل تنظیمات این تم بازگردانی شد');
+      persist(); renderAll(); toast('موقعیت تصویر این تم در همهٔ قالب‌بندی‌ها بازگردانی شد');
     } else if (btn.dataset.st === 'reset-region') {
-      LGThemeCfg.setVal(state, tpl.id, fk, 'region', null);
-      persist(); renderDoc(); renderThemeStudio();
+      LGThemeShared.removePath(fk, 'region');
+      renderDoc(); renderThemeStudio();
+    } else if (btn.dataset.st === 'layer-history') {
+      showThemeLayerHistory(fk);
     }
   });
+}
+
+/* ---------- تاریخچهٔ لایهٔ اندازه + بازگردانی نسخهٔ قدیمی (2.1.3 §۷) ---------- */
+function showThemeLayerHistory(fk) {
+  if (Store.mode !== 'engine') { toast('تاریخچه فقط در نسخهٔ موتور/سرور فعال است.'); return; }
+  var sk = LGThemeShared.sizeKeyOf(fk);
+  var parts = sk.split('x');
+  fetch('api/theme-settings/' + parts[0] + '/' + parts[1] + '/history', { headers: { 'Accept': 'application/json' } })
+    .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(function (j) {
+      var items = (j && j.items) || [];
+      if (!items.length) { toast('هنوز نسخه‌ای ثبت نشده است.'); return; }
+      var rows = items.slice(0, 12).map(function (it) {
+        var who = it.updatedByName || it.updatedBy || '—';
+        var when = it.updatedAt ? U.faDigits(String(it.updatedAt).replace('T', ' ').slice(0, 16)) : '—';
+        var src = it.source === 'migrate' ? ' (مهاجرت)' : it.source === 'restore' ? ' (بازگردانی)' : '';
+        return '<tr><td>' + U.faDigits(String(it.version)) + '</td><td>' + esc(who) + '</td><td>' + when + src + '</td>' +
+          '<td><button class="btn btn-outline btn-sm" data-ver="' + it.version + '">بازگردانی</button></td></tr>';
+      }).join('');
+      var old = document.getElementById('lgHistDlg');
+      if (old) old.remove();
+      var back = document.createElement('div');
+      back.className = 'backdrop open';
+      back.id = 'lgHistDlg';
+      back.innerHTML = '<div class="modal modal-wide"><div class="modal-head"><h3 class="m-title">تاریخچهٔ تنظیمات این اندازه — ' +
+        esc(T.fmt(fk).name) + '</h3><button class="btn-icon x" id="lgHistX">' + icon('x', 14) + '</button></div>' +
+        '<div class="modal-body mu-dlg-body"><p class="m-msg" style="font-size:13px">هر ذخیره یک نسخهٔ قابل‌بازگشت ثبت می‌کند؛ بازگردانی خودش نسخهٔ جدید می‌سازد (تاریخچه حفظ می‌شود).</p>' +
+        '<table class="admin-tbl"><thead><tr><th>نسخه</th><th>تغییردهنده</th><th>زمان</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div></div>';
+      document.body.appendChild(back);
+      document.getElementById('lgHistX').addEventListener('click', function () { back.remove(); });
+      back.addEventListener('click', function (e) { if (e.target === back) back.remove(); });
+      back.addEventListener('click', function (e) {
+        var b = e.target.closest ? e.target.closest('[data-ver]') : null;
+        if (!b) return;
+        var ver = parseInt(b.dataset.ver, 10);
+        back.remove();
+        fetch('api/theme-settings/' + parts[0] + '/' + parts[1] + '/restore', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          body: JSON.stringify({ version: ver }),
+        }).then(function (r) {
+          return r.json().then(function (j2) {
+            if (!r.ok) throw new Error((j2 && j2.error) || 'HTTP ' + r.status);
+            return j2;
+          });
+        })
+          .then(function () { return LGThemeShared.load(); })
+          .then(function () {
+            renderAll();
+            toast('نسخهٔ ' + U.faDigits(String(ver)) + ' بازگردانی شد', 'ok');
+          })
+          .catch(function (err) { toast('بازگردانی ناموفق: ' + (err && err.message ? err.message : 'خطا'), 'err', 6000); });
+      });
+    })
+    .catch(function (err) { toast('خواندن تاریخچه ناموفق: ' + (err && err.message ? err.message : 'خطا'), 'err', 6000); });
 }
 
 /* ---------- جابه‌جایی درگ روی پیش‌نمایش ---------- */
@@ -9782,7 +10188,10 @@ function bindDocDrag() {
     if (!dragState) return;
     dragState = null;
     document.body.classList.remove('dragging');
-    persist(); renderDoc(); renderThemeStudio();
+    /* (2.1.3 §۲) درگ بلوک محتوا → لایهٔ اشتراکی (ذخیرهٔ خودش)؛
+       درگ پس‌زمینه → استثنای per-theme (persist state). هر دو مسیر ذخیرهٔ
+       خودش را دارند؛ اینجا فقط رندر نهایی. */
+    renderDoc(); renderThemeStudio();
   }
   document.addEventListener('pointerup', endDrag);
   document.addEventListener('pointercancel', endDrag);
@@ -9813,13 +10222,14 @@ function applyDrag(d, dxPx, dyPx) {
     var img = page.querySelector('.bg-layer img.bg-img');
     if (img) { img.style.objectPosition = pos; img.style.transformOrigin = pos; }
   } else if (d.mode === 'content') {
+    /* (2.1.3 §۲) بلوک محتوا = تنظیم اشتراکی اندازه → لایهٔ L2 */
     var cfg2 = LGThemeCfg.effective(state, tpl.id, fk);
     var rr = cfg2.region || T.DEFAULT_REGIONS[fk].content;
     var bw2 = ctx.f.w, bh2 = ctx.f.h;
     var nx2 = LGThemeCfg.clamp(rr.x + dx / bw2, 0.02, Math.max(0.02, 0.99 - rr.w), rr.x);
     var ny2 = LGThemeCfg.clamp(rr.y + dy / bh2, 0.02, Math.max(0.02, 0.985 - rr.h), rr.y);
     var reg = { x: Math.round(nx2 * 100) / 100, y: Math.round(ny2 * 100) / 100, w: rr.w, h: rr.h };
-    LGThemeCfg.setVal(state, tpl.id, fk, 'region', reg);
+    LGThemeShared.setPath(fk, 'region', reg);
     var el = page.querySelector('.rg-content');
     if (el) {
       el.style.left = Math.round(bw2 * reg.x) + 'px';
@@ -9943,7 +10353,10 @@ function applyDarkMode(on) {
     b.innerHTML = (on ? icon('sun', 14) + 'روشن' : icon('moon', 14) + 'تیره');
     b.title = on ? 'رفتن به تم روشن' : 'رفتن به تم تیره';
   }
-  try { localStorage.setItem(DARK_KEY, on ? '1' : '0'); } catch (e) { }
+  /* (2.1.3 §۳) ذخیرهٔ ترجیح — سرور در حالت engine؛ localStorage فقط Build مستقل.
+     مقدار اولیه از خوانده‌شدن می‌آید (init) — اینجا فقط نوشتن است. */
+  if (window.LGUiPrefs && Store.mode === 'engine') LGUiPrefs.save('dark', !!on);
+  else { try { localStorage.setItem(DARK_KEY, on ? '1' : '0'); } catch (e) { } }
 }
 
 /* ---------- تازه‌سازی کامل ---------- */
@@ -10065,6 +10478,8 @@ function initEngineStatusUI() {
       toast('اتصال موتور دوباره برقرار شد.', 'ok', 2600);
       refreshPortableStatus();
       flushPendingSave();
+      /* (2.1.3 §۶) لایهٔ اشتراکی هم ذخیرهٔ معلق دارد — ارسال idempotent با version */
+      if (typeof LGThemeShared !== 'undefined') LGThemeShared.flushPending();
     }
   });
 }
@@ -10131,6 +10546,40 @@ function refreshPortableStatus() {
 }
 
 /* ---------- راه‌اندازی ---------- */
+/* (2.1.3 §۳) ترجیحات ظاهر UI (تم تیره / پنل استودیو / راهنما) از سرور می‌آیند —
+ * در حالت engine هیچ خواندن/نوشتنِ localStorage باقی نمانده است.
+ * (2.1.3 §۶) تغییرات لایهٔ اشتراکی توسط دیگران → رندر خودکار (بدون reload). */
+var LGUiPrefs = (function () {
+  var cache = { dark: null, studioPanel: null, onboarding: null };
+  function api(method, path, body) {
+    return fetch(path, {
+      method: method,
+      headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
+  }
+  return {
+    load: function () {
+      if (Store.mode !== 'engine') return Promise.resolve(cache);
+      return api('GET', 'api/ui-prefs').then(function (j) {
+        var p = (j && j.prefs) || {};
+        if (typeof p['ui.dark'] === 'boolean') cache.dark = p['ui.dark'];
+        if (typeof p['ui.studioPanel'] === 'boolean') cache.studioPanel = p['ui.studioPanel'];
+        if (typeof p['ui.onboarding'] === 'boolean') cache.onboarding = p['ui.onboarding'];
+        return cache;
+      });
+    },
+    save: function (k, v) {
+      cache[k] = v;
+      if (Store.mode !== 'engine') return;
+      var body = {};
+      body[k === 'dark' ? 'dark' : k === 'studioPanel' ? 'studioPanel' : 'onboarding'] = v;
+      api('PUT', 'api/ui-prefs', body);
+    },
+    get: function (k) { return cache[k]; },
+  };
+})();
+
 (async function init() {
   /* تشخیص حالت ذخیره‌سازی: موتور محلی (Portable) یا LocalStorage (تک‌فایل مستقل) */
   try { await Store.detect(); }
@@ -10138,11 +10587,29 @@ function refreshPortableStatus() {
     document.body.innerHTML = '<div dir="rtl" style="font-family:Vazirmatn,Tahoma,sans-serif;max-width:600px;margin:60px auto;padding:26px;border:1px solid #fca5a5;border-radius:14px;background:#fef2f2;color:#7f1d1d;line-height:2.2;font-size:14px"><h2 style="font-size:17px;margin:0 0 10px">موتور محلی در دسترس نیست</h2><p style="margin:0">' + (e && e.message ? String(e.message) : 'خطای نامشخص') + '</p></div>';
     throw e;
   }
+  /* (2.1.3 §۲) لایهٔ اشتراکی تنظیمات تم — پیش از داده، هم‌زمان با bootstrap */
+  LGThemeShared.mode = Store.mode;
+  try { await LGThemeShared.load(); } catch (e) { /* بدون لایه، پیش‌فرض تم‌ها معتبرند */ }
+  LGThemeShared.onChange = function () {
+    /* تغییر توسط کاربر دیگر → رندر خودکار (§۶: بدون reload/خروج/پاک‌کردن کش) */
+    renderDoc(); renderThemeStudio();
+    if (window.renderPreviewControls) renderPreviewControls();
+  };
   /* چندکاربره: در حالت سرور، هویت/مجوز کاربر قبل از داده‌ها (بخش ۱۰).
      (مأموریت GUI ۲.۴) اگر Wizard راه‌اندازی اولیه فعال شد، بارگذاری داده‌ها
      و نظرسنجی موتور به بعد از پایان Wizard موکول می‌شود (پایان Wizard = Reload). */
   var bootMode = await LG_AUTH.bootstrap();
   if (bootMode === 'wizard') return;
+  /* (2.1.3 §۶) نظارت همگام‌سازی لایهٔ اشتراکی — در هر دو حالت engine/سرور؛
+     هر نتیجهٔ نبض (نه فقط گذار) بررسی می‌شود تا تغییرات دیگران خودکار برسند */
+  if (Store.mode === 'engine' && window.LGStore) {
+    LGStore.watchPoll(function (info) {
+      if (info) LGThemeShared.syncCheck(info.themeSettingsVersion);
+    });
+    LGThemeShared.flushPending(); /* اتصال مجدد → ذخیرهٔ معلق */
+  }
+  /* (2.1.3 §۳) ترجیحات UI از سرور (در حالت مستقل همان localStorage قدیمی) */
+  await LGUiPrefs.load();
   state = await loadState();
   if (!state) {
     if (Store.mode === 'engine') {
@@ -10174,10 +10641,12 @@ function refreshPortableStatus() {
 
   bindCompanyForm(); bindCats(); bindProducts(); bindProductModal(); bindPreview(); bindMisc(); bindPortableCard();
 
-  /* تم روشن/تیرهٔ برنامه (بار اول از تنظیمات سیستم) */
-  var savedDark = null;
-  try { savedDark = localStorage.getItem(DARK_KEY); } catch (e) { }
-  applyDarkMode(savedDark !== null ? savedDark === '1'
+  /* تم روشن/تیرهٔ برنامه (2.1.3 §۳: از سرور؛ بار اول از تنظیمات سیستم) */
+  var savedDark = LGUiPrefs.get('dark');
+  if (savedDark === null) {
+    try { var legacyDark = localStorage.getItem(DARK_KEY); if (legacyDark === '1' || legacyDark === '0') savedDark = legacyDark === '1'; } catch (e) { }
+  }
+  applyDarkMode(savedDark !== null ? savedDark
     : !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches));
   $('btnDark').addEventListener('click', function () {
     applyDarkMode(!document.body.classList.contains('dark'));
@@ -10190,10 +10659,14 @@ function refreshPortableStatus() {
   });
   /* VISTORA — نشان برند: V سفید + نقطهٔ قیمت (هم‌هندسهٔ آیکون رسمی) */
   $('brandMark').innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 7.7 L12 17 L18 7.7" fill="none" stroke="#fff" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="6.75" r="1.5" fill="#fff"/></svg>';
-  $('previewNote').textContent = 'پیش‌نمایش همان خروجی واقعی است: همان تم تصویری، پس‌زمینه، فونت، جدول و صفحه‌بندی در PDF/PNG/ZIP/PowerPoint می‌رود. تنظیمات هر تم برای هر قالب‌بندی (A4 عمودی/افقی، موبایل 9:19.5 و 9:16) جداگانه ذخیره می‌شود. با دکمهٔ «تنظیمات محتوا و استودیوی تم» پنل کناری کنار همین پیش‌نمایش باز می‌شود. لیست جدید از تم فصل جاری (تقویم شمسی) شروع می‌شود و انتخاب‌های شما برای هر لیست جداگانه می‌ماند. برای PDF با متن قابل جست‌وجو از «چاپ» استفاده کنید.';
+  $('previewNote').textContent = 'پیش‌نمایش همان خروجی واقعی است: همان تم تصویری، پس‌زمینه، فونت، جدول و صفحه‌بندی در PDF/PNG/ZIP/PowerPoint می‌رود. تنظیمات استودیوی تم در سطح «اندازهٔ خروجی» بین همهٔ تم‌های هم‌اندازه به‌اشتراک گذاشته می‌شود (A4 عمودی، A4 افقی، موبایل ۹:۱۹٫۵ و ۹:۱۶ هرکدام مستقل) و همهٔ همکاران همان تنظیمات را می‌بینند؛ جای تصویر پس‌زمینه مخصوص هر تم است. با دکمهٔ «تنظیمات محتوا و استودیوی تم» پنل کناری کنار همین پیش‌نمایش باز می‌شود. برای PDF با متن قابل جست‌وجو از «چاپ» استفاده کنید.';
 
-  /* v1.4.0: بازگرداندن وضعیت پنل کناری (تنظیم ظاهری — نه دادهٔ کاربر) */
-  try { if (localStorage.getItem(PANEL_KEY) === '1') setStudioPanel(true); } catch (e) { }
+  /* v1.4.0: بازگرداندن وضعیت پنل کناری (2.1.3 §۳: از سرور) */
+  var savedPanel = LGUiPrefs.get('studioPanel');
+  if (savedPanel === null) {
+    try { if (localStorage.getItem(PANEL_KEY) === '1') savedPanel = true; } catch (e) { }
+  }
+  if (savedPanel) setStudioPanel(true);
 
   renderAll();
   /* چندکاربره: پنهان‌سازی بر اساس مجوزها + فرم‌های مودال */

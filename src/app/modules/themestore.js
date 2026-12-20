@@ -24,7 +24,7 @@ var LGThemeShared = (function (g) {
     layers: {},                           /* sizeKey → { settings:{}, version:N } */
     globalVersion: 0,
     ready: false,
-    saveTimer: null,
+    saveTimers: {},                       /* sizeKey → timer — debounce «هر لایه مستقل» */
     dirty: false,                         /* درگ/ویرایش در جریان → همگام‌سازی خودکار به تعویق */
     pendingSave: false,                   /* قطع موتور → ارسال پس از اتصال */
     myEdits: {},                          /* sizeKey → { path: value } — برای «بارگذاری آخرین نسخه + اعمال دوباره» (§۵) */
@@ -142,9 +142,10 @@ var LGThemeShared = (function (g) {
     });
   }
 
+  /* debounce هر لایه مستقل است — ویرایش پیاپی دو اندازه نباید ذخیرهٔ دیگری را لغو کند */
   function scheduleSave(sk, ms) {
-    clearTimeout(st.saveTimer);
-    st.saveTimer = setTimeout(function () { saveNow(sk); }, ms == null ? 450 : ms);
+    clearTimeout(st.saveTimers[sk]);
+    st.saveTimers[sk] = setTimeout(function () { saveNow(sk); }, ms == null ? 450 : ms);
   }
 
   /* ---------- نوشتن مسیر در لایه ---------- */

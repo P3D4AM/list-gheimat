@@ -436,8 +436,8 @@ def phase_v14():
             page.evaluate("""() => {
                 state.settings.template = 'yalda-night';
                 state.settings.format = 'mobile95';
-                LGThemeCfg.setVal(state, 'yalda-night', 'mobile95', 'bg.opacity', 0.37);
-                LGThemeCfg.setVal(state, 'yalda-night', 'a4p', 'bg.opacity', 0.71);
+                LGThemeShared.setPath('mobile95', 'bg.opacity', 0.37);
+                LGThemeShared.setPath('a4p', 'bg.opacity', 0.71);
                 persist();
             }""")
             page.wait_for_timeout(1200)
@@ -458,7 +458,7 @@ def phase_v14():
             ok(d['tpl'] == 'yalda-night', f"پس از ری‌استارت موتور: تم مناسبتی حفظ شد ({d['tpl']}) — نه تم فصل")
             ok(d['fmt'] == 'mobile95', f"پس از ری‌استارت: فرمت 9:19.5 حفظ شد ({d['fmt']})")
             ok(abs(d['m95'] - 0.37) < 0.001 and abs(d['a4p'] - 0.71) < 0.001,
-               f"تنظیمات اختصاصی هر فرمت در SQLite برنگشت: mobile95={d['m95']}, a4p={d['a4p']}")
+               f"(2.1.3) تنظیمات اشتراکی هر اندازه در SQLite برنگشت: mobile95={d['m95']}, a4p={d['a4p']}")
             # ۴) خروجی PDF واقعی در فرمت 9:19.5 از موتور پرتابل
             page.click('.tab-btn[data-tab=preview]')
             page.wait_for_timeout(1200)

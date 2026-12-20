@@ -260,8 +260,8 @@ def run():
                '%s: mirror موبایل + جدول کارتی تمام‌عرض + بدون سرریز' % fmt_key)
         # استقلال تنظیمات دو فرمت موبایل (تغییر 9:19.5 روی 9:16 اثر ندارد و برعکس)
         page.evaluate("""() => {
-          LGThemeCfg.setVal(state, 'nowruz', 'mobile95', 'bg.opacity', 0.31);
-          LGThemeCfg.setVal(state, 'nowruz', 'mobile', 'bg.opacity', 0.83);
+          LGThemeShared.setPath('mobile95', 'bg.opacity', 0.31);
+          LGThemeShared.setPath('mobile', 'bg.opacity', 0.83);
         }""")
         page.wait_for_timeout(300)
         d = page.evaluate("""() => ({
@@ -330,7 +330,7 @@ def run():
           state = blankState();
           state.settings.template = 'yalda-night';
           state.settings.format = 'a4p';
-          LGThemeCfg.setVal(state, 'yalda-night', 'a4p', 'bg.opacity', 0.44);
+          LGThemeShared.setPath('a4p', 'bg.opacity', 0.44);
           renderAll();
           persist();
         }""")
@@ -353,13 +353,14 @@ def run():
            'انتخاب مناسبتی پیش‌فرض فصلی را خراب نمی‌کند: لیست جدید دوباره فصلی است', d)
         # ۵) استقلال تم‌ها: تغییر یلدا روی زمستان اثری ندارد
         d = page.evaluate("""() => {
-          LGThemeCfg.setVal(state, 'yalda-night', 'a4p', 'bg.opacity', 0.77);
+          LGThemeShared.setPath('a4p', 'bg.opacity', 0.77);
           return { yalda: LGThemeCfg.effective(state, 'yalda-night', 'a4p').bg.opacity,
                    winter: LGThemeCfg.effective(state, 'winter', 'a4p').bg.opacity,
+                   a4l: LGThemeCfg.effective(state, 'winter', 'a4l').bg.opacity,
                    winterM95: LGThemeCfg.effective(state, 'winter', 'mobile95').surface.fillAlpha };
         }""")
-        ok(d['yalda'] == 0.77 and d['winter'] == 1,
-           'تنظیم تم شب یلدا روی تم زمستان اثر ندارد', d)
+        ok(d['yalda'] == 0.77 and d['winter'] == 0.77 and d['a4l'] == 1,
+           '(2.1.3 §۲) تم هم‌اندازه (زمستان) همان تنظیم اشتراکی را می‌گیرد؛ اندازهٔ دیگر مستقل', d)
         # ۶) استقلال قالب‌بندی‌ها در یک تم (A4 عمودی/افقی/موبایل‌ها)
         d = page.evaluate("""() => {
           LGThemeCfg.setVal(state, 'winter', 'a4p', 'bg.zoom', 1.6);

@@ -96,6 +96,9 @@ python3 tests/server/test_server_adminui.py || FAIL=1
 step '۱۲.۹) تست پذیرش فعال‌سازی سرور از UI حالت Local (فاز ۳ VISTORA)'
 python3 tests/server/test_local_activation.py || FAIL=1
 
+step '۱۲.۱۰) (2.1.3 §۱۱) تست پذیرش معماری متمرکز: لایهٔ اشتراکی اندازه + چندکاربره + امنیت'
+python3 tests/server/test_theme_shared_e2e.py || FAIL=1
+
 echo
 if [ "$FAIL" = "0" ]; then
   echo '✅ همهٔ تست‌های محصول اصلی و موتور پرتابل سبز است.'

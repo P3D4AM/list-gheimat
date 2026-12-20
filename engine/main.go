@@ -48,8 +48,8 @@ import (
 )
 
 const (
-        EngineVersion = "2.1.2"
-        AppVersion    = "2.1.2"
+        EngineVersion = "2.1.3"
+        AppVersion    = "2.1.3"
         APIVersion    = 1
         LockName      = "engine.lock"
         // v1.5.0: پیش‌فرض «بدون خروج خودکار» — موتور تا خروج صریح کاربر روشن می‌ماند.

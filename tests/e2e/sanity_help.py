@@ -56,8 +56,11 @@ def main():
             page.click('#obSkip')
             page.wait_for_timeout(400)
             ok(not page.is_visible('#onboardBack.open'), 'onboarding skippable')
-            ls = page.evaluate("localStorage.getItem('pricelist_help_onboard_v1')")
-            ok(ls == '1', 'onboarding marked as seen')
+            # (2.1.3 §۳) onboarding = ترجیح سرور (user_prefs) — نه localStorage
+            pref = page.evaluate(
+                """async () => { const j = await (await fetch('api/ui-prefs')).json();
+                                   return (j.prefs || {})['ui.onboarding']; }""")
+            ok(pref is True, 'onboarding marked as seen (user_prefs on server)')
 
             # ۲) مرکز راهنما: ۳۰ موضوع
             page.click('#btnHelp')
