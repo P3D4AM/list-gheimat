@@ -1426,6 +1426,8 @@ function initEngineStatusUI() {
       toast('اتصال موتور دوباره برقرار شد.', 'ok', 2600);
       refreshPortableStatus();
       flushPendingSave();
+      /* (2.1.3 §۶) لایهٔ اشتراکی هم ذخیرهٔ معلق دارد — ارسال idempotent با version */
+      if (typeof LGThemeShared !== 'undefined') LGThemeShared.flushPending();
     }
   });
 }
@@ -1546,10 +1548,11 @@ var LGUiPrefs = (function () {
      و نظرسنجی موتور به بعد از پایان Wizard موکول می‌شود (پایان Wizard = Reload). */
   var bootMode = await LG_AUTH.bootstrap();
   if (bootMode === 'wizard') return;
-  /* (2.1.3 §۶) نظارت همگام‌سازی لایهٔ اشتراکی — در هر دو حالت engine/سرور */
+  /* (2.1.3 §۶) نظارت همگام‌سازی لایهٔ اشتراکی — در هر دو حالت engine/سرور؛
+     هر نتیجهٔ نبض (نه فقط گذار) بررسی می‌شود تا تغییرات دیگران خودکار برسند */
   if (Store.mode === 'engine' && window.LGStore) {
-    LGStore.watchEngine(function (status, info) {
-      if (status === 'connected' && info) LGThemeShared.syncCheck(info.themeSettingsVersion);
+    LGStore.watchPoll(function (info) {
+      if (info) LGThemeShared.syncCheck(info.themeSettingsVersion);
     });
     LGThemeShared.flushPending(); /* اتصال مجدد → ذخیرهٔ معلق */
   }

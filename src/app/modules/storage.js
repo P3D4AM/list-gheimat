@@ -209,6 +209,16 @@ var LGStore = (function (g) {
    * با برگشت موتور ادامه پیدا نمی‌کرد. */
   st.engineStatus = 'connected';
   var engineListeners = [];
+  /* (2.1.3 §۶) watchPoll — شنوندهٔ «هر نتیجهٔ نبض» (نه فقط گذار وضعیت).
+     همگام‌سازی خودکار لایهٔ اشتراکی و بنر دادهٔ مشترک به نسخه‌های داخل
+     /api/health نگاه می‌کنند؛ با گذار-تنها، در اتصال پایدار هرگز صدا زده
+     نمی‌شدند (رفع باگ کتم‌شدهٔ ۲.۱.۱ + مبنای §۶ مأموریت ۲.۱.۳). */
+  var pollListeners = [];
+  st.watchPoll = function (onInfo) {
+    if (st.mode !== 'engine') return;
+    pollListeners.push(onInfo);
+    ensureEnginePoll();
+  };
   st.watchEngine = function (onChange) {
     if (st.mode !== 'engine') return;
     engineListeners.push(onChange);
@@ -230,6 +240,9 @@ var LGStore = (function (g) {
         fails = 0;
         st.engineInfo = info || st.engineInfo;
         report('connected', info);
+        pollListeners.forEach(function (cb) {
+          try { cb(info || null); } catch (e) { }
+        });
       }).catch(function (e) {
         /* در حالت سرور، 401 یعنی نشست منقضی شده → صفحهٔ ورود */
         if (st.serverMode && e && e.status === 401) { location.href = 'login'; return; }

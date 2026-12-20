@@ -15,6 +15,7 @@ import (
         "encoding/json"
         "fmt"
         "io"
+        "log"
         "net/http"
         "regexp"
         "sort"
@@ -646,7 +647,7 @@ func splitLegacyThemeConfig(raw map[string]map[string]map[string]interface{}, ac
 
 /* migrateThemeSettings — مهاجرت v6 (§۹): themeConfig قدیمی → لایه‌های اشتراکی.
    تراکنشی + idempotent + پشتیبان خام + گزارش. tx توسط migrate() باز شده است. */
-func migrateThemeSettings(tx *sql.Tx, lg interface{ Printf(string, ...interface{}) }) error {
+func migrateThemeSettings(tx *sql.Tx, lg *log.Logger) error {
         var done string
         if err := tx.QueryRow("SELECT value FROM meta WHERE key='theme_settings_migrated'").Scan(&done); err == nil && done == "1" {
                 return nil

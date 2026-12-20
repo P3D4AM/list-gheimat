@@ -511,7 +511,8 @@ var LG_AUTH = (function () {
         }
       }
     };
-    S.watchEngine(function (status, info) { if (status === 'connected') check(info); });
+    /* (2.1.3 §۶) هر نتیجهٔ نبض بررسی می‌شود — نه فقط گذار وضعیت (رفع باگ کتم‌شده) */
+    S.watchPoll(function (info) { if (info) check(info); });
     var bar = document.createElement('div');
     bar.id = 'sharedBar';
     bar.className = 'engine-banner shared';
