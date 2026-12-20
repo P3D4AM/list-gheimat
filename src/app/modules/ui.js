@@ -583,10 +583,11 @@ function renderThemeStudio() {
 
   html += '<div class="st-head">' +
     '<div class="st-title">' + icon('image', 14) + ' استودیوی تم <b>' + esc(tpl.name) + '</b> — ' + esc(T.fmt(fk).name) +
-    '<span class="st-note">تنظیمات فقط برای همین تم در همین قالب‌بندی ذخیره می‌شود.</span></div>' +
+    '<span class="st-note">تنظیمات در سطح «اندازهٔ خروجی» بین همهٔ تم‌های هم‌اندازه به‌اشتراک گذاشته می‌شود؛ جای تصویر مخصوص همین تم است.</span></div>' +
     '<div class="st-actions">' +
-    '<button class="btn btn-outline btn-sm" data-st="reset-fmt">بازگردانی این قالب‌بندی</button>' +
-    '<button class="btn btn-ghost btn-sm" data-st="reset-theme">بازگردانی کل تم</button>' +
+    '<button class="btn btn-outline btn-sm" data-st="layer-history">' + icon('clock', 13) + ' تاریخچه</button>' +
+    '<button class="btn btn-outline btn-sm" data-st="reset-fmt">بازگردانی تنظیمات این اندازه (همهٔ تم‌ها)</button>' +
+    '<button class="btn btn-ghost btn-sm" data-st="reset-theme">بازگردانی جای تصویر این تم</button>' +
     '</div></div>';
 
   /* --- پس‌زمینه --- */
@@ -757,8 +758,9 @@ function ensurePreviewSettings() {
 
 /* ---------- پنل کناری تنظیمات (v1.4.0 — Section ۲) ----------
  * کشویی سمت راست؛ پیش‌نمایش زنده کنار آن می‌ماند و در فضای باقی‌مانده
- * مقیاس می‌گیرد. اسکرول پنل مستقل است (overscroll contain). وضعیت باز/بسته
- * فقط تنظیم ظاهری مرورگر است — جزو داده‌های کاربر ذخیره نمی‌شود. */
+ * مقیاس می‌گیرد. اسکرول پنل مستقل است (overscroll contain).
+ * (2.1.3 §۳) وضعیت باز/بسته ترجیح کاربر است — در حالت engine روی سرور
+ * ذخیره می‌شود (user_prefs)؛ localStorage فقط در Build مستقل باقی است. */
 var PANEL_KEY = 'lg_studio_panel_v1';
 function setStudioPanel(open) {
   document.body.classList.toggle('panel-open', !!open);
@@ -769,7 +771,8 @@ function setStudioPanel(open) {
   }
   var st = $('advState');
   if (st) st.textContent = open ? 'بستن' : 'نمایش';
-  try { localStorage.setItem(PANEL_KEY, open ? '1' : '0'); } catch (e) { }
+  if (window.LGUiPrefs && Store.mode === 'engine') LGUiPrefs.save('studioPanel', !!open);
+  else { try { localStorage.setItem(PANEL_KEY, open ? '1' : '0'); } catch (e) { } }
   /* مقیاس پیش‌نمایش: فوری + یک‌بار پس از پایان انیمیشن ۰٫۲۴ ثانیه‌ای */
   updatePreviewScale();
   clearTimeout(setStudioPanel._t);
@@ -936,10 +939,19 @@ function bindPreview() {
 var persistT = null;
 function schedulePersist() { clearTimeout(persistT); persistT = setTimeout(persist, 450); }
 
+/* (2.1.3 §۲) نوشتن استودیو دو مسیر دارد:
+ *   مسیر اشتراکی (۴۰ مسیر) → لایهٔ اندازه در LGThemeShared + ذخیرهٔ سرور خودش
+ *   مسیر استثنا (bg.zoom/fit/x/y) → themeConfig + persist کل state */
 function studioApply(path, value) {
-  var tpl = T.safe(state.settings.template);
-  LGThemeCfg.setVal(state, tpl.id, state.settings.format, path, value);
-  scheduleDocRender(); schedulePersist();
+  var fk = state.settings.format;
+  if (LGThemeCfg.isSharedPath(path)) {
+    LGThemeShared.setPath(fk, path, value);
+    scheduleDocRender();
+  } else {
+    var tpl = T.safe(state.settings.template);
+    LGThemeCfg.setVal(state, tpl.id, fk, path, value);
+    scheduleDocRender(); schedulePersist();
+  }
 }
 
 function collectStudioCols() {
@@ -960,12 +972,12 @@ function bindThemeStudio() {
     if (path.charAt(0) === '#') {
       if (path.indexOf('#w-') === 0) {
         var col = path.slice(3);
-        var tpl = T.safe(state.settings.template);
-        var cfg = LGThemeCfg.effective(state, tpl.id, state.settings.format);
-        var w = (cfg.table.widths) || {};
+        var fk0 = state.settings.format;
+        var cfg0 = LGThemeCfg.effective(state, T.safe(state.settings.template).id, fk0);
+        var w = (cfg0.table.widths) || {};
         w[col] = parseFloat(el.value);
-        LGThemeCfg.setVal(state, tpl.id, state.settings.format, 'table.widths', w);
-        scheduleDocRender(); schedulePersist();
+        LGThemeShared.setPath(fk0, 'table.widths', w);
+        scheduleDocRender();
         var disp = root.querySelector('[data-val="' + path + '"]');
         if (disp) disp.textContent = ST_FMT.x(parseFloat(el.value));
       }
@@ -975,6 +987,18 @@ function bindThemeStudio() {
     if (el.type === 'range') val = parseFloat(el.value);
     else if (el.type === 'checkbox') val = el.checked;
     else val = el.value;
+    /* اسلایدرهای جای بلوک محتوا — مسیرهای لخت x/y/w/h → region لایهٔ اشتراکی (§۲) */
+    if (['x', 'y', 'w', 'h'].indexOf(path) >= 0) {
+      var cfgR = LGThemeCfg.effective(state, T.safe(state.settings.template).id, state.settings.format);
+      var rr = (cfgR && cfgR.region) || T.DEFAULT_REGIONS[state.settings.format].content;
+      var reg = { x: rr.x, y: rr.y, w: rr.w, h: rr.h };
+      reg[path] = parseFloat(el.value);
+      LGThemeShared.setPath(state.settings.format, 'region', reg);
+      scheduleDocRender();
+      var dR = root.querySelector('[data-val="' + path + '"]');
+      if (dR) dR.textContent = ST_FMT.pct(parseFloat(el.value));
+      return;
+    }
     studioApply(path, val);
     if (el.type === 'range') {
       var d2 = root.querySelector('[data-val="' + path + '"]');
@@ -987,24 +1011,24 @@ function bindThemeStudio() {
     var tpl = T.safe(state.settings.template);
     var fk = state.settings.format;
     if (path === '#autoCols') {
-      /* روشن: ستون‌ها خودکار؛ خاموش: ساختار صریح از ستون‌های فعلی */
+      /* روشن: ستون‌ها خودکار؛ خاموش: ساختار صریح از ستون‌های فعلی (§۲: اشتراکی) */
       var seed;
       if (el.checked) seed = null;
       else {
         var ctx = buildRenderCtx();
         seed = tableColsFor(ctx, docGroups());
       }
-      LGThemeCfg.setVal(state, tpl.id, fk, 'table.cols', seed);
-      persist(); renderDoc(); renderThemeStudio();
+      LGThemeShared.setPath(fk, 'table.cols', seed);
+      renderDoc(); renderThemeStudio();
       return;
     }
     if (el.hasAttribute && el.hasAttribute('data-col')) {
-      LGThemeCfg.setVal(state, tpl.id, fk, 'table.cols', collectStudioCols());
-      persist(); renderDoc(); renderThemeStudio();
+      LGThemeShared.setPath(fk, 'table.cols', collectStudioCols());
+      renderDoc(); renderThemeStudio();
       return;
     }
     if (el.type === 'color' || el.tagName === 'SELECT') {
-      studioApply(path, el.value); persist();
+      studioApply(path, el.value);
     }
   });
   root.addEventListener('click', function (e) {
@@ -1013,16 +1037,79 @@ function bindThemeStudio() {
     var tpl = T.safe(state.settings.template);
     var fk = state.settings.format;
     if (btn.dataset.st === 'reset-fmt') {
-      LGThemeCfg.resetFormat(state, tpl.id, fk);
-      persist(); renderAll(); toast('تنظیمات این قالب‌بندی به حالت اولیهٔ تم بازگشت');
+      /* (2.1.3 §۲) بازگردانی «لایهٔ اشتراکی این اندازه» — همهٔ تم‌های هم‌اندازه */
+      confirmDialog('بازگردانی تنظیمات این اندازه',
+        'تنظیمات استودیوی تم برای این اندازهٔ خروجی به پیش‌فرض تم‌ها برمی‌گردد. این کار روی همهٔ تم‌های هم‌اندازه و همهٔ همکاران اعمال می‌شود. ادامه می‌دهید؟',
+        function () {
+          LGThemeShared.resetLayer(fk);
+          renderAll();
+        });
     } else if (btn.dataset.st === 'reset-theme') {
+      /* بازگردانی استثناهای per-theme (موقعیت تصویر همین تم) */
       LGThemeCfg.resetTheme(state, tpl.id);
-      persist(); renderAll(); toast('کل تنظیمات این تم بازگردانی شد');
+      persist(); renderAll(); toast('موقعیت تصویر این تم در همهٔ قالب‌بندی‌ها بازگردانی شد');
     } else if (btn.dataset.st === 'reset-region') {
-      LGThemeCfg.setVal(state, tpl.id, fk, 'region', null);
-      persist(); renderDoc(); renderThemeStudio();
+      LGThemeShared.removePath(fk, 'region');
+      renderDoc(); renderThemeStudio();
+    } else if (btn.dataset.st === 'layer-history') {
+      showThemeLayerHistory(fk);
     }
   });
+}
+
+/* ---------- تاریخچهٔ لایهٔ اندازه + بازگردانی نسخهٔ قدیمی (2.1.3 §۷) ---------- */
+function showThemeLayerHistory(fk) {
+  if (Store.mode !== 'engine') { toast('تاریخچه فقط در نسخهٔ موتور/سرور فعال است.'); return; }
+  var sk = LGThemeShared.sizeKeyOf(fk);
+  var parts = sk.split('x');
+  fetch('api/theme-settings/' + parts[0] + '/' + parts[1] + '/history', { headers: { 'Accept': 'application/json' } })
+    .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(function (j) {
+      var items = (j && j.items) || [];
+      if (!items.length) { toast('هنوز نسخه‌ای ثبت نشده است.'); return; }
+      var rows = items.slice(0, 12).map(function (it) {
+        var who = it.updatedByName || it.updatedBy || '—';
+        var when = it.updatedAt ? U.faDigits(String(it.updatedAt).replace('T', ' ').slice(0, 16)) : '—';
+        var src = it.source === 'migrate' ? ' (مهاجرت)' : it.source === 'restore' ? ' (بازگردانی)' : '';
+        return '<tr><td>' + U.faDigits(String(it.version)) + '</td><td>' + esc(who) + '</td><td>' + when + src + '</td>' +
+          '<td><button class="btn btn-outline btn-sm" data-ver="' + it.version + '">بازگردانی</button></td></tr>';
+      }).join('');
+      var old = document.getElementById('lgHistDlg');
+      if (old) old.remove();
+      var back = document.createElement('div');
+      back.className = 'backdrop open';
+      back.id = 'lgHistDlg';
+      back.innerHTML = '<div class="modal modal-wide"><div class="modal-head"><h3 class="m-title">تاریخچهٔ تنظیمات این اندازه — ' +
+        esc(T.fmt(fk).name) + '</h3><button class="btn-icon x" id="lgHistX">' + icon('x', 14) + '</button></div>' +
+        '<div class="modal-body mu-dlg-body"><p class="m-msg" style="font-size:13px">هر ذخیره یک نسخهٔ قابل‌بازگشت ثبت می‌کند؛ بازگردانی خودش نسخهٔ جدید می‌سازد (تاریخچه حفظ می‌شود).</p>' +
+        '<table class="admin-tbl"><thead><tr><th>نسخه</th><th>تغییردهنده</th><th>زمان</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div></div>';
+      document.body.appendChild(back);
+      document.getElementById('lgHistX').addEventListener('click', function () { back.remove(); });
+      back.addEventListener('click', function (e) { if (e.target === back) back.remove(); });
+      back.addEventListener('click', function (e) {
+        var b = e.target.closest ? e.target.closest('[data-ver]') : null;
+        if (!b) return;
+        var ver = parseInt(b.dataset.ver, 10);
+        back.remove();
+        fetch('api/theme-settings/' + parts[0] + '/' + parts[1] + '/restore', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          body: JSON.stringify({ version: ver }),
+        }).then(function (r) {
+          return r.json().then(function (j2) {
+            if (!r.ok) throw new Error((j2 && j2.error) || 'HTTP ' + r.status);
+            return j2;
+          });
+        })
+          .then(function () { return LGThemeShared.load(); })
+          .then(function () {
+            renderAll();
+            toast('نسخهٔ ' + U.faDigits(String(ver)) + ' بازگردانی شد', 'ok');
+          })
+          .catch(function (err) { toast('بازگردانی ناموفق: ' + (err && err.message ? err.message : 'خطا'), 'err', 6000); });
+      });
+    })
+    .catch(function (err) { toast('خواندن تاریخچه ناموفق: ' + (err && err.message ? err.message : 'خطا'), 'err', 6000); });
 }
 
 /* ---------- جابه‌جایی درگ روی پیش‌نمایش ---------- */
@@ -1049,7 +1136,10 @@ function bindDocDrag() {
     if (!dragState) return;
     dragState = null;
     document.body.classList.remove('dragging');
-    persist(); renderDoc(); renderThemeStudio();
+    /* (2.1.3 §۲) درگ بلوک محتوا → لایهٔ اشتراکی (ذخیرهٔ خودش)؛
+       درگ پس‌زمینه → استثنای per-theme (persist state). هر دو مسیر ذخیرهٔ
+       خودش را دارند؛ اینجا فقط رندر نهایی. */
+    renderDoc(); renderThemeStudio();
   }
   document.addEventListener('pointerup', endDrag);
   document.addEventListener('pointercancel', endDrag);
@@ -1080,13 +1170,14 @@ function applyDrag(d, dxPx, dyPx) {
     var img = page.querySelector('.bg-layer img.bg-img');
     if (img) { img.style.objectPosition = pos; img.style.transformOrigin = pos; }
   } else if (d.mode === 'content') {
+    /* (2.1.3 §۲) بلوک محتوا = تنظیم اشتراکی اندازه → لایهٔ L2 */
     var cfg2 = LGThemeCfg.effective(state, tpl.id, fk);
     var rr = cfg2.region || T.DEFAULT_REGIONS[fk].content;
     var bw2 = ctx.f.w, bh2 = ctx.f.h;
     var nx2 = LGThemeCfg.clamp(rr.x + dx / bw2, 0.02, Math.max(0.02, 0.99 - rr.w), rr.x);
     var ny2 = LGThemeCfg.clamp(rr.y + dy / bh2, 0.02, Math.max(0.02, 0.985 - rr.h), rr.y);
     var reg = { x: Math.round(nx2 * 100) / 100, y: Math.round(ny2 * 100) / 100, w: rr.w, h: rr.h };
-    LGThemeCfg.setVal(state, tpl.id, fk, 'region', reg);
+    LGThemeShared.setPath(fk, 'region', reg);
     var el = page.querySelector('.rg-content');
     if (el) {
       el.style.left = Math.round(bw2 * reg.x) + 'px';
@@ -1210,7 +1301,10 @@ function applyDarkMode(on) {
     b.innerHTML = (on ? icon('sun', 14) + 'روشن' : icon('moon', 14) + 'تیره');
     b.title = on ? 'رفتن به تم روشن' : 'رفتن به تم تیره';
   }
-  try { localStorage.setItem(DARK_KEY, on ? '1' : '0'); } catch (e) { }
+  /* (2.1.3 §۳) ذخیرهٔ ترجیح — سرور در حالت engine؛ localStorage فقط Build مستقل.
+     مقدار اولیه از خوانده‌شدن می‌آید (init) — اینجا فقط نوشتن است. */
+  if (window.LGUiPrefs && Store.mode === 'engine') LGUiPrefs.save('dark', !!on);
+  else { try { localStorage.setItem(DARK_KEY, on ? '1' : '0'); } catch (e) { } }
 }
 
 /* ---------- تازه‌سازی کامل ---------- */
@@ -1398,6 +1492,40 @@ function refreshPortableStatus() {
 }
 
 /* ---------- راه‌اندازی ---------- */
+/* (2.1.3 §۳) ترجیحات ظاهر UI (تم تیره / پنل استودیو / راهنما) از سرور می‌آیند —
+ * در حالت engine هیچ خواندن/نوشتنِ localStorage باقی نمانده است.
+ * (2.1.3 §۶) تغییرات لایهٔ اشتراکی توسط دیگران → رندر خودکار (بدون reload). */
+var LGUiPrefs = (function () {
+  var cache = { dark: null, studioPanel: null, onboarding: null };
+  function api(method, path, body) {
+    return fetch(path, {
+      method: method,
+      headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
+  }
+  return {
+    load: function () {
+      if (Store.mode !== 'engine') return Promise.resolve(cache);
+      return api('GET', 'api/ui-prefs').then(function (j) {
+        var p = (j && j.prefs) || {};
+        if (typeof p['ui.dark'] === 'boolean') cache.dark = p['ui.dark'];
+        if (typeof p['ui.studioPanel'] === 'boolean') cache.studioPanel = p['ui.studioPanel'];
+        if (typeof p['ui.onboarding'] === 'boolean') cache.onboarding = p['ui.onboarding'];
+        return cache;
+      });
+    },
+    save: function (k, v) {
+      cache[k] = v;
+      if (Store.mode !== 'engine') return;
+      var body = {};
+      body[k === 'dark' ? 'dark' : k === 'studioPanel' ? 'studioPanel' : 'onboarding'] = v;
+      api('PUT', 'api/ui-prefs', body);
+    },
+    get: function (k) { return cache[k]; },
+  };
+})();
+
 (async function init() {
   /* تشخیص حالت ذخیره‌سازی: موتور محلی (Portable) یا LocalStorage (تک‌فایل مستقل) */
   try { await Store.detect(); }
@@ -1405,11 +1533,28 @@ function refreshPortableStatus() {
     document.body.innerHTML = '<div dir="rtl" style="font-family:Vazirmatn,Tahoma,sans-serif;max-width:600px;margin:60px auto;padding:26px;border:1px solid #fca5a5;border-radius:14px;background:#fef2f2;color:#7f1d1d;line-height:2.2;font-size:14px"><h2 style="font-size:17px;margin:0 0 10px">موتور محلی در دسترس نیست</h2><p style="margin:0">' + (e && e.message ? String(e.message) : 'خطای نامشخص') + '</p></div>';
     throw e;
   }
+  /* (2.1.3 §۲) لایهٔ اشتراکی تنظیمات تم — پیش از داده، هم‌زمان با bootstrap */
+  LGThemeShared.mode = Store.mode;
+  try { await LGThemeShared.load(); } catch (e) { /* بدون لایه، پیش‌فرض تم‌ها معتبرند */ }
+  LGThemeShared.onChange = function () {
+    /* تغییر توسط کاربر دیگر → رندر خودکار (§۶: بدون reload/خروج/پاک‌کردن کش) */
+    renderDoc(); renderThemeStudio();
+    if (window.renderPreviewControls) renderPreviewControls();
+  };
   /* چندکاربره: در حالت سرور، هویت/مجوز کاربر قبل از داده‌ها (بخش ۱۰).
      (مأموریت GUI ۲.۴) اگر Wizard راه‌اندازی اولیه فعال شد، بارگذاری داده‌ها
      و نظرسنجی موتور به بعد از پایان Wizard موکول می‌شود (پایان Wizard = Reload). */
   var bootMode = await LG_AUTH.bootstrap();
   if (bootMode === 'wizard') return;
+  /* (2.1.3 §۶) نظارت همگام‌سازی لایهٔ اشتراکی — در هر دو حالت engine/سرور */
+  if (Store.mode === 'engine' && window.LGStore) {
+    LGStore.watchEngine(function (status, info) {
+      if (status === 'connected' && info) LGThemeShared.syncCheck(info.themeSettingsVersion);
+    });
+    LGThemeShared.flushPending(); /* اتصال مجدد → ذخیرهٔ معلق */
+  }
+  /* (2.1.3 §۳) ترجیحات UI از سرور (در حالت مستقل همان localStorage قدیمی) */
+  await LGUiPrefs.load();
   state = await loadState();
   if (!state) {
     if (Store.mode === 'engine') {
@@ -1441,10 +1586,12 @@ function refreshPortableStatus() {
 
   bindCompanyForm(); bindCats(); bindProducts(); bindProductModal(); bindPreview(); bindMisc(); bindPortableCard();
 
-  /* تم روشن/تیرهٔ برنامه (بار اول از تنظیمات سیستم) */
-  var savedDark = null;
-  try { savedDark = localStorage.getItem(DARK_KEY); } catch (e) { }
-  applyDarkMode(savedDark !== null ? savedDark === '1'
+  /* تم روشن/تیرهٔ برنامه (2.1.3 §۳: از سرور؛ بار اول از تنظیمات سیستم) */
+  var savedDark = LGUiPrefs.get('dark');
+  if (savedDark === null) {
+    try { var legacyDark = localStorage.getItem(DARK_KEY); if (legacyDark === '1' || legacyDark === '0') savedDark = legacyDark === '1'; } catch (e) { }
+  }
+  applyDarkMode(savedDark !== null ? savedDark
     : !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches));
   $('btnDark').addEventListener('click', function () {
     applyDarkMode(!document.body.classList.contains('dark'));
@@ -1457,10 +1604,14 @@ function refreshPortableStatus() {
   });
   /* VISTORA — نشان برند: V سفید + نقطهٔ قیمت (هم‌هندسهٔ آیکون رسمی) */
   $('brandMark').innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 7.7 L12 17 L18 7.7" fill="none" stroke="#fff" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="6.75" r="1.5" fill="#fff"/></svg>';
-  $('previewNote').textContent = 'پیش‌نمایش همان خروجی واقعی است: همان تم تصویری، پس‌زمینه، فونت، جدول و صفحه‌بندی در PDF/PNG/ZIP/PowerPoint می‌رود. تنظیمات هر تم برای هر قالب‌بندی (A4 عمودی/افقی، موبایل 9:19.5 و 9:16) جداگانه ذخیره می‌شود. با دکمهٔ «تنظیمات محتوا و استودیوی تم» پنل کناری کنار همین پیش‌نمایش باز می‌شود. لیست جدید از تم فصل جاری (تقویم شمسی) شروع می‌شود و انتخاب‌های شما برای هر لیست جداگانه می‌ماند. برای PDF با متن قابل جست‌وجو از «چاپ» استفاده کنید.';
+  $('previewNote').textContent = 'پیش‌نمایش همان خروجی واقعی است: همان تم تصویری، پس‌زمینه، فونت، جدول و صفحه‌بندی در PDF/PNG/ZIP/PowerPoint می‌رود. تنظیمات استودیوی تم در سطح «اندازهٔ خروجی» بین همهٔ تم‌های هم‌اندازه به‌اشتراک گذاشته می‌شود (A4 عمودی، A4 افقی، موبایل ۹:۱۹٫۵ و ۹:۱۶ هرکدام مستقل) و همهٔ همکاران همان تنظیمات را می‌بینند؛ جای تصویر پس‌زمینه مخصوص هر تم است. با دکمهٔ «تنظیمات محتوا و استودیوی تم» پنل کناری کنار همین پیش‌نمایش باز می‌شود. برای PDF با متن قابل جست‌وجو از «چاپ» استفاده کنید.';
 
-  /* v1.4.0: بازگرداندن وضعیت پنل کناری (تنظیم ظاهری — نه دادهٔ کاربر) */
-  try { if (localStorage.getItem(PANEL_KEY) === '1') setStudioPanel(true); } catch (e) { }
+  /* v1.4.0: بازگرداندن وضعیت پنل کناری (2.1.3 §۳: از سرور) */
+  var savedPanel = LGUiPrefs.get('studioPanel');
+  if (savedPanel === null) {
+    try { if (localStorage.getItem(PANEL_KEY) === '1') savedPanel = true; } catch (e) { }
+  }
+  if (savedPanel) setStudioPanel(true);
 
   renderAll();
   /* چندکاربره: پنهان‌سازی بر اساس مجوزها + فرم‌های مودال */

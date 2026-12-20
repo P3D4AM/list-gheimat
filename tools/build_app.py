@@ -49,11 +49,13 @@ EXTRA_FONTS = [
 
 # ترتیب درج اسکریپت‌ها مهم است (وابستگی خطی؛ بدون سیستم ماژول)
 # storage.js باید قبل از core.js باشد (core از LGStore استفاده می‌کند — فاز ۲ Portable).
+# themestore.js باید بعد از templates.js باشد (اندازه‌های خروجی) و قبل از storage.js
+#   (مهاجرت Build مستقل پیش از validateState) — مأموریت 2.1.3 §۲.
 # 'generated:theme-bg' در Build از پوشهٔ Background ساخته می‌شود (قبل از templates.js).
 # 'generated:help-shots' تصاویر واقعی راهنما را از assets/help-shots تعبیه می‌کند (بخش ۶ v1.5.0).
 JS_PARTS = [
     'modules/utils.js', 'modules/validation.js', 'generated:theme-bg', 'modules/theme-config.js',
-    'modules/templates.js', 'modules/storage.js', 'modules/demo-assets.js', 'modules/core.js',
+    'modules/templates.js', 'modules/themestore.js', 'modules/storage.js', 'modules/demo-assets.js', 'modules/core.js',
     'modules/demo.js',
     'exporters/xlsx.js', 'exporters/pdf.js', 'exporters/pptx.js', 'exporters/zip.js',
     'modules/multiuser.js', 'modules/adminui.js', 'modules/whatsapp.js', 'modules/render.js', 'modules/export.js',

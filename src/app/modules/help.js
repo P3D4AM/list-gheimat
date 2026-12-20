@@ -20,10 +20,25 @@ var LGHelp = (function (g) {
   var SHOTS = g.LGHelpShots || {};
 
   var OB_KEY = 'pricelist_help_onboard_v1';
+  /* (2.1.3 §۳) onboarding = ترجیح کاربر روی سرور در حالت engine؛
+     localStorage فقط در Build مستقل (خارج از انتشار). */
+  function engineMode() {
+    try { return !!(g.LGStore && g.LGStore.mode === 'engine'); } catch (e) { return false; }
+  }
   function onboarded() {
+    if (engineMode() && g.LGUiPrefs) {
+      var v = g.LGUiPrefs.get('onboarding');
+      if (v !== null && v !== undefined) return !!v;
+      /* مهاجرت یک‌بارهٔ مقدار قدیمی مرورگر → سرور */
+      try {
+        if (g.localStorage && g.localStorage.getItem(OB_KEY) === '1') { markOnboarded(); return true; }
+      } catch (e) { }
+      return false;
+    }
     try { return g.localStorage && g.localStorage.getItem(OB_KEY) === '1'; } catch (e) { return false; }
   }
   function markOnboarded() {
+    if (engineMode() && g.LGUiPrefs) { g.LGUiPrefs.save('onboarding', true); return; }
     try { g.localStorage && g.localStorage.setItem(OB_KEY, '1'); } catch (e) { }
   }
 

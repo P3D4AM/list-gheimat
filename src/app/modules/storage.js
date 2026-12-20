@@ -89,13 +89,19 @@ var LGStore = (function (g) {
         return out.state;
       });
     }
-    /* حالت محلی — منطق دقیقاً همان نسخهٔ قبل */
+    /* حالت محلی — منطق دقیقاً همان نسخهٔ قبل + (2.1.3 §۹) مهاجرت یک‌بارهٔ
+       مسیرهای اشتراکی themeConfig قدیمی به لایهٔ محلی، پیش از اعتبارسنجی
+       (پس از validateState این مسیرها حذف می‌شوند — بدون این مهاجرت گم می‌شدند) */
     return new Promise(function (resolve) {
       var out = null;
       try {
         var raw = g.localStorage ? g.localStorage.getItem(LG_STORE_KEY) : null;
         if (raw) {
-          var res = VAL.validateState(JSON.parse(raw));
+          var parsed = JSON.parse(raw);
+          if (g.LGThemeShared && typeof g.LGThemeShared.migrateLegacyRaw === 'function') {
+            try { g.LGThemeShared.migrateLegacyRaw(parsed); } catch (e) { }
+          }
+          var res = VAL.validateState(parsed);
           if (res.ok) {
             if (res.report.dropped > 0) {
               try { console.warn('دادهٔ ذخیره‌شده دارای ' + res.report.dropped + ' مورد نامعتبر بود که حذف شد.'); } catch (e) { }
@@ -109,12 +115,14 @@ var LGStore = (function (g) {
   };
 
   /* ---------- نوشتن state ---------- */
-  /* حالت سرور: همراه با شمارهٔ نسخه (Optimistic Concurrency) — تعارض = err.conflict=true
-     + err.latestRevision؛ UI دیالوگ بارگذاری نسخهٔ جدید نشان می‌دهد (بخش ۱۰.۴). */
+  /* کنترل هم‌زمانی (Optimistic Concurrency) — (2.1.3 §۸) در «کل حالت engine»
+     فعال است (نه فقط سرور): دو تب مرورگر همان کاربر هم نمی‌توانند بی‌خبر
+     همدیگر را بازنویسی کنند. تعارض = err.conflict=true + err.latestRevision؛
+     UI دیالوگ «بارگذاری نسخهٔ جدید» نشان می‌دهد (بخش ۱۰.۴). */
   st.save = function (s) {
     if (st.mode === 'engine') {
       var body = { state: s };
-      if (st.serverMode && typeof st.stateRevision === 'number' && st.stateRevision >= 0) {
+      if (typeof st.stateRevision === 'number' && st.stateRevision >= 0) {
         body.revision = st.stateRevision;
       }
       return api('PUT', 'api/state', body).then(function (res) {

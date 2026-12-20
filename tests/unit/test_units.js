@@ -55,6 +55,9 @@ THEME_SOURCES.forEach(function (pair) {
 });
 require(path.join(SRC, 'modules', 'theme-config.js'));
 const Cfg = globalThis.LGThemeCfg;
+require(path.join(SRC, 'modules', 'templates.js'));
+require(path.join(SRC, 'modules', 'themestore.js'));
+const ThemeShared = globalThis.LGThemeShared;
 require(path.join(SRC, 'modules', 'validation.js'));
 const V = globalThis.PriceValidate;
 require(path.join(SRC, 'exporters', 'xlsx.js'));
@@ -295,7 +298,6 @@ ok(V.cleanText('۱۲۳'.repeat(100), 10).length === 10, 'cleanTxt سقف طول'
 
 
 console.log('\n== ۱۰) تم‌های تصویری: رجیستری ۱۳تایی + قالب‌بندی‌ها + مناطق امن (فاز v1.3.0) ==');
-require(path.join(SRC, 'modules', 'templates.js'));
 const T = globalThis.LGTemplates;
 ok(T.totalCount() === 13, '۱۳ تم تصویری دقیقاً (نه کمتر، نه بیشتر)');
 ok(T.readyCount() === 13, 'همهٔ ۱۳ تم کامل و آماده‌اند');
@@ -360,61 +362,74 @@ ok(T.safe('occasion-yalda').id === 'yalda-night', 'safe با مهاجرت: شن�
   ok(d.bg.opacity === 1 && d.bg.fit === 'cover', 'پیش‌فرض پس‌زمینه سالم');
   ok(d.surface.headFill === T.get('nowruz').palette.primary, 'رنگ سرستون از پالت تم اشتقاق شد');
   ok(d.table.price.showOld === true && d.table.price.separator === true, 'پیش‌فرض قیمت');
-  /* گیراندن ورودی ناامن */
-  ok(Cfg.setVal(st, 'nowruz', 'a4p', 'bg.opacity', 7) && st.settings.themeConfig.nowruz.a4p.bg.opacity === 1, 'شفافیت خارج از محدوده → ۱');
-  ok(Cfg.setVal(st, 'nowruz', 'a4p', 'bg.zoom', -2) && st.settings.themeConfig.nowruz.a4p.bg.zoom === 1, 'بزرگ‌نمایی منفی → ۱');
+  /* (2.1.3 §۲) setVal فقط استثناهای per-theme؛ مسیر اشتراکی رد می‌شود */
+  ok(Cfg.setVal(st, 'nowruz', 'a4p', 'bg.opacity', 7) === false, 'مسیر اشتراکی bg.opacity در setVal رد — جای آن LGThemeShared');
+  ok(!st.settings.themeConfig || !st.settings.themeConfig.nowruz, 'هیچ چیز در themeConfig نوشته نشد');
+  ok(Cfg.setVal(st, 'nowruz', 'a4p', 'bg.zoom', -2) && st.settings.themeConfig.nowruz.a4p.bg.zoom === 1, 'بزرگ‌نمایی منفی → ۱ (استثنا)');
   ok(Cfg.setVal(st, 'nowruz', 'a4p', 'bg.fit', 'stretch') === true && st.settings.themeConfig.nowruz.a4p.bg.fit === undefined, 'حالت نامعتبر ذخیره نشد');
-  ok(Cfg.setVal(st, 'nowruz', 'a4p', 'surface.fill', 'not-a-color') === true && st.settings.themeConfig.nowruz.a4p.surface.fill === undefined, 'رنگ نامعتبر → حذف override');
-  ok(Cfg.setVal(st, 'nowruz', 'a4p', 'table.cols', ['price', 'zzz']) &&
-    JSON.stringify(st.settings.themeConfig.nowruz.a4p.table.cols) === JSON.stringify(['name', 'price']),
-    'ستون نامعتبر حذف؛ نام/قیمت همیشه سبز');
-  ok(Cfg.setVal(st, 'nowruz', 'a4p', 'fonts.family', 'comic-sans') === true &&
-    st.settings.themeConfig.nowruz.a4p.fonts.family === undefined, 'فونت ناشناخته ذخیره نشد');
-  ok(Cfg.setVal(st, 'nowruz', 'a4p', 'region', { x: -1, y: 0.5, w: 2, h: 0.3 }) &&
-    st.settings.themeConfig.nowruz.a4p.region.x >= 0.02 && st.settings.themeConfig.nowruz.a4p.region.x + st.settings.themeConfig.nowruz.a4p.region.w <= 0.99 + 1e-9,
-    'منطقهٔ ناامن گیراندن شد و داخل صفحه ماند');
-  /* پیکربندی مؤثر: کاربر روی پیش‌فرض اولویت دارد */
-  Cfg.setVal(st, 'nowruz', 'a4p', 'bg.opacity', 0.35);
+  ok(Cfg.setVal(st, 'nowruz', 'a4p', 'surface.fill', 'not-a-color') === false, 'مسیر اشتراکی surface در setVal رد');
+  /* مسیرهای اشتراکی از لایهٔ اندازه — گیراندن در نقطهٔ ادغام (effective) */
+  ThemeShared._st.layers = {};
+  ThemeShared.setPath('a4p', 'bg.opacity', 7);
+  ThemeShared.setPath('a4p', 'surface.fill', 'not-a-color');
+  ThemeShared.setPath('a4p', 'fonts.family', 'comic-sans');
+  ThemeShared.setPath('a4p', 'table.cols', ['zzz']);
+  ThemeShared.setPath('a4p', 'region', { x: -1, y: 0.5, w: 2, h: 0.3 });
+  const effV = Cfg.effective(st, 'nowruz', 'a4p');
+  ok(effV.bg.opacity === 1, 'شفافیت خارج از محدوده → ۱ (گیراندن نهایی)');
+  /* رنگ نامعتبر در لایهٔ محلی (Build مستقل): گیراندن نهایی → جایگزین امن #ffffff.
+     در حالت engine، cleanSharedLayer سمت سرور چنین مقداری را اصلاً ذخیره نمی‌کند
+     (تست Go) → پیش‌فرض تم اعمال می‌شود. */
+  ok(effV.surface.fill === '#ffffff', 'رنگ نامعتبر در لایه → جایگزین امن (سمت سرور اصلاً ذخیره نمی‌شود)');
+  ok(effV.fonts.family === 'vazirmatn', 'فونت ناشناخته → پیش‌فرض');
+  ok(JSON.stringify(effV.table.cols) !== JSON.stringify(['zzz']), 'ستون نامعتبر از پیکربندی مؤثر حذف');
+  ok(effV.region.x >= 0.02 && effV.region.x + effV.region.w <= 0.99 + 1e-9, 'منطقهٔ ناامن گیراندن شد و داخل صفحه ماند');
+  /* کاربر (لایه) روی پیش‌فرض اولویت دارد */
+  ThemeShared._st.layers = {};
+  ThemeShared.setPath('a4p', 'bg.opacity', 0.35);
   const eff = Cfg.effective(st, 'nowruz', 'a4p');
-  ok(eff.bg.opacity === 0.35, 'کاربر روی پیش‌فرض اولویت دارد');
+  ok(eff.bg.opacity === 0.35, 'لایهٔ اندازه روی پیش‌فرض تم اولویت دارد');
   ok(eff.surface.fill === T.get('nowruz').defaults.base.surface.fill, 'پیش‌فرض سطح = همان رنگ تعریف‌شدهٔ تم');
-  /* استقلال قالب‌بندی‌ها: تنظیم موبایل روی a4p اثر ندارد */
-  Cfg.setVal(st, 'nowruz', 'mobile', 'bg.opacity', 0.8);
+  /* استقلال اندازه‌ها: تنظیم موبایل روی a4p اثر ندارد */
+  ThemeShared.setPath('mobile', 'bg.opacity', 0.8);
   ok(Cfg.effective(st, 'nowruz', 'a4p').bg.opacity === 0.35 &&
-    Cfg.effective(st, 'nowruz', 'mobile').bg.opacity === 0.8, 'پیکربندی هر قالب‌بندی مستقل');
+    Cfg.effective(st, 'nowruz', 'mobile').bg.opacity === 0.8, 'پیکربندی هر اندازه مستقل');
   ok(Cfg.effective(st, 'nowruz', 'mobile').surface.fillAlpha === T.get('nowruz').defaults.mobile.surface.fillAlpha,
     'پیش‌فرض ویژهٔ موبایل (سطح پررنگ‌تر) اعمال شد');
-  /* بازگردانی */
+  /* بازگردانی استثناها — resetFormat فقط استثناهای همان قالب‌بندی */
   Cfg.resetFormat(st, 'nowruz', 'mobile');
   ok(!st.settings.themeConfig.nowruz.mobile, 'بازگردانی فقط همان قالب‌بندی');
   Cfg.resetTheme(st, 'nowruz');
-  ok(!st.settings.themeConfig.nowruz, 'بازگردانی کل تم');
-  ok(Cfg.effective(st, 'nowruz', 'a4p').bg.opacity === 1, 'بعد از بازگردانی → پیش‌فرض تم');
+  ok(!st.settings.themeConfig.nowruz, 'بازگردانی کل استثناهای تم');
+  /* بازگردانی لایه → پیش‌فرض */
+  ThemeShared.resetLayer('a4p');
+  ThemeShared.resetLayer('mobile');
+  ok(Cfg.effective(st, 'nowruz', 'a4p').bg.opacity === 1, 'بعد از بازگردانی لایه → پیش‌فرض تم');
 }
 
-/* فاز ۴ VISTORA (§۱۲): فاصلهٔ مستقل افقی/عمودی کارت‌ها — cardGapH/V */
-console.log('\n== ۱۰-پ) فاصلهٔ کارت‌ها (فاز ۴ VISTORA §۱۲) ==');
+/* فاز ۴ VISTORA (§۱۲) + 2.1.3 §۲: فاصلهٔ کارت‌ها در لایهٔ اندازه */
+console.log('\n== ۱۰-پ) فاصلهٔ کارت‌ها (لایهٔ اشتراکی اندازه) ==');
 {
   const st = { settings: {} };
   const d = Cfg.defaultsFor('nowruz', 'a4p');
   ok(d.surface.cardGapH === 14 && d.surface.cardGapV === 14, 'پیش‌فرض فاصلهٔ کارت‌ها = ۱۴/۱۴');
+  ThemeShared._st.layers = {};
   ok(Cfg.effective(st, 'nowruz', 'a4p').surface.cardGapH === 14, 'مؤثر بدون تنظیم کاربر = پیش‌فرض');
-  ok(Cfg.setVal(st, 'nowruz', 'a4p', 'surface.cardGapH', 999) &&
-    st.settings.themeConfig.nowruz.a4p.surface.cardGapH === 40, 'cardGapH خارج از محدوده → سقف ۴۰');
-  ok(Cfg.setVal(st, 'nowruz', 'a4p', 'surface.cardGapV', -5) &&
-    st.settings.themeConfig.nowruz.a4p.surface.cardGapV === 0, 'cardGapV منفی → کف ۰');
-  ok(Cfg.setVal(st, 'nowruz', 'a4p', 'surface.cardGapH', 'junk') &&
-    st.settings.themeConfig.nowruz.a4p.surface.cardGapH === 14, 'ورودی غیرعددی → جایگزین امن (پیش‌فرض)');
-  ok(Cfg.setVal(st, 'nowruz', 'a4p', 'surface.cardGapV', 22) &&
-    Cfg.effective(st, 'nowruz', 'a4p').surface.cardGapV === 22, 'مقدار معتبر در پیکربندی مؤثر');
-  /* استقلال قالب‌بندی + استقلال تم‌ها */
-  ok(Cfg.effective(st, 'nowruz', 'a4l').surface.cardGapV === 14, 'قالب‌بندی دیگر مستقل (a4l = پیش‌فرض)');
-  Cfg.setVal(st, 'spring', 'a4p', 'surface.cardGapH', 7);
-  ok(Cfg.effective(st, 'spring', 'a4p').surface.cardGapH === 7 &&
-    Cfg.effective(st, 'nowruz', 'a4p').surface.cardGapH === 14, 'استقلال تم‌ها');
+  ThemeShared.setPath('a4p', 'surface.cardGapH', 999);
+  ThemeShared.setPath('a4p', 'surface.cardGapV', -5);
+  const g = Cfg.effective(st, 'nowruz', 'a4p');
+  ok(g.surface.cardGapH === 40, 'cardGapH خارج از محدوده → سقف ۴۰ (گیراندن نهایی)');
+  ok(g.surface.cardGapV === 0, 'cardGapV منفی → کف ۰');
+  ThemeShared.setPath('a4p', 'surface.cardGapH', 'junk');
+  ok(Cfg.effective(st, 'nowruz', 'a4p').surface.cardGapH === 14, 'ورودی غیرعددی → جایگزین امن (پیش‌فرض)');
+  ThemeShared.setPath('a4p', 'surface.cardGapV', 22);
+  ok(Cfg.effective(st, 'nowruz', 'a4p').surface.cardGapV === 22, 'مقدار معتبر در پیکربندی مؤثر');
+  /* استقلال اندازه‌ها + استقلال استثناهای تم‌ها */
+  ok(Cfg.effective(st, 'nowruz', 'a4l').surface.cardGapV === 14, 'اندازهٔ دیگر مستقل (a4l = پیش‌فرض)');
+  ok(Cfg.effective(st, 'spring', 'a4p').surface.cardGapV === 22, '(§۲) تم هم‌اندازه همان لایه را می‌گیرد');
   /* بازگردانی */
-  Cfg.resetFormat(st, 'nowruz', 'a4p');
-  ok(Cfg.effective(st, 'nowruz', 'a4p').surface.cardGapH === 14, 'بازگردانی قالب‌بندی → فاصلهٔ پیش‌فرض');
+  ThemeShared.resetLayer('a4p');
+  ok(Cfg.effective(st, 'nowruz', 'a4p').surface.cardGapH === 14, 'بازگردانی لایهٔ اندازه → فاصلهٔ پیش‌فرض');
 }
 
 console.log('\n== ۱۱) ZipMini — فایل ZIP واقعی با راستی‌آزمایی پایتون ==');
@@ -463,7 +478,8 @@ console.log('\n== ۱۲) اسکیمای v2 — settings قالب/قالب‌بن�
   ok(r1.state.products[0].code === 'C1', 'کد کالا cleanText شد');
 }
 {
-  /* اسکیمای v3 — themeConfig: پاک‌سازی مسیرهای ناشناخته + گیراندن مقادیر */
+  /* اسکیمای v3+2.1.3 — themeConfig فقط استثناهای per-theme (bg.zoom/fit/x/y):
+     مسیرهای اشتراکی حذف می‌شوند (جایشان لایهٔ اندازه است) و استثناها پاک‌سازی می‌شوند */
   const rt = V.validateState({
     company: { name: 'ت' },
     settings: {
@@ -472,15 +488,12 @@ console.log('\n== ۱۲) اسکیمای v2 — settings قالب/قالب‌بن�
         nowruz: {
           a4p: {
             bg: { opacity: 2.5, zoom: 0.2, evil: 1 },
-            surface: { fill: 'javascript:alert(1)', fillAlpha: -2, vlines: 'yes', cardGapH: 18.5, cardGapV: 200 },
-            table: { cols: ['zzz', 'price'], price: { showOld: 0 } },
+            surface: { fill: 'javascript:alert(1)', fillAlpha: -2 },
             fonts: { family: 'hack-font', title: 99 },
-            region: { x: -5, y: 9, w: 3, h: -1 },
-            unknownKey: { a: 1 },
           },
-          a9: { bg: { opacity: 0.2 } },   /* قالب‌بندی ناشناخته → حذف */
+          a9: { bg: { zoom: 1.5 } },   /* قالب‌بندی ناشناخته → حذف */
         },
-        '../evil': { a4p: { bg: { opacity: .5 } } },   /* شناسهٔ ناامن → حذف */
+        '../evil': { a4p: { bg: { zoom: 1.5 } } },   /* شناسهٔ ناامن → حذف */
       },
     },
     products: [{ name: 'P' }],
@@ -489,24 +502,60 @@ console.log('\n== ۱۲) اسکیمای v2 — settings قالب/قالب‌بن�
   const tc = rt.state.settings.themeConfig;
   ok(Object.keys(tc).length === 1 && tc.nowruz, 'فقط تم شناخته‌شده ماند');
   const slot = tc.nowruz.a4p;
-  ok(slot.bg.opacity === 1, 'شفافیت خارج محدوده → ۱ (گیراندن)');
-  ok(slot.bg.zoom === 1, 'بزرگ‌نمایی زیر محدوده → ۱');
+  ok(slot.bg.zoom === 1, 'بزرگ‌نمایی زیر محدوده → ۱ (گیراندن استثنا)');
+  ok(slot.bg.opacity === undefined, '(2.1.3) مسیر اشتراکی bg.opacity از themeConfig حذف — جای آن لایهٔ اندازه است');
   ok(slot.bg.evil === undefined, 'کلید ناشناخته bg حذف');
-  ok(slot.surface.fill === undefined, 'رنگ مخرب → حذف override');
-  ok(slot.surface.fillAlpha === 0, 'شفافیت سطح منفی → ۰');
-  ok(slot.surface.vlines === true, 'رشتهٔ نابولین → بولین (coerce) شد');
-  /* فاز ۴ VISTORA (§۱۲): مسیرهای جدید فاصلهٔ کارت‌ها از پاک‌سازی زنده می‌مانند + گیراندن */
-  ok(slot.surface.cardGapH === 18.5, 'cardGapH معتبر در اعتبارسنجی schema زنده ماند');
-  ok(slot.surface.cardGapV === 40, 'cardGapV خارج از محدوده در اعتبارسنجی → سقف ۴۰');
-  ok(JSON.stringify(slot.table.cols) === JSON.stringify(['name', 'price']), 'ستون نامعتبر حذف شد');
-  ok(slot.table.price.showOld === false, '۰ → false (نه حذف)');
-  ok(slot.fonts.family === undefined, 'فونت ناشناخته ذخیره نشد');
-  ok(slot.fonts.title === 1.5, 'اندازهٔ خارج از محدوده → سقف ۱٫۵ گیراندن شد');
-  ok(slot.region.x >= 0.02 && slot.region.y >= 0.02, 'منطقهٔ ناامن گیراندن شد');
-  ok(slot.unknownKey === undefined, 'کلید ناشناختهٔ اسلات حذف');
+  ok(slot.surface === undefined, '(2.1.3) گروه اشتراکی surface از themeConfig حذف');
+  ok(slot.fonts === undefined, '(2.1.3) گروه اشتراکی fonts از themeConfig حذف');
   ok(!tc.nowruz.a9, 'قالب‌بندی ناشناخته حذف');
-  const eff = Cfg.effective(rt.state, 'nowruz', 'a4p');
-  ok(eff.bg.opacity === 1 && eff.surface.fill === T.get('nowruz').defaults.base.surface.fill, 'پیکربندی مؤثر پس از پاک‌سازی سالم');
+}
+
+console.log('\n== ۱۲.۵) لایهٔ اشتراکی بر اساس اندازهٔ خروجی (2.1.3 §۲) ==');
+{
+  ThemeShared.mode = 'local';
+  ThemeShared._st.layers = {};
+  ok(Cfg.isSharedPath('fonts.lh') && Cfg.isSharedPath('surface.fill') && Cfg.isSharedPath('region'), 'مسیرهای اشتراکی شناسایی شدند');
+  ok(Cfg.isExceptionPath('bg.zoom') && Cfg.isExceptionPath('bg.x'), 'مسیرهای استثنا شناسایی شدند');
+  /* نوشتن در لایهٔ a4p — کلید = اندازهٔ رندر خروجی */
+  ThemeShared.setPath('a4p', 'fonts.lh', 1.9);
+  ThemeShared.setPath('a4p', 'surface.fill', '#123456');
+  ok(ThemeShared.sizeKeyOf('a4p') === '2480x3508', 'اندازهٔ a4p = ۲۴۸۰×۳۵۰۸');
+  ok(ThemeShared.layerFor('a4p').fonts.lh === 1.9, 'نوشتن در لایهٔ اندازه');
+  ok(!ThemeShared.layerFor('a4l'), 'اندازهٔ دیگر مستقل — بدون لایه');
+  /* ادغام سه‌لایه: L1 تم ⊕ L2 اندازه ⊕ L3 استثنای تم */
+  const st = { settings: { template: 'nowruz', format: 'a4p', themeConfig: {
+    nowruz: { a4p: { bg: { zoom: 2 } } },
+  } } };
+  const effNowruz = Cfg.effective(st, 'nowruz', 'a4p');
+  ok(effNowruz.fonts.lh === 1.9 && effNowruz.surface.fill === '#123456', 'L2 اشتراکی روی پیش‌فرض تم اعمال شد');
+  ok(effNowruz.bg.zoom === 2, 'L3 استثنای همین تم روی L2 اولویت دارد');
+  /* اشتراک بین تم‌های هم‌اندازه — تم دیگر همان تنظیم اشتراکی را می‌گیرد */
+  const effSpring = Cfg.effective(st, 'spring', 'a4p');
+  ok(effSpring.fonts.lh === 1.9, '(§۲) تم هم‌اندازهٔ دیگر همان L2 را می‌گیرد');
+  ok(effSpring.bg.zoom === 1, 'استثنای per-theme به تم دیگر نشت نمی‌کند');
+  /* اندازهٔ مستقل: a4l لایهٔ خودش را دارد */
+  const effA4l = Cfg.effective(st, 'nowruz', 'a4l');
+  ok(effA4l.fonts.lh !== 1.9, 'اندازهٔ دیگر مستقل است');
+  /* بازگردانی لایه */
+  ThemeShared.resetLayer('a4p');
+  ok(!ThemeShared.layerFor('a4p') || !ThemeShared.layerFor('a4p').fonts, 'بازگردانی لایه؛ تم‌ها به پیش‌فرض برمی‌گردند');
+  ok(Cfg.effective(st, 'spring', 'a4p').fonts.lh === Cfg.effective({ settings: { themeConfig: {} } }, 'spring', 'a4p').fonts.lh, 'پس از بازگردانی، دو تم هم‌اندازه دوباره هم‌سان‌اند');
+  /* مهاجرت دادهٔ قدیمی Build مستقل — تعارض با قاعدهٔ قطعی (تم فعال برنده) */
+  ThemeShared._st.layers = {};
+  const rawOld = {
+    settings: {
+      template: 'spring', format: 'a4p',
+      themeConfig: {
+        nowruz: { a4p: { bg: { opacity: 0.4, zoom: 1.2 }, surface: { rowH: 1.1 } } },
+        spring: { a4p: { bg: { opacity: 0.8 }, surface: { rowH: 1.1 } } },
+      },
+    },
+  };
+  ThemeShared.migrateLegacyRaw(rawOld);
+  const lay = ThemeShared.layerFor('a4p');
+  ok(lay && lay.bg.opacity === 0.8, 'مهاجرت مستقل: تعارض با قاعدهٔ تمِ فعال (spring) حل شد');
+  ok(lay.surface.rowH === 1.1, 'مقدار بدون تعارض مستقیم منتقل شد');
+  ok(rawOld.settings.themeConfig.nowruz.a4p.bg.zoom === 1.2, 'استثنای per-theme در themeConfig باقی ماند (مهاجرت سرور/اعتبارسنجی جداگانه)');
 }
 {
   const r2 = V.validateState({

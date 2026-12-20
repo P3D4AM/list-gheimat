@@ -1,9 +1,12 @@
 /* ------------------------------------------------------------------
- * Theme-Config — پیکربندی مستقل هر تم × هر قالب‌بندی (فاز v1.3.0)
+ * Theme-Config — پیکربندی تم × قالب‌بندی (v1.3.0) + لایهٔ اشتراکی اندازه (2.1.3 §۲)
  *
- * ذخیره‌سازی: settings.themeConfig = { [themeId]: { [formatKey]: {...} } }
- *   هر تم برای هر یک از سه قالب‌بندی (A4 عمودی/افقی/موبایل) پیکربندی
- *   مستقل خودش را دارد؛ مقدار «کاربر» روی «پیش‌فرض تم» اولویت دارد.
+ * ذخیره‌سازی سه‌لایه:
+ *   L1 پیش‌فرض تم — رجیستری (فقط‌خواندنی)
+ *   L2 settings اشتراکی بر اساس «اندازهٔ خروجی» — LGThemeShared (themestore.js):
+ *      سرور = مرجع؛ بین همهٔ تم‌های هم‌اندازه به‌اشتراک (۴۰ مسیر)
+ *   L3 settings.themeConfig = { [themeId]: { [formatKey]: { bg:{zoom,fit,x,y} } } }
+ *      فقط «استثناهای مستند per-theme» — وابسته به ترکیب پیکسلی تصویر همان تم
  *
  * همهٔ مختصات نسبی (۰..۱) ذخیره می‌شوند تا در هر رزولوشنی — پیش‌نمایش،
  * PDF و PNG — همان نتیجه حاصل شود (Section ۵ مأموریت).
@@ -143,7 +146,12 @@ var ThemeCfg = (function () {
     return a;
   }
 
-  /* ---------- تنظیمات کاربر (state.settings.themeConfig) ---------- */
+  /* ---------- تنظیمات کاربر — لایهٔ استثناهای per-theme (themeConfig) ----------
+ * (2.1.3 §۲) ساختار سه‌لایه:
+ *   L1 پیش‌فرض تم (defaultsFor) → L2 لایهٔ اشتراکی اندازه (LGThemeShared)
+ *   → L3 استثناهای مستندِ per-theme (bg.zoom/fit/x/y — وابسته به ترکیب
+ *   پیکسلی تصویر همان تم). مابقی مسیرها (۴۰ مسیر اشتراکی) در L2 می‌نیشند.
+ *   تعویض تم هرگز لایهٔ L2 را از بین نمی‌برد (§۲: بدون از دست دادن تنظیمات). */
   function userStore(state) {
     if (!state.settings) state.settings = {};
     if (!state.settings.themeConfig) state.settings.themeConfig = {};
@@ -158,10 +166,21 @@ var ThemeCfg = (function () {
     return (st[themeId] && st[themeId][fmtKey]) || null;
   }
 
-  /* پیکربندی مؤثر = پیش‌فرض تم ⊕ تنظیمات کاربر (کاربر اولویت دارد) */
+  /* مسیرهای استثنای per-theme — مستند: وابسته به ترکیب پیکسلی «تصویر همان تم» */
+  var EXCEPTION_PATHS = ['bg.zoom', 'bg.fit', 'bg.x', 'bg.y'];
+  function isExceptionPath(path) { return EXCEPTION_PATHS.indexOf(path) >= 0; }
+  function isSharedPath(path) { return !isExceptionPath(path); }
+
+  /* پیکربندی مؤثر = L1 پیش‌فرض تم ⊕ L2 لایهٔ اشتراکی اندازه ⊕ L3 استثناهای این تم
+     (اولویت L3 > L2 > L1 — قطعی، شفاف، قابل تست؛ هم‌ارز Go) */
   function effective(state, themeId, fmtKey) {
     var d = defaultsFor(themeId, fmtKey);
     if (!d) return null;
+    /* L2 — لایهٔ اشتراکی این اندازه (سرور مرجع است؛ کپی دفاعی) */
+    var TS = LG_G.LGThemeShared;
+    var shared = (TS && TS.layerFor) ? TS.layerFor(fmtKey) : null;
+    if (shared) mergeInto(d, JSON.parse(JSON.stringify(shared)));
+    /* L3 — استثناهای همین تم */
     var u = userSlot(state, themeId, fmtKey, false);
     if (u) mergeInto(d, u);
     /* گیراندن نهایی — ورودی ناامن هرگز رندر را نمی‌شکند */
@@ -241,9 +260,14 @@ var ThemeCfg = (function () {
     return d;
   }
 
-  /* ---------- نوشتن تنظیمات (مسیرهای شناخته‌شده؛ مقدار نامعتبر نادیده) ---------- */
-  /* path مثل 'bg.opacity' یا 'surface.fill' یا 'table.price.color' */
+  /* ---------- نوشتن مسیرهای استثنا (مسیرهای شناخته‌شده؛ مقدار نامعتبر نادیده) ----------
+   * (2.1.3 §۲) setVal فقط «استثناهای per-theme» را در themeConfig می‌نویسد.
+   *   مسیرهای اشتراکی از این‌جا رد می‌شوند (false) — جای آن‌ها
+   *   LGThemeShared.setPath است؛ validation.js با همین رد شدن، مسیرهای
+   *   اشتراکی را از themeConfig ورودی حذف می‌کند (هم‌ارز Go).
+   *   path مثل 'bg.zoom' / 'bg.fit' / 'bg.x' / 'bg.y' */
   function setVal(state, themeId, fmtKey, path, value) {
+    if (!isExceptionPath(path)) return false;
     var d = defaultsFor(themeId, fmtKey);
     if (!d) return false;
     var u = userSlot(state, themeId, fmtKey, true);
@@ -255,70 +279,9 @@ var ThemeCfg = (function () {
     }
     var key = parts[parts.length - 1];
     switch (path) {
-      case 'bg.opacity': node[key] = r2(clamp(value, R.bgOpacity[0], R.bgOpacity[1], 1)); break;
       case 'bg.zoom': node[key] = r2(clamp(value, R.bgZoom[0], R.bgZoom[1], 1)); break;
       case 'bg.x': case 'bg.y': node[key] = r2(clamp(value, R.bgPos[0], R.bgPos[1], .5)); break;
       case 'bg.fit': if (FITS.indexOf(value) >= 0) node[key] = value; break;
-      case 'surface.fillAlpha': node[key] = r2(clamp(value, R.fillAlpha[0], R.fillAlpha[1], 0)); break;
-      case 'surface.lineW': node[key] = r2(clamp(value, R.lineW[0], R.lineW[1], 1)); break;
-      case 'surface.radius': node[key] = r2(clamp(value, R.radius[0], R.radius[1], 0)); break;
-      case 'surface.rowGap': node[key] = r2(clamp(value, R.rowGap[0], R.rowGap[1], 0)); break;
-      case 'surface.rowH': node[key] = r2(clamp(value, R.rowH[0], R.rowH[1], 1)); break;
-      case 'surface.padX': node[key] = r2(clamp(value, R.padX[0], R.padX[1], 1)); break;
-      case 'surface.cardGapH': node[key] = r2(clamp(value, R.cardGapH[0], R.cardGapH[1], 14)); break;
-      case 'surface.cardGapV': node[key] = r2(clamp(value, R.cardGapV[0], R.cardGapV[1], 14)); break;
-      case 'surface.zebra': case 'surface.vlines': node[key] = !!value; break;
-      case 'surface.fill': case 'surface.headFill': case 'surface.headText':
-      case 'surface.line': case 'surface.text': case 'surface.zebraFill':
-      case 'table.price.color':
-        node[key] = hexColor(value, null) || undefined; break;   /* نامعتبر → حذف override */
-      case 'table.alignH': if (ALIGNS.indexOf(value) >= 0) node[key] = value; break;
-      case 'table.alignV': if (VALIGNS.indexOf(value) >= 0) node[key] = value; break;
-      case 'table.wrap': if (WRAPS.indexOf(value) >= 0) node[key] = value; break;
-      case 'table.cols': {
-        if (value === null || value === undefined) { delete node.cols; break; }
-        if (!Array.isArray(value)) break;
-        var seen = {}, clean = value.filter(function (c) {
-          var ok = COL_IDS.indexOf(c) >= 0 && !seen[c]; seen[c] = true; return ok;
-        });
-        if (clean.indexOf('name') < 0) clean.unshift('name');
-        if (clean.indexOf('price') < 0) clean.push('price');
-        node[key] = clean; break;
-      }
-      case 'table.widths': {
-        if (value === null || value === undefined) { delete node.widths; break; }
-        if (typeof value !== 'object' || Array.isArray(value)) break;
-        var w3 = {};
-        Object.keys(value).forEach(function (k) {
-          if (COL_IDS.indexOf(k) >= 0) w3[k] = r2(clamp(value[k], 0.4, 6, 1));
-        });
-        node[key] = w3; break;
-      }
-      case 'table.price.highlight': case 'table.price.showOld': case 'table.price.showOff':
-      case 'table.price.separator':
-        if (!node.price) node.price = {};
-        node[key] = !!value; break;
-      case 'fonts.lh': node[key] = r2(clamp(value, R.lh[0], R.lh[1], 1.55)); break;
-      case 'fonts.title': case 'fonts.head': case 'fonts.product': case 'fonts.price':
-      case 'fonts.desc': case 'fonts.foot':
-        node[key] = r2(clamp(value, R.scale[0], R.scale[1], 1)); break;
-      case 'fonts.family': if (FONTS.map(function (x) { return x.id; }).indexOf(value) >= 0) node[key] = value; break;
-      case 'fonts.align': if (ALIGNS.indexOf(value) >= 0) node[key] = value; break;
-      case 'fonts.colorTitle': case 'fonts.colorText': case 'fonts.colorPrice':
-        node[key] = hexColor(value, null) || undefined; break;
-      case 'region': {
-        if (value === null) { delete u.region; break; }
-        if (typeof value !== 'object') break;
-        var g2 = {
-          x: r2(clamp(value.x, R.region[0], R.region[1], 0.058)),
-          y: r2(clamp(value.y, R.region[0], R.region[1], 0.235)),
-          w: r2(clamp(value.w, R.sizeW[0], R.sizeW[1], 0.884)),
-          h: r2(clamp(value.h, R.sizeH[0], R.sizeH[1], 0.675)),
-        };
-        if (g2.x + g2.w > 0.99) g2.w = r2(0.99 - g2.x);
-        if (g2.y + g2.h > 0.985) g2.h = r2(0.985 - g2.y);
-        u.region = g2; break;
-      }
       default: return false;
     }
     return true;
@@ -344,6 +307,8 @@ var ThemeCfg = (function () {
     defaultsFor: defaultsFor, effective: effective,
     setVal: setVal, resetFormat: resetFormat, resetTheme: resetTheme,
     userSlot: userSlot,
+    EXCEPTION_PATHS: EXCEPTION_PATHS,
+    isExceptionPath: isExceptionPath, isSharedPath: isSharedPath,
   };
 })();
 
