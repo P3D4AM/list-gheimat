@@ -190,7 +190,7 @@ jobs:
             $notes + $nl +
             'SHA-256 در فایل CHECKSUMS-SHA256.txt.'
           gh release create "$env:TAG" "$setup" "$sums" `
-            --title "VISTORA $env:APPVER — Installer امن برای کاربر استاندارد، ارتقای تراکنشی و مجوزهای مستقل UI" `
+            --title "VISTORA $env:APPVER — معماری متمرکز: تنظیمات اشتراکی تم بر اساس اندازهٔ خروجی و همگام‌سازی خودکار" `
             --notes "$body" --target develop/professional-foundation
           if ($LASTEXITCODE -ne 0) { throw 'gh release create failed' }
           $assets = gh release view "$env:TAG" --json assets --jq '.assets[].name'
