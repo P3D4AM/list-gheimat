@@ -12,7 +12,7 @@
      (حذف hidden) هم پنل خالی می‌ماند — محتوا از API نمی‌آید.
   ۴) نقش با tabs.admin اما فقط users.view: فقط زیربخش کاربران.
   ۵) تغییر مجوز نقش → ابطال نشست → پس از ورود مجدد، پنهان‌سازی تازه.
-  ۶) admin بدون data.portable.view کارت پرتابل را نمی‌بیند.
+  ۶) کاربر بدون products.view کارت داده‌های سرور را نمی‌بیند.
 
 اجرا:  python3 tests/server/test_perm_matrix_ui.py
 پیش‌نیاز: Go (GO_BIN) + playwright (chromium).
@@ -30,7 +30,7 @@ import urllib.request
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 ENGINE_BIN = os.environ.get("LG_ENGINE_BIN") or os.path.join(
-    REPO, "dist", "VISTORA-Portable-linux64", "VISTORA", "VISTORA")
+    REPO, "dist", "payload-linux64", "VISTORA")
 GO_BIN = os.environ.get("GO_BIN", "go")
 
 PASS, FAIL = 0, 0
@@ -55,7 +55,7 @@ def free_port():
 
 
 def build_engine():
-    if os.path.exists(ENGINE_BIN):
+    if os.path.exists(ENGINE_BIN) and os.path.getmtime(ENGINE_BIN) >= os.path.getmtime(os.path.join(REPO, 'engine', 'help_topics.json')):
         return True
     os.makedirs(os.path.dirname(ENGINE_BIN), exist_ok=True)
     env = dict(os.environ)
@@ -186,7 +186,7 @@ def main():
         r_noadmin = mkrole("بدون مدیریت", ["products.view", "tabs.products"])
         r_adminusers = mkrole("مدیر کاربران", ["tabs.admin", "users.view", "users.create",
                                                 "users.update", "users.disable"])
-        r_noportable = mkrole("بدون پرتابل", ["tabs.company", "company.view",
+        r_noportable = mkrole("بدون دسترسی داده", ["tabs.company", "company.view",
                                                "settings.output.view", "data.demo.view"])
 
         def mkuser(uname, role):
@@ -239,7 +239,7 @@ def main():
             ok(page.locator("#f-currency").is_disabled(), "واحد پول فقط-خواندنی است (Disabled مجاز در view-only)")
             ok(page.locator("#demoCard").is_visible(), "کارت دادهٔ نمونه با data.demo.view دیده می‌شود")
             ok(page.locator("#demoSeed").is_hidden(), "دکمهٔ دادهٔ نمونه بدون data.demo.manage پنهان است")
-            ok(page.locator("#portableCard").is_hidden(), "کارت پرتابل بدون data.portable.view پنهان است")
+            ok(page.locator("#serverDataCard").is_hidden(), "کارت داده‌های سرور بدون products.view پنهان است")
 
             # ---------- ۳) بدون tabs.admin + دورزدن DOM ----------
             print("\n== ۳) تب مدیریت: پنهان + مقاوم به دست‌کاری DOM ==")
@@ -282,7 +282,7 @@ def main():
                 if x.get("name") == "بدون مدیریت":
                     role_id = x.get("id")
             perms_now = ["products.view", "tabs.products", "tabs.company", "company.view",
-                        "data.demo.view", "data.portable.view"]
+                        "data.demo.view", "backup.view"]
             st, _ = boss.req("PATCH", "/api/admin/roles/" + (role_id or ""),
                              {"permissions": perms_now})
             ok(st == 200, "مجوزهای نقش «بدون مدیریت» گسترده شد")
@@ -290,12 +290,12 @@ def main():
             login(page, "noadm", pw_noadmin)
             ok(page.locator('button.tab-btn[data-tab="company"]').is_visible(),
                "پس از تغییر نقش و ورود مجدد، تب شرکت دیده می‌شود")
-            ok(page.locator("#portableCard").is_visible(), "کارت پرتابل با مجوز تازه دیده می‌شود")
+            ok(page.locator("#serverDataCard").is_visible(), "کارت داده‌های سرور با مجوز تازه دیده می‌شود")
 
             # ---------- ۶) کارت پرتابل ----------
-            print("\n== ۶) کارت پرتابل بدون مجوز ==")
+            print("\n== ۶) کارت داده‌های سرور بدون مجوز ==")
             login(page, "noport", pw_noportable)
-            ok(page.locator("#portableCard").is_hidden(), "کارت پرتابل پنهان است")
+            ok(page.locator("#serverDataCard").is_hidden(), "کارت داده‌های سرور پنهان است")
             ok(page.locator("#outputCard").is_visible(), "کارت خروجی برای همان کارت سالم است")
 
             # ---------- ۷) مرکز راهنما هماهنگ با مجوزها ----------

@@ -31,7 +31,7 @@ import urllib.request
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 ENGINE_BIN = os.environ.get("LG_ENGINE_BIN") or os.path.join(
-    REPO, "dist", "VISTORA-Portable-linux64", "VISTORA", "VISTORA")
+    REPO, "dist", "payload-linux64", "VISTORA")
 GO_BIN = os.environ.get("GO_BIN", "go")
 
 PASS, FAIL = 0, 0
@@ -141,56 +141,58 @@ def main():
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
 
-            # ---------- ۱) Wizard بدون CLI ----------
+            # ---------- ۱) Wizard هفت‌گامی (۳.۰) ----------
             print("\n== ۱) Wizard راه‌اندازی اولیه (بدون CMD/JSON) ==")
             page.goto(base + "/", wait_until="networkidle")
             page.wait_for_timeout(1500)
             ok(page.is_visible("#wzBack"), "ویزارد راه‌اندازی به‌طور خودکار باز شد")
-            ok(page.is_visible("text=تشخیص وضعیت"), "گام‌های ویزارد نمایش داده می‌شود")
+            ok(page.is_visible("text=معرفی"), "نوار گام‌های هفت‌گانه نمایش داده می‌شود")
 
-            # گام ۱: تشخیص وضعیت → ادامه
+            # گام ۱: معرفی — نسخه‌ها و میزبان مرکزی
+            ok(page.is_visible("text=VISTORA Server"), "گام معرفی: معرفی سرور")
+            ok(page.is_visible("text=میزبان مرکزی"), "گام معرفی: نقش رایانهٔ سرور توضیح داده شد")
             page.click('button[data-wz="next"]')
-            page.wait_for_timeout(400)
+            page.wait_for_timeout(500)
 
-            # گام ۲: پوشهٔ Data (بدون تغییر مسیر)
+            # گام ۲: محل داده‌ها — فضای دیسک + همان مسیر
             ok(page.is_visible("#wzDataDir"), "گام انتخاب پوشهٔ داده‌ها")
+            ok(page.is_visible("text=فضای آزاد دیسک"), "گام داده‌ها: فضای دیسک گزارش می‌شود")
             page.click('button[data-wz="applyData"]')
-            page.wait_for_timeout(600)
+            page.wait_for_timeout(700)
 
-            # گام ۳: سلامت دیتابیس
-            ok(page.is_visible("text=بررسی دسترسی و سلامت"), "گام بررسی سلامت دیتابیس")
-            ok(page.is_visible("text=سالم — آمادهٔ استفاده"), "دیتابیس سالم گزارش شد")
+            # گام ۳: شبکه — خاموش (تست روی Loopback) + همان پورت؛ پیش‌نمایش نشانی
+            ok(page.is_visible("text=تنظیم شبکه و پورت"), "گام شبکه آمد")
+            ok(page.is_visible("text=نشانی نهایی دسترسی"), "پیش‌نمایش نشانی نهایی نمایش داده می‌شود")
+            sw(page, "#wzNet", False)
+            page.click('button[data-wz="applyNet"]')
+            page.wait_for_timeout(1400)
+
+            # گام ۴: فایروال
+            ok(page.is_visible("text=فایروال ویندوز"), "گام فایروال آمد")
             page.click('button[data-wz="next"]')
+            page.wait_for_timeout(500)
 
-            # گام ۴: ساخت مدیر کل (توکن خودکار — Loopback)
-            page.wait_for_timeout(600)
+            # گام ۵: ساخت مدیر کل (توکن خودکار — Loopback)
             ok(page.is_visible("#wzUser"), "فرم ساخت اولین مدیر کل")
             page.fill("#wzUser", "boss")
             page.fill("#wzDisplay", "مدیر فروشگاه")
             page.fill("#wzPass", "pass-pass-pass-1")
             page.fill("#wzPass2", "pass-pass-pass-1")
             page.click('button[data-wz="createAdmin"]')
-            page.wait_for_timeout(2200)
-            ok(page.is_visible("text=تنظیم شبکه و پورت"), "پس از ساخت مدیر کل، گام شبکه آمد")
+            page.wait_for_timeout(2400)
 
-            # گام ۵: شبکه خاموش (تست روی Loopback) + همان پورت
-            sw(page, "#wzNet", False)
-            page.click('button[data-wz="applyNet"]')
-            page.wait_for_timeout(900)
-
-            # گام ۶: نشانی کلاینت — شبکه خاموش می‌ماند
-            ok(page.is_visible("text=نشانی اتصال کلاینت‌ها"), "گام نمایش نشانی کلاینت‌ها")
-            page.click('button[data-wz="netToggle"]')
-            page.wait_for_timeout(900)
-
-            # گام ۷: بررسی فایروال/اتصال
-            ok(page.is_visible("text=بررسی فایروال و اتصال"), "گام بررسی فایروال و اتصال")
+            # گام ۶: راه‌اندازی و تأیید نهایی
+            ok(page.is_visible("text=راه‌اندازی و تأیید نهایی"), "پس از مدیر کل، گام راه‌اندازی آمد")
+            ok(page.is_visible("text=سرویس ویندوز"), "وضعیت سرویس در گام راه‌اندازی هست")
             page.click('button[data-wz="next"]')
+            page.wait_for_timeout(500)
 
-            # گام ۸: پایان → ورود خودکار
-            ok(page.is_visible("text=راه‌اندازی کامل شد"), "گام پایان ویزارد")
+            # گام ۷: پایان — گزارش وضعیت + بازکردن ویستورا + ورود خودکار
+            ok(page.is_visible("text=راه‌اندازی سرور کامل شد"), "گام پایان: گزارش وضعیت")
+            ok(page.is_visible("text=نشانی ورود"), "گام پایان: نشانی ورود نمایش داده می‌شود")
+            ok(page.is_visible("text=بازکردن ویستورا"), "دکمهٔ «بازکردن ویستورا» موجود است")
             page.click('button[data-wz="finish"]')
-            page.wait_for_timeout(2600)
+            page.wait_for_timeout(2800)
             ok(page.is_visible("#accountChip"), "ورود خودکار انجام شد (منوی حساب حاضر است)")
 
             # بستن آموزش اولین اجرا (Onboarding) برای ادامهٔ تست

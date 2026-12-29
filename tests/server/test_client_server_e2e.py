@@ -36,7 +36,7 @@ import urllib.request
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 ENGINE_BIN = os.environ.get("LG_ENGINE_BIN") or os.path.join(
-    REPO, "dist", "VISTORA-Portable-linux64", "VISTORA", "VISTORA")
+    REPO, "dist", "payload-linux64", "VISTORA")
 GO_BIN = os.environ.get("GO_BIN", "go")
 
 PASS, FAIL = 0, 0
@@ -269,7 +269,7 @@ def main():
                 time.sleep(1)
                 try:
                     hidden = pageB.evaluate(
-                        "() => { const b = document.getElementById('engineBanner');"
+                        "() => { const b = document.getElementById('serverBanner');"
                         " return !b || b.hidden; }")
                     if not hidden:
                         saving = "بنر قطعی موتور"
@@ -277,7 +277,7 @@ def main():
                 except Exception:
                     pass
             ok(saving != "",
-               "۹) قطع شبکه در UI کلاینت صریح اعلام شد (بنر «موتور محلی موقتاً در دسترس نیست»)")
+               "۹) قطع شبکه در UI کلاینت صریح اعلام شد (بنر «سرور VISTORA موقتاً در دسترس نیست»)")
             # ذخیرهٔ عملیاتی در «دیتابیس محلی کلاینت» نوشته نشد — کلاینت مرورگر
             # فقط LocalStorage ظاهری دارد؛ دادهٔ state نباید آن‌جا باشد
             ls_state = pageB.evaluate("""() => {

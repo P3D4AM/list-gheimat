@@ -512,7 +512,7 @@ console.log('\n== ۱۲) اسکیمای v2 — settings قالب/قالب‌بن�
 
 console.log('\n== ۱۲.۵) لایهٔ اشتراکی بر اساس اندازهٔ خروجی (2.1.3 §۲) ==');
 {
-  ThemeShared.mode = 'local';
+  ThemeShared.mode = 'engine'; /* (۳.۰) تنها حالت — سرور */
   ThemeShared._st.layers = {};
   ok(Cfg.isSharedPath('fonts.lh') && Cfg.isSharedPath('surface.fill') && Cfg.isSharedPath('region'), 'مسیرهای اشتراکی شناسایی شدند');
   ok(Cfg.isExceptionPath('bg.zoom') && Cfg.isExceptionPath('bg.x'), 'مسیرهای استثنا شناسایی شدند');
@@ -540,22 +540,9 @@ console.log('\n== ۱۲.۵) لایهٔ اشتراکی بر اساس اندازه�
   ThemeShared.resetLayer('a4p');
   ok(!ThemeShared.layerFor('a4p') || !ThemeShared.layerFor('a4p').fonts, 'بازگردانی لایه؛ تم‌ها به پیش‌فرض برمی‌گردند');
   ok(Cfg.effective(st, 'spring', 'a4p').fonts.lh === Cfg.effective({ settings: { themeConfig: {} } }, 'spring', 'a4p').fonts.lh, 'پس از بازگردانی، دو تم هم‌اندازه دوباره هم‌سان‌اند');
-  /* مهاجرت دادهٔ قدیمی Build مستقل — تعارض با قاعدهٔ قطعی (تم فعال برنده) */
-  ThemeShared._st.layers = {};
-  const rawOld = {
-    settings: {
-      template: 'spring', format: 'a4p',
-      themeConfig: {
-        nowruz: { a4p: { bg: { opacity: 0.4, zoom: 1.2 }, surface: { rowH: 1.1 } } },
-        spring: { a4p: { bg: { opacity: 0.8 }, surface: { rowH: 1.1 } } },
-      },
-    },
-  };
-  ThemeShared.migrateLegacyRaw(rawOld);
-  const lay = ThemeShared.layerFor('a4p');
-  ok(lay && lay.bg.opacity === 0.8, 'مهاجرت مستقل: تعارض با قاعدهٔ تمِ فعال (spring) حل شد');
-  ok(lay.surface.rowH === 1.1, 'مقدار بدون تعارض مستقیم منتقل شد');
-  ok(rawOld.settings.themeConfig.nowruz.a4p.bg.zoom === 1.2, 'استثنای per-theme در themeConfig باقی ماند (مهاجرت سرور/اعتبارسنجی جداگانه)');
+  /* (۳.۰) مهاجرت themeConfig قدیمی Build مستقل حذف شد — Build مستقل منسوخ
+     است؛ مهاجرت legacy themes در سمت سرور (extractLegacyLayers در
+     POST /api/migrate) انجام می‌شود و تست Go آن را پوشش می‌دهد. */
 }
 {
   const r2 = V.validateState({

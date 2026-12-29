@@ -1,21 +1,22 @@
 #!/usr/bin/env python3
 """sanity_help.py — آزمون دود مرکز راهنما (بخش ۶ v1.5.0) روی موتور واقعی.
 
+(۳.۰ Server-Only) به‌جای اجرای مستقیم فایل اجرایی با پورت ثابت و «READY»:
+هارنس مشترک tests/server/e2e_harness.py موتور را روی پورت آزاد با Data موقت
+می‌سازد و اولین مدیر کل را ایجاد می‌کند. آموزش اولین اجرا ترجیح سروری
+کاربر است (api/ui-prefs) — برای دیدن آن در بار اول، pref از قبل ست نمی‌شود.
+
 موارد: ۲۲ موضوع، جست‌وجو، ؟ زمینه‌ای، آموزش اولین اجرا (یک‌بار + رد شدن + دوباره‌دیدن)
 """
-import subprocess
+import os
 import sys
-import time
-import urllib.request
-import json
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-BIN = ROOT / 'dist' / 'VISTORA-Portable-linux64' / 'VISTORA' / 'VISTORA'
-DATA = '/tmp/lg-help-sanity'
-PORT = 47698
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'server'))
+from e2e_harness import Engine  # noqa: E402
 
 passed = 0
+
+
 def ok(cond, name):
     global passed
     print(('  PASS ' if cond else '  FAIL ') + name)
@@ -24,26 +25,25 @@ def ok(cond, name):
     else:
         sys.exit(1)
 
+
 def main():
     from playwright.sync_api import sync_playwright
 
-    subprocess.run(['rm', '-rf', DATA])
-    proc = subprocess.Popen([str(BIN), '--no-browser', '--port', str(PORT), '--data', DATA],
-                           stdout=subprocess.PIPE, text=True)
-    line = proc.stdout.readline()
-    while line and not line.startswith('READY'):
-        line = proc.stdout.readline()
-    assert line.startswith('READY'), line
-    print('engine>', line.strip())
-
+    eng = Engine().start()
     try:
+        eng.setup_admin()
+        # توجه: ترجیح ui.onboarding عمداً ست نمی‌شود — آموزش اولین اجرا باید در بار اول دیده شود
+
         with sync_playwright() as p:
             browser = p.chromium.launch()
             ctx = browser.new_context(viewport={'width': 1360, 'height': 860})
+            ctx.add_cookies([{'name': 'lg_session',
+                             'value': eng.cookie.split('=', 1)[1],
+                             'url': eng.base}])
             page = ctx.new_page()
             errs = []
             page.on('pageerror', lambda e: errs.append(str(e)))
-            page.goto(f'http://127.0.0.1:{PORT}/')
+            page.goto(eng.base + '/', wait_until='networkidle')
             page.wait_for_timeout(3000)
 
             # ۱) آموزش اولین اجرا در بار اول ظاهر می‌شود
@@ -147,10 +147,7 @@ def main():
             ok(not errs, f'no page errors: {errs[:2]}')
             browser.close()
     finally:
-        try:
-            subprocess.run([str(BIN), '--exit', '--data', DATA], capture_output=True, timeout=15)
-        except Exception:
-            proc.terminate()
+        eng.stop()
 
     print(f'\nALL {passed} HELP CHECKS PASSED')
 
