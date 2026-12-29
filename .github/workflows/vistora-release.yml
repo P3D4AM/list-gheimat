@@ -71,7 +71,7 @@ jobs:
           CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build \
             -C engine -tags embed_ui -trimpath \
             -ldflags "-s -w -H=windowsgui -X main.EngineVersion=$APPVER" \
-            -o ../dist/VISTORA-Portable-win64/VISTORA/VISTORA.exe .
+            -o ../dist/payload-win64/VISTORA.exe .
           ISCC_BIN="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
           ISCC_BIN="$ISCC_BIN" LG_APPVER="$APPVER" bash tools/build_inno.sh
 

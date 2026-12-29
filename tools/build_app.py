@@ -34,7 +34,7 @@ ASSETS = ROOT / 'assets'
 FONTS = ASSETS / 'fonts'
 LIBS = ASSETS / 'libs'
 BG_DIR = ROOT / 'Background'
-DEFAULT_OUT = ROOT / 'vistora.html'
+DEFAULT_OUT = ROOT / 'engine' / 'ui_embed' / 'app.html'
 FAVICON = ASSETS / 'brand' / 'favicon.png'
 
 CSS_TOKENS = {'__FONT_400__': 'Regular', '__FONT_500__': 'Medium', '__FONT_700__': 'Bold'}
@@ -62,9 +62,9 @@ JS_PARTS = [
     'generated:help-shots', 'modules/help.js', 'modules/ui.js',
 ]
 
-# حالت Build: standalone (تک‌فایل مستقل — ذخیره LocalStorage) یا
-# engine (نسخهٔ Portable — ذخیره در SQLite از طریق موتور محلی؛ فاز ۲ مأموریت)
-BUILD_MODES = ('standalone', 'engine')
+# (۳.۰ Server-Only) تنها حالت Build = engine: UIای که موتور سرور سرو می‌کند؛
+# حالت standalone (LocalStorage) به‌طور کامل حذف شده است.
+BUILD_MODE = 'engine'
 
 # ---------------------------------------------------------------------------
 # تم‌ها: نگاشت نام فایل → شناسهٔ ascii پایدار + نام نمایشی = دقیقاً نام فایل
@@ -208,9 +208,7 @@ def json_dump_js(obj) -> str:
     return s.replace('</', '<\\/')
 
 
-def build(mode='standalone') -> str:
-    if mode not in BUILD_MODES:
-        raise SystemExit(f'حالت Build نامعتبر: {mode} (مجاز: {BUILD_MODES})')
+def build() -> str:
     html = read(SRC / 'template.html')
 
     # آیکون‌ها → عنصر با data-icon
@@ -252,19 +250,10 @@ def build(mode='standalone') -> str:
         if not p.exists():
             raise SystemExit(f'فایل منبع پیدا نشد: {p}')
         code = read(p)
-        if rel == 'modules/storage.js':
-            code = code.replace('__BUILD_MODE__', mode)
         if rel == 'modules/help.js':
-            # (2.1.1 فاز ۳) کاتالوگ راهنما — منبع واحد engine/help_topics.json:
-            # استندالون = درون‌خطی کامل (تک‌کاربره)؛ engine = null و بارگذاری
-            # از api/help/catalog (در حالت سرور فیلترشده بر اساس مجوز کاربر).
-            help_src = ROOT / 'engine' / 'help_topics.json'
-            if mode == 'standalone':
-                catalog = json.loads(help_src.read_text(encoding='utf-8'))
-                code = code.replace('__HELP_CATALOG__',
-                                    json.dumps(catalog, ensure_ascii=False).replace('</', '<\\/'))
-            else:
-                code = code.replace('__HELP_CATALOG__', 'null')
+            # (3.0) کاتالوگ راهنما همیشه از api/help/catalog بارگذاری می‌شود
+            # (در حالت سرور فیلترشده بر اساس مجوز کاربر).
+            code = code.replace('__HELP_CATALOG__', 'null')
         parts.append(code)
     html = html.replace('__JS_ALL__', js_safe('\n\n'.join(parts)))
 
@@ -277,13 +266,13 @@ def build(mode='standalone') -> str:
 
 
 def main():
-    ap = argparse.ArgumentParser(description='سازندهٔ رسمی اپلیکیشن ویستورا (VISTORA)')
-    ap.add_argument('outs', nargs='*', help='مسیر(های) خروجی؛ پیش‌فرض vistora.html')
-    ap.add_argument('--mode', choices=BUILD_MODES, default='standalone',
-                    help='standalone: تک‌فایل مستقل (LocalStorage) | engine: نسخهٔ Portable (موتور محلی/SQLite)')
+    ap = argparse.ArgumentParser(description='سازندهٔ رسمی اپلیکیشن ویستورا (VISTORA) — حالت Server-Only')
+    ap.add_argument('outs', nargs='*', help='مسیر(های) خروجی؛ پیش‌فرض engine/ui_embed/app.html')
+    ap.add_argument('--mode', choices=['engine'], default='engine',
+                    help='(۳.۰) تنها حالت: engine — UI سرو‌شده توسط موتور سرور')
     args = ap.parse_args()
     outs = [Path(a) for a in args.outs] or [DEFAULT_OUT]
-    html = build(args.mode)
+    html = build()
     for out in outs:
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(html, encoding='utf-8')

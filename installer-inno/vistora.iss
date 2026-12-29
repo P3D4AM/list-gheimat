@@ -95,6 +95,8 @@ OutputBaseFilename=VISTORA-Setup-win64-v{#VistoraVer}
 ; §۱۱: میان‌برها به‌طور پیش‌فرض روشن‌اند (بدون flag غیرفعال‌سازی)
 Name: "desktopicon"; Description: "میان‌بر دسکتاپ (توصیه‌شده)"; GroupDescription: "میان‌برهای اضافه:"
 Name: "startmenuicon"; Description: "میان‌بر منوی استارت"; GroupDescription: "میان‌برهای اضافه:"
+Name: "installservice"; Description: "نصب Windows Service (اجرای خودکار با روشن‌شدن سرور — توصیه‌شده)"; GroupDescription: "سرور:"
+Name: "firewallrule"; Description: "اجازه‌ی دسترسی شبکه‌ی خصوصی برای پورت 47700 (فایروال ویندوز)"; GroupDescription: "سرور:"
 
 [Files]
 ; پیلود از Build پر می‌شود (tools/build_inno.sh / CI): payload\VISTORA.exe
@@ -103,12 +105,12 @@ Source: "payload\README.txt"; DestDir: "{app}\VISTORA"; Flags: ignoreversion
 Source: "install.marker"; DestDir: "{app}\VISTORA"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\VISTORA\ویستورا VISTORA"; Filename: "{app}\VISTORA\VISTORA.exe"; WorkingDir: "{app}\VISTORA"; Parameters: "--data ""{app}\Data"""; IconFilename: "{app}\VISTORA\VISTORA.exe"; Tasks: startmenuicon
-Name: "{autodesktop}\ویستورا VISTORA"; Filename: "{app}\VISTORA\VISTORA.exe"; WorkingDir: "{app}\VISTORA"; Parameters: "--data ""{app}\Data"""; IconFilename: "{app}\VISTORA\VISTORA.exe"; Tasks: desktopicon
+Name: "{autoprograms}\VISTORA\ویستورا VISTORA"; Filename: "{app}\VISTORA\VISTORA.exe"; WorkingDir: "{app}\VISTORA"; Parameters: "--open-ui --data ""{app}\Data"""; IconFilename: "{app}\VISTORA\VISTORA.exe"; Tasks: startmenuicon
+Name: "{autodesktop}\ویستورا VISTORA"; Filename: "{app}\VISTORA\VISTORA.exe"; WorkingDir: "{app}\VISTORA"; Parameters: "--open-ui --data ""{app}\Data"""; IconFilename: "{app}\VISTORA\VISTORA.exe"; Tasks: desktopicon
 
 [Run]
 ; اجرای برنامه پس از نصب (گزینهٔ تیک‌دار صفحهٔ پایان؛ در Silent رد می‌شود)
-Filename: "{app}\VISTORA\VISTORA.exe"; WorkingDir: "{app}\VISTORA"; Parameters: "--data ""{app}\Data"""; Description: "اجرای ویستورا"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\VISTORA\VISTORA.exe"; WorkingDir: "{app}\VISTORA"; Parameters: "--open-ui --data ""{app}\Data"""; Description: "بازکردن ویستورا در مرورگر"; Flags: postinstall nowait skipifsilent
 
 [UninstallDelete]
 ; فایل پشتیبان Rollback نصبِ ناتمام قبلی — فایل برنامه است (نه دادهٔ کاربر)
@@ -454,6 +456,53 @@ end;
     'HELPER_FAILED: …'    خطای عملیات (پیام موتور)
     'HELPER_LAUNCH_FAILED_n'  اجرای Helper ممکن نشد
     'HELPER_EXTRACT_FAILED'   استخراج پیلود به پوشهٔ موقت شکست خورد }
+{ (۳.۰) Helper Elevated فایروال: --firewall-op add/remove --fw-port <p> —
+  همان قرارداد فایل نتیجهٔ elevops؛ خروجی '' یعنی موفقیت. }
+function RunElevatedFirewallOp(action: String; port: Integer): String;
+var
+  h: Longint;
+  opID, resFile, body, norm: String;
+  tries, i: Integer;
+  lines: TArrayOfString;
+begin
+  Result := '';
+  ExecSeq := ExecSeq + 1;
+  opID := 'fw-' + Copy(GetMD5OfString(ParamStr(0) + '#' + action + '#' + IntToStr(ExecSeq)), 1, 12);
+  resFile := ExpandConstant('{app}\VISTORA\Data\settings\elevops\') + opID + '.result.json';
+  DeleteFile(resFile);
+  LogStep('Helper Elevated: --firewall-op ' + action + ' port=' + IntToStr(port) + ' [id=' + opID + ']');
+  h := ShellExecuteWForElev(0, 'runas', ExpandConstant('{app}\VISTORA\VISTORA.exe'),
+    '--firewall-op ' + action + ' --fw-port ' + IntToStr(port) + ' --data "' +
+    ExpandConstant('{app}\Data') + '" --op-id ' + opID,
+    ExpandConstant('{app}\VISTORA'), SW_HIDE);
+  if h <= 32 then begin
+    if h = SE_ERR_ACCESSDENIED then
+      Result := 'UAC_CANCELLED'
+    else
+      Result := 'HELPER_LAUNCH_FAILED_' + IntToStr(h);
+    Exit;
+  end;
+  for tries := 1 to HelperResultPolls do begin
+    Sleep(700);
+    if FileExists(resFile) then begin
+      body := '';
+      if LoadStringsFromFile(resFile, lines) then
+        for i := 0 to GetArrayLength(lines) - 1 do
+          body := body + lines[i];
+      norm := body;
+      StringChangeEx(norm, ' ', '', True);
+      StringChangeEx(norm, #9, '', True);
+      if Pos('"ok":true', norm) > 0 then begin
+        LogStep('فایروال: عملیات ' + action + ' با موفقیت انجام و راستی' + 'آزمایی شد');
+        Exit;
+      end;
+      Result := Copy(body, 1, 200);
+      Exit;
+    end;
+  end;
+  Result := 'TIMEOUT';
+end;
+
 function RunElevatedServiceOp(action, dataRoot, extraArgs: String): String;
 var
   h: Longint;
@@ -880,6 +929,16 @@ end;
 
 { آیا سرویس VISTORA «متعلق به همین نصب» است؟ نام تنها کافی نیست —
   ImagePath باید داخل ریشهٔ نصب قبلی/جاری باشد. }
+{ (۳.۰) آیا سرویس VISTORA در SCM ثبت شده است (هر مسیری)؟
+  نصب سرویس از نصاب فقط وقتی انجام می‌شود که سرویسی نباشد؛ در غیر این
+  صورت بازنصب، سرویسِ متعلق به نصب دیگر را می‌رباید. }
+function ServiceExistsAny(): Boolean;
+var
+  img: String;
+begin
+  Result := RegQueryStringValue(HKLM, SvcRegKey, 'ImagePath', img) and (img <> '');
+end;
+
 procedure DetectServiceState();
 var
   img, loc, qcOut: String;
@@ -1409,6 +1468,39 @@ begin
   UpgradeStateDelete();
   InstallSucceeded := True;
   LogStep('نصب کامل و COMMIT شد [UPG-COMMITTED]');
+
+  { (۳.۰ Server-Only) نصب Windows Service از خود نصاب — یک UAC، سپس شروع سرویس.
+    لغو UAC = نصب برنامه کامل می‌ماند؛ سرویس بعداً از Wizard گام «راه‌اندازی»
+    یا پنل مدیریت قابل نصب است (رفع بده‌بستان، نه شکست نصب). }
+  if WizardIsTaskChecked('installservice') and (not ServiceExistsAny()) then begin
+    r := RunElevatedServiceOp('install', appData, '');
+    if r = '' then begin
+      LogStep('سرویس VISTORA نصب شد [SVC-INSTALL]');
+      r := RunElevatedServiceOp('start', appData, '');
+      if r = '' then
+        LogStep('سرویس VISTORA شروع شد [SVC-START]')
+      else
+        LogStep('هشدار: شروع سرویس ناموفق: ' + r + ' [SVC-START-FAILED]');
+    end
+    else if r = 'UAC_CANCELLED' then
+      LogStep('نصب سرویس رد شد (UAC لغو شد) — بعداً از Wizard/پنل نصب کنید [SVC-SKIPPED]')
+    else
+      LogStep('هشدار: نصب سرویس ناموفق: ' + r + ' [SVC-INSTALL-FAILED]');
+  end
+  else if WizardIsTaskChecked('installservice') then
+    LogStep('سرویس از قبل موجود بود — نصب مجدد نشد [SVC-EXISTS]');
+
+  { (۳.۰) قاعدهٔ فایروال پورت پیش‌فرض ۴۷۷۰۰ (شبکهٔ خصوصی) — Wizard در صورت
+    تغییر پورت، قاعدهٔ نهایی را می‌سازد؛ این کار فقط شروع امن است. }
+  if WizardIsTaskChecked('firewallrule') then begin
+    r := RunElevatedFirewallOp('add', 47700);
+    if r = '' then
+      LogStep('قاعدهٔ فایروال پورت 47700 ساخته شد [FW-ADD]')
+    else if r = 'UAC_CANCELLED' then
+      LogStep('قاعدهٔ فایروال رد شد (UAC لغو شد) [FW-SKIPPED]')
+    else
+      LogStep('هشدار: ساخت قاعدهٔ فایروال ناموفق: ' + r + ' [FW-ADD-FAILED]');
+  end;
 end;
 
 { ---------- ۳) پایان نصب: لاگ خلاصه + پاک‌سازی پشتیبان EXE ---------- }
@@ -1524,13 +1616,42 @@ begin
     exe := ExpandConstant('{app}\VISTORA\VISTORA.exe');
     appData := AppDataRoot();
     StopEngineOn(exe, appData);
+
+    { (۳.۰) سرویس ویندوز + قاعدهٔ فایروال — پیش از حذف فایل‌ها (EXE Helper
+      هنوز موجود است). بدون حذف سرویس، سرویسِ یتیم به EXE حذف‌شده اشاره
+      می‌کند. پیش‌فرض = حذف؛ Silent فقط گزارش می‌کند (UAC در Silent ممکن
+      نیست — محدودیت مستند). }
+    if SvcOurs then begin
+      if UninstallSilent() then
+        Log('Uninstall(silent): سرویس VISTORA حذف نشد — با sc delete VISTORA دستی حذف کنید')
+      else if MsgBox('سرویس ویندوز VISTORA هم حذف شود؟' + #13#10#13#10 +
+          'برنامه در حال حذف است؛ نگه‌داشتن سرویس معنا ندارد (به فایل حذف‌شده اشاره می‌کند).' + #13#10 +
+          'پنجرهٔ تأیید مدیر (UAC) باز می‌شود.',
+          mbConfirmation, MB_YESNO or MB_DEFBUTTON1) = IDYES then
+      begin
+        if RunElevatedServiceOp('remove', appData, '') = '' then
+          Log('Uninstall: سرویس VISTORA حذف شد')
+        else
+          Log('Uninstall: حذف سرویس ناموفق — از services.msc دستی حذف کنید');
+      end;
+    end;
+    if (not UninstallSilent()) then begin
+      if MsgBox('قاعدهٔ فایروال VISTORA (پورت 47700) هم حذف شود؟',
+          mbConfirmation, MB_YESNO or MB_DEFBUTTON1) = IDYES then begin
+        if RunElevatedFirewallOp('remove', 47700) = '' then
+          Log('Uninstall: قاعدهٔ فایروال حذف شد')
+        else
+          Log('Uninstall: حذف قاعدهٔ فایروال ناموفق (از فایروال ویندوز دستی حذف کنید)');
+      end;
+    end;
     Exit;
   end;
 
-  // ۲) پس از حذف فایل‌ها: سیاست داده — پیش‌فرض حفظ (§۱۳)
+  // ۲) پس از حذف فایل‌ها: پاک‌سازی سرویس/فایروال + سیاست داده — پیش‌فرض حفظ (§۱۳ + ۳.۰)
   if CurUninstallStep = usPostUninstall then
   begin
     appData := AppDataRoot();
+
     if not DirExists(appData) then
       Exit;
     if UninstallSilent() then

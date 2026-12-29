@@ -5,7 +5,7 @@
 #   dist/VISTORA-Setup-win64-v<VER>.exe — تنها فایل عمومی محصول (§۶)
 #
 # پیش‌نیازها:
-#   - tools/build_portable.sh اجرا شده باشد (dist/VISTORA-Portable-win64/…/VISTORA.exe)
+#   - موتور ویندوزی قبلاً ساخته شده باشد (dist/payload-win64/VISTORA.exe)
 #   - Inno Setup 6 (ISCC):
 #       ویندوز/CI:  choco install innosetup   (یا ISCC_BIN را ست کنید)
 #       لینوکس:     بدون wine پشتیبانی نمی‌شود — Build رسمی در CI ویندوز واقعی است
@@ -13,11 +13,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 REPO="$(pwd)"
 GO_BIN="${GO_BIN:-go}"
-APPVER="${LG_APPVER:-2.1.0}"
+APPVER="${LG_APPVER:-3.0.0}"
 ISS="$REPO/installer-inno/vistora.iss"
 PAYLOAD="$REPO/installer-inno/payload"
-VEXE="$REPO/dist/VISTORA-Portable-win64/VISTORA/VISTORA.exe"
-VREADME="$REPO/dist/VISTORA-Portable-win64/VISTORA/README.txt"
+VEXE="$REPO/dist/payload-win64/VISTORA.exe"
+VREADME="$REPO/dist/payload-win64/README.txt"
 OUT="$REPO/dist/VISTORA-Setup-win64-v$APPVER.exe"
 
 step() { echo; echo "════════ $1 ════════"; }

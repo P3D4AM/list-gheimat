@@ -21,7 +21,7 @@ on:
     paths:
       - 'installer-inno/**'
       - 'tools/build_inno.sh'
-      - 'tools/build_portable.sh'
+      - 'tools/build_app.py'
       - 'tools/make_syso.sh'
       - 'engine/**'
       - 'src/**'
@@ -67,7 +67,7 @@ jobs:
           CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build \
             -C engine -tags embed_ui -trimpath \
             -ldflags "-s -w -H=windowsgui -X main.EngineVersion=$APPVER" \
-            -o ../dist/VISTORA-Portable-win64/VISTORA/VISTORA.exe .
+            -o ../dist/payload-win64/VISTORA.exe .
           ISCC_BIN="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
           ISCC_BIN="$ISCC_BIN" LG_APPVER="$APPVER" bash tools/build_inno.sh
       - name: Verify Setup.exe metadata
@@ -91,7 +91,7 @@ jobs:
           $dir = Join-Path $env:RUNNER_TEMP 'vsA'
           $setup = "$PWD\dist\VISTORA-Setup-win64-v$env:APPVER.exe"
           $logFile = "$env:RUNNER_TEMP\inno-install-a.log"
-          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"",('/LOG=' + "`"$logFile`"") -Wait -PassThru
+          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=desktopicon,startmenuicon',"/DIR=`"$dir`"",('/LOG=' + "`"$logFile`"") -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "setup exited $($p.ExitCode)" }
           if (-not (Test-Path $logFile)) { throw "install log not created: $logFile" }
           Write-Host '── install log (VISTORA lines) ──'
@@ -171,7 +171,7 @@ jobs:
           $app = Join-Path $dir 'VISTORA\VISTORA.exe'
           $data = Join-Path $dir 'Data'
 
-          Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"" -Wait
+          Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=desktopicon,startmenuicon',"/DIR=`"$dir`"" -Wait
           $srv = Start-Process -FilePath $app -ArgumentList "--server --data `"$data`"" -PassThru -WindowStyle Hidden
           Start-Sleep -Seconds 6
           if (-not $srv.HasExited) { Stop-Process -Id $srv.Id -Force }
@@ -181,7 +181,7 @@ jobs:
 
           # ارتقا: نصب دوباره روی نسخهٔ موجود (با لاگ برای تشخیص خطا)
           $logB = "$env:RUNNER_TEMP\inno-upgrade-b.log"
-          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"",('/LOG=' + "`"$logB`"") -Wait -PassThru
+          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=desktopicon,startmenuicon',"/DIR=`"$dir`"",('/LOG=' + "`"$logB`"") -Wait -PassThru
           if ($p.ExitCode -ne 0) {
             Write-Host "upgrade FAILED exit=$($p.ExitCode); logB exists: $(Test-Path $logB)"
             if (Test-Path $logB) { Write-Host '── install log (last 80) ──'; Get-Content $logB -Tail 80 | Write-Host }
@@ -203,7 +203,7 @@ jobs:
           Write-Host 'PASS B.3 uninstall keeps Data'
 
           # نصب مجدد → دادهٔ قبلی سر جایش است (حذف Data نداشتیم)
-          Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"" -Wait
+          Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=desktopicon,startmenuicon',"/DIR=`"$dir`"" -Wait
           if (-not (Test-Path (Join-Path $data 'KEEP-ME.txt'))) { throw 'B.4: reinstall lost old Data' }
           Write-Host 'PASS B.4 reinstall recognizes old Data'
 
@@ -253,7 +253,7 @@ jobs:
           $data = Join-Path $dir 'Data'
 
           # نصب نسخهٔ جاری + ساخت Data واقعی با اجرای کوتاه موتور
-          Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"" -Wait
+          Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=desktopicon,startmenuicon',"/DIR=`"$dir`"" -Wait
           if (-not (Test-Path $app)) { throw 'D: current install failed' }
           $srv = Start-Process -FilePath $app -ArgumentList "--server --data `"$data`"" -PassThru -WindowStyle Hidden
           Start-Sleep -Seconds 6
@@ -293,7 +293,7 @@ jobs:
           $logF = "$env:RUNNER_TEMP\inno-upgrade-svc.log"
 
           # ۱) نصب نسخهٔ جاری + دادهٔ واقعی
-          Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"" -Wait
+          Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=desktopicon,startmenuicon',"/DIR=`"$dir`"" -Wait
           $srv = Start-Process -FilePath $app -ArgumentList "--server --data `"$data`"" -PassThru -WindowStyle Hidden
           Start-Sleep -Seconds 6
           if (-not $srv.HasExited) { Stop-Process -Id $srv.Id -Force }
@@ -398,7 +398,7 @@ jobs:
           $data = Join-Path $dir 'Data'
 
           # ۱) نصب نسخهٔ جاری + دادهٔ واقعی (موتور یک‌بار اجرا → دیتابیس واقعی)
-          Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"" -Wait
+          Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=desktopicon,startmenuicon',"/DIR=`"$dir`"" -Wait
           $srv = Start-Process -FilePath $app -ArgumentList "--server --data `"$data`"" -PassThru -WindowStyle Hidden
           Start-Sleep -Seconds 6
           if (-not $srv.HasExited) { Stop-Process -Id $srv.Id -Force }
@@ -474,7 +474,7 @@ jobs:
           $data = Join-Path $dir 'Data'
 
           # ۱) نصب + دادهٔ واقعی + سرویس واقعی در حال اجرا
-          Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"" -Wait
+          Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=desktopicon,startmenuicon',"/DIR=`"$dir`"" -Wait
           $srv = Start-Process -FilePath $app -ArgumentList "--server --data `"$data`"" -PassThru -WindowStyle Hidden
           Start-Sleep -Seconds 6
           if (-not $srv.HasExited) { Stop-Process -Id $srv.Id -Force }
@@ -579,7 +579,7 @@ jobs:
           # ۲) نصب VISTORA — پیلود همان /DIR داخل همان ریشهٔ آزمایشی
           $vsDir = Join-Path $legacyRoot 'VISTORA'
           $setup = "$PWD\dist\VISTORA-Setup-win64-v$env:APPVER.exe"
-          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$vsDir`"" -Wait -PassThru
+          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=desktopicon,startmenuicon',"/DIR=`"$vsDir`"" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "VISTORA setup exited $($p.ExitCode)" }
           $vsApp = Join-Path $vsDir 'VISTORA\VISTORA.exe'
           $vsData = Join-Path $vsDir 'Data'
@@ -606,4 +606,59 @@ jobs:
           Start-Sleep -Seconds 3
           if (-not (Test-Path (Join-Path $vsData 'database\list-gheimat.db'))) { throw 'C.5 cleanup uninstall lost Data' }
           Write-Host 'PASS C.5 final uninstall keeps migrated Data'
+          exit 0
+
+  install-with-service:
+    name: E2E-H - Installer service task (3.0 Server-Only)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: engine/go.mod
+      - name: Build embedded UI + engine
+        shell: bash
+        run: |
+          python tools/build_app.py
+          cd engine && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -tags embed_ui -trimpath -ldflags "-s -w" -o ../dist/payload-win64/VISTORA.exe .
+      - name: Compile setup
+        shell: bash
+        run: |
+          LG_APPVER="$(awk -F'"' '/EngineVersion =/{print $2}' engine/main.go)" bash tools/build_inno.sh
+      - name: Install with service task and verify SCM + health
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Get-ChildItem dist/VISTORA-Setup-win64-v*.exe | Select-Object -First 1
+          if (-not $setup) { throw 'setup exe not found' }
+          $dir = Join-Path $env:RUNNER_TEMP 'svc-install'
+          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"",'/TASKS=installservice' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "install failed: $($p.ExitCode)" }
+          # H.1: سرویس نصب شده است
+          $q = sc.exe query VISTORA
+          if ($LASTEXITCODE -ne 0) { throw 'H.1: service not installed by installer task' }
+          Write-Host 'PASS H.1 service installed from installer task'
+          # H.2: شروع خودکار (AUTO_START)
+          $qc = sc.exe qc VISTORA | Select-String 'AUTO_START'
+          if (-not $qc) { throw 'H.2: service not AUTO_START' }
+          Write-Host 'PASS H.2 service start type is AUTO_START'
+          # H.3: سلامت سرور از سرویس (پورت پیش‌فرض 47700)
+          $ok = $false
+          foreach ($i in 1..40) {
+            try {
+              $h = Invoke-RestMethod 'http://127.0.0.1:47700/api/health' -TimeoutSec 2
+              if ($h.mode -eq 'server') { $ok = $true; break }
+            } catch { Start-Sleep -Seconds 2 }
+          }
+          if (-not $ok) { throw 'H.3: service health did not come up on 47700' }
+          Write-Host 'PASS H.3 service is serving (mode=server, port 47700)'
+          # H.4: پاک‌سازی — حذف سرویس با helper + حذف بی‌صدا (سرویس نباید یتیم بماند)
+          $vs = Join-Path $dir 'VISTORA\VISTORA.exe'
+          $r = Start-Process -FilePath $vs -ArgumentList '--service-op','remove','--data',"`"$(Join-Path $dir 'Data')`"" -Wait -PassThru -NoNewWindow
+          Start-Sleep -Seconds 2
+          sc.exe query VISTORA 2>&1 | Out-Null
+          if ($LASTEXITCODE -eq 0) { throw 'H.4: service still exists after remove' }
+          Write-Host 'PASS H.4 service removed cleanly before uninstall'
+          Start-Process -FilePath (Join-Path $dir 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
+          Write-Host 'PASS H.5 uninstall after service removal is clean'
           exit 0
