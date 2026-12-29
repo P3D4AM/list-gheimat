@@ -641,12 +641,26 @@ func serviceInstall(m *mgr.Mgr, root string) error {
         return nil
 }
 
+/* waitUntilStoppable — در پنجرهٔ START_PENDING سرویس دستور Stop را نمی‌پذیرد
+   (NOT_STOPPABLE). چند لحظه صبر می‌کنیم تا وضعیت به RUNNING برسد؛ این پنجره
+   پس از Start طبیعی است و نباید حذف/توقف را با خطا رد کند. */
+func waitUntilStoppable(s *mgr.Service) {
+        deadline := time.Now().Add(6 * time.Second)
+        for time.Now().Before(deadline) {
+                if st, err := s.Query(); err == nil && st.State != svc.StartPending {
+                        return
+                }
+                time.Sleep(200 * time.Millisecond)
+        }
+}
+
 func serviceRemove(m *mgr.Mgr) error {
         s, err := m.OpenService(svcName)
         if err != nil {
                 return nil /* نصب نبود — حذفِ هیچ، موفق است */
         }
         defer s.Close()
+        waitUntilStoppable(s)
         if st, err := s.Query(); err == nil && st.State != svc.Stopped {
                 if _, err := s.Control(svc.Stop); err != nil {
                         /* (۳.۰.۱) خطای توقف را نباید بلعید: بدون آن، هلپر ۲۵ ثانیه
@@ -689,6 +703,7 @@ func serviceStop(m *mgr.Mgr) error {
                 return fmt.Errorf("سرویس نصب نیست")
         }
         defer s.Close()
+        waitUntilStoppable(s)
         if _, err := s.Control(svc.Stop); err != nil {
                 return err
         }

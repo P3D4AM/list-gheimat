@@ -83,8 +83,29 @@ func (s *lgService) Execute(args []string, req <-chan svc.ChangeRequest, status 
         exitCh := make(chan int, 1)
         go func() { exitCh <- runServerCore(s.app, s.root, s.portFlag, stopCh) }()
 
-        /* فرصت کوتاه برای بالا آمدن شنود؛ اگر هسته فوراً شکست بخورد خودش اعلام می‌کند */
-        time.Sleep(1500 * time.Millisecond)
+        /* (۳.۰.۱) RUNNING را فقط پس از «واقعاً آماده‌شدن» Listener اعلام کن.
+           پیش‌تر یک خواب ثابت ۱٫۵ ثانیه‌ای داشتیم؛ در فاصلهٔ میان بالا آمدن
+           شنود و اعلام RUNNING، سرویس در SCM «START_PENDING / NOT_STOPPABLE»
+           می‌ماند و توقف/حذف فوری (تست، حذف‌کننده، ادمین) با خطای
+           «سرویس اکنون دستور توقف را نمی‌پذیرد» رد می‌شد. اکنون تا ۳۰ ثانیه
+           روی healthAlive می‌پاییم؛ اگر هسته پیش از آماده‌شدن خارج شود، همان
+           کد را گزارش می‌کنیم. */
+        readyDeadline := time.Now().Add(30 * time.Second)
+        for time.Now().Before(readyDeadline) {
+                select {
+                case code := <-exitCh:
+                        status <- svc.Status{State: svc.Stopped}
+                        if s.elog != nil {
+                                _ = s.elog.Error(4, fmt.Sprintf("سرور پیش از آماده‌شدن با کد %d خارج شد", code))
+                        }
+                        return false, uint32(code)
+                default:
+                }
+                if healthAlive(s.root) {
+                        break
+                }
+                time.Sleep(100 * time.Millisecond)
+        }
         status <- svc.Status{State: svc.Running, Accepts: accepts}
 
         for {
