@@ -1,14 +1,12 @@
-// servermode.go — حالت اجرای Server / Network (بخش ۳ مأموریت)
+// servermode.go — هستهٔ اجرای سرور (Server-Only، ۳.۰)
 //
-// سه حالت عملیاتی:
+// مدل اجرا:
 //
-//      Portable   → Data کنار EXE، بدون شبکه، بدون ورود (رفتار همیشگی)
-//      Installer  → همان موتور با --data صریح + install.marker
-//      Server     → اجرای Headless بدون ترِی/مرورگر؛ شنود روی آدرس قابل تنظیم؛
-//                   ورود اجباری همهٔ کاربران؛ SQLite فقط روی دیسک محلی سرور.
+//      سرویس ویندوز (SCM) → شکل استقرار استاندارد؛ چرخهٔ عمر را SCM هدایت می‌کند
+//      سرور کنسولی        → اجرای مستقیم EXE (بدون پرچم یا با --server)؛ مناسب عیب‌یابی
 //
 // اصل امنیتی: پیش‌فرض listen=127.0.0.1 — انتشار روی شبکه فقط با «انتخاب آگاهانهٔ
-// مدیر کل» (networkEnabled=true) انجام می‌شود؛ API مدیریتی/قفل روی Loopback می‌ماند.
+// مدیر» (networkEnabled=true از Wizard/پنل) انجام می‌شود؛ API مدیریتی/قفل روی Loopback می‌ماند.
 package main
 
 import (
@@ -221,6 +219,7 @@ func runServerCore(app *App, root string, portFlag int, extraStop <-chan struct{
         app.ServerMode = true
         app.Server = cfg
         app.loginLimiter = newLoginLimiter()
+        app.apiLimiter = newAPILimiter()
         if portFlag > 0 {
                 cfg.Port = portFlag
         }
@@ -292,19 +291,6 @@ func runServerCore(app *App, root string, portFlag int, extraStop <-chan struct{
         app.Logf("== VISTORA Server %s | data=%s | listen=%s (%s) | tls=%v",
                 EngineVersion, root, cfg.bindAddr(), mode, cfg.TLSEnabled())
         fmt.Printf("READY {\"port\":%d,\"mode\":\"server\",\"tls\":%v}\n", app.Port, cfg.TLSEnabled())
-
-        /* (مأموریت GUI ۲.۳) حالت Server-GUI: ترِی + بازکردن خودکار مرورگر.
-           در اولین راه‌اندازی (setupPending) مرورگر مستقیم روی Wizard باز می‌شود. */
-        if app.ServerGUI {
-                target := fmt.Sprintf("http://127.0.0.1:%d/", app.Port)
-                if n, _ := store.countActiveSuperAdmins(); n == 0 {
-                        target = fmt.Sprintf("http://127.0.0.1:%d/#wizard", app.Port)
-                }
-                startServerTray(app, target)
-                if !app.noBrowserFlag && !autostartBootFlag {
-                        openBrowser(target, app.logg)
-                }
-        }
 
         /* پاک‌سازی دوره‌ای نشست‌های منقضی + بازبینی Idle (بخش ۴.۴) */
         go app.sessionJanitor()
@@ -380,17 +366,7 @@ func runServerCore(app *App, root string, portFlag int, extraStop <-chan struct{
         return exitCode
 }
 
-/* startServerTray — ترِی حالت سرور: باز کردن داشبورد / خروج تمیز از سرور */
-func startServerTray(app *App, dashboardURL string) {
-        startTray(
-                func() string { return dashboardURL },
-                func() { openBrowser(dashboardURL, app.logg) },
-                func() {
-                        app.markShutdownRequested()
-                        app.requestExit()
-                },
-                app.logg)
-}
+/* startServerTray — حذف‌شده در ۳.۰ (معماری Server-Only؛ سرویس/کنسول جایگزین ترِی است) */
 
 func (a *App) sessionJanitor() {
         tick := time.NewTicker(10 * time.Minute)

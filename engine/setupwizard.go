@@ -49,8 +49,15 @@ func (a *App) handleSetupStatus(w http.ResponseWriter, r *http.Request) {
         sa, _ := a.Store.countActiveSuperAdmins()
         _ = r.ParseForm()
 
-        /* سلامت دیتابیس + قابلیت نوشتن — همان چیزی که گام ۳ Wizard می‌خواهد */
+        /* سلامت دیتابیس + قابلیت نوشتن — همان چیزی که گام سلامت Wizard می‌خواهد */
         dbOk, dbErr := a.dataHealthReport()
+
+        /* (۳.۰) فضای دیسکِ مسیر Data + وضعیت سرویس ویندوز + نسخهٔ اسکیما —
+           برای گام‌های «محل داده‌ها»، «راه‌اندازی» و «پایان» Wizard */
+        disk := map[string]interface{}{"free": int64(-1), "total": int64(-1), "ok": false}
+        if du, derr := diskUsage(a.Root); derr == nil {
+                disk = map[string]interface{}{"free": du.Free, "total": du.Total, "ok": true}
+        }
 
         out := map[string]interface{}{
                 "setupPending":   sa == 0,
@@ -58,7 +65,13 @@ func (a *App) handleSetupStatus(w http.ResponseWriter, r *http.Request) {
                 "dataDir":       a.Root,
                 "dbOk":          dbOk,
                 "dbError":       dbErr,
+                "disk":          disk,
+                "schemaVersion": a.Store.SchemaVersion(),
+                "service":       serviceStatusInfo(),
+                "firewall":      firewallStatusForPort(a.Port),
+                "runMode":       a.runMode(),
                 "version":       EngineVersion,
+                "appVersion":    AppVersion,
                 "port":          a.Server.Port,
                 "listen":        a.Server.Listen,
                 "networkEnabled": a.Server.Enabled,
@@ -66,6 +79,19 @@ func (a *App) handleSetupStatus(w http.ResponseWriter, r *http.Request) {
                 "os":            runtime.GOOS,
         }
         writeJSON(w, 200, out)
+}
+
+/* firewallStatusForPort — وضعیت قاعدهٔ فایروال برای پورت (بدون خطای خام) */
+func firewallStatusForPort(port int) map[string]interface{} {
+        fw, fwErr := firewallRuleStatus(port)
+        out := map[string]interface{}{}
+        if fw != nil {
+                out = fw
+        }
+        if fwErr != "" {
+                out["note"] = fwErr
+        }
+        return out
 }
 
 /* POST /api/setup/token — تولید توکن یک‌بارمصرف داخل فرآیند گرافیکی (بخش ۲.۴)
@@ -177,7 +203,7 @@ func (a *App) handleSetupDataFolder(w http.ResponseWriter, r *http.Request) {
                 "ok": true, "restart": true, "dataDir": abs,
                 "writable": true, "dbOk": true, "dbError": "",
         })
-        a.requestRestartWithRoot(abs)
+        a.triggerRestartDetached(abs)
 }
 
 /* ---------- ابزار ---------- */
@@ -190,22 +216,22 @@ func sameFilePath(a, b string) bool {
 }
 
 func equalFold(a, b string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := 0; i < len(a); i++ {
-		ca, cb := a[i], b[i]
-		if 'A' <= ca && ca <= 'Z' {
-			ca += 32
-		}
-		if 'A' <= cb && cb <= 'Z' {
-			cb += 32
-		}
-		if ca != cb {
-			return false
-		}
-	}
-	return true
+        if len(a) != len(b) {
+                return false
+        }
+        for i := 0; i < len(a); i++ {
+                ca, cb := a[i], b[i]
+                if 'A' <= ca && ca <= 'Z' {
+                        ca += 32
+                }
+                if 'A' <= cb && cb <= 'Z' {
+                        cb += 32
+                }
+                if ca != cb {
+                        return false
+                }
+        }
+        return true
 }
 
 func fileExists(p string) bool {

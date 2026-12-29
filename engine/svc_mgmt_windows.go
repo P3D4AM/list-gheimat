@@ -870,30 +870,6 @@ func privateRanges() []string {
         return []string{"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"}
 }
 
-/* ---------- Autostart سرور (کلید Run) ---------- */
-
-/*
-setServerAutostart — اجرای خودکار «حالت سرور» با ورود به ویندوز.
-(سرویس ویندوز خودش با Boot بالا می‌آید؛ این مسیر برای حالت Server-GUI است.)
-*/
-func setServerAutostart(enable bool, root string) error {
-        return setAutostartArgs(enable, `--server-gui`, root)
-}
-
-func autostartStatus(root string) (bool, string, bool) {
-        on, err := getAutostart()
-        if err != nil || !on {
-                return false, "", true
-        }
-        /* حالت از مقدار کلید خوانده می‌شود (server-gui یا موتور عادی) */
-        v := autostartValue()
-        mode := "run-key"
-        if strings.Contains(v, "--server-gui") || strings.Contains(v, "--server") {
-                mode = "run-key-server"
-        }
-        return true, mode, true
-}
-
 /* spawnDetachedProcess — اجرای فرایند مستقل از والد (بازاجرای سرور) */
 func spawnDetachedProcess(exe string, args ...string) error {
         cmd := exec.Command(exe, args...)

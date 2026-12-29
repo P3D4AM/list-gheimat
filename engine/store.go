@@ -330,6 +330,18 @@ var migrations = []migration{
                         PRIMARY KEY (user_id, key)
                 )`,
         }},
+        /* v7 — (۳.۰ Server-Only) پاک‌سازی مجوزهای حالت Local حذف‌شده:
+           data.portable.view / engine.autostart / server.activation دیگر
+           مفهومی ندارند؛ از کاتالوگ و همهٔ grants حذف می‌شوند تا ماتریس
+           تمیز بماند. حذف فقط «کلیدهای منسوخ» است و به مجوزهای دیگر دست نمی‌زند. */
+        {version: 7, name: "server-only-perms", sql: []string{
+                `DELETE FROM role_permissions WHERE permission IN
+                        ('data.portable.view','engine.autostart','server.activation')`,
+                `DELETE FROM user_permission_overrides WHERE permission IN
+                        ('data.portable.view','engine.autostart','server.activation')`,
+                `DELETE FROM permissions WHERE key IN
+                        ('data.portable.view','engine.autostart','server.activation')`,
+        }},
 }
 
 func (s *Store) migrate(lg *log.Logger) error {

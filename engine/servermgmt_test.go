@@ -318,14 +318,14 @@ func TestAdminServerStatusExtras(t *testing.T) {
         }
         for _, k := range []string{
                 "localIPs", "activeSessions", "restartNeeded", "lastStartupError",
-                "service", "autostart", "mode", "transportWarning", "clientUrls",
+                "service", "mode", "transportWarning", "clientUrls",
         } {
                 if _, ok := m[k]; !ok {
                         t.Fatalf("فیلد %s در وضعیت سرور نیست", k)
                 }
         }
-        if m["mode"] != "server" {
-                t.Fatalf("حالت اجرا: %v", m["mode"])
+        if m["mode"] != "console" {
+                t.Fatalf("حالت اجرا (غیر از سرویس) باید console باشد: %v", m["mode"])
         }
         if m["restartNeeded"] != false {
                 t.Fatalf("بدون تغییر، نباید restart لازم باشد: %v", m["restartNeeded"])

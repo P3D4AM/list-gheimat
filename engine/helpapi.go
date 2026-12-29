@@ -109,20 +109,6 @@ func filterHelpCatalog(u *SessionUser) (*helpCatalog, error) {
 	return out, nil
 }
 
-/* handleHelpCatalogLocal — حالت Local/پرتابل: مالک دستگاه همه را می‌بیند */
-func (a *App) handleHelpCatalogLocal(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		http.Error(w, "method", http.StatusMethodNotAllowed)
-		return
-	}
-	c, err := loadHelpCatalog()
-	if err != nil {
-		writeErr(w, 500, "کاتالوگ راهنما بارگذاری نشد")
-		return
-	}
-	writeJSON(w, 200, c)
-}
-
 /* handleHelpCatalogServer — حالت Server: احراز هویت + فیلتر مجوز */
 func (a *App) handleHelpCatalogServer(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {

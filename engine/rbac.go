@@ -92,9 +92,7 @@ var permissionCatalog = []permDef{
         {"settings.output.update", "تغییر واحد پول و عنوان سند", "settings"},
         {"data.demo.view", "مشاهدهٔ وضعیت داده‌های نمونه", "data"},
         {"data.demo.manage", "بارگذاری دادهٔ نمونه / شروع از صفر", "data"},
-        {"data.portable.view", "مشاهدهٔ کارت داده‌های پرتابل", "data"},
-        {"engine.autostart", "تغییر اجرای خودکار با ویندوز", "engine"},
-        {"server.activation", "فعال‌سازی حالت سرور (از حالت تک‌کاربره)", "server"},
+
 }
 
 /* ---------- نقش‌های سیستمی (بخش ۵.۱) ---------- */
@@ -129,8 +127,7 @@ var defaultAdminPerms = []string{
         "exports.pdf", "exports.png", "exports.zip", "exports.excel", "exports.pptx", "exports.print",
         "company.view", "company.update",
         "settings.output.view", "settings.output.update",
-        "data.demo.view", "data.demo.manage", "data.portable.view",
-        "engine.autostart", "server.activation",
+        "data.demo.view", "data.demo.manage",
         "backup.view", "backup.create", "backup.download",
         "users.view", "users.create", "users.update", "users.disable", "users.reset",
         "server.status",
@@ -142,7 +139,7 @@ var defaultUserPerms = []string{
         "pricelists.preview", "pricelists.publish",
         "exports.pdf", "exports.png", "exports.excel", "exports.print",
         "company.view",
-        "settings.output.view", "data.demo.view", "data.portable.view",
+        "settings.output.view", "data.demo.view",
 }
 
 /* seedDefaultRolePerms: مجوزهای پیش‌فرض نقش‌های سیستمی

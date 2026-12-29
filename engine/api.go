@@ -445,14 +445,17 @@ func (a *App) handleMigrate(w http.ResponseWriter, r *http.Request) {
         migratedLayers, migrationReport := extractLegacyLayers(raw)
         _ = migrationReport
         /* پشتیبان موقت: snapshot خامِ دقیقاً همان چیزی که مرورگر فرستاد،
-           قبل از هر تغییری در Data — برای بازگشت اضطراری. */
+           قبل از هر تغییری در Data — برای بازگشت اضطراری.
+           (۳.۰ مأموریت فاز ۸) شکستِ نوشتن پشتیبان = توقف مهاجرت؛ داده‌ای
+           بدون پشتیبانِ قابل‌بازگشت جابه‌جا نمی‌شود. */
         snapName := "pre-migration-" + time.Now().UTC().Format("20060102-150405") + ".json"
         snapPath := filepath.Join(a.Root, "backups", snapName)
         if werr := os.WriteFile(snapPath, body, 0o644); werr != nil {
-                a.Logf("هشدار: پشتیبان موقت مهاجرت نوشته نشد: %v", werr)
-        } else {
-                a.Logf("پشتیبان موقت مهاجرت: %s", snapName)
+                a.Logf("مهاجرت متوقف شد: پشتیبان موقت نوشته نشد: %v", werr)
+                writeErr(w, 500, "نوشتن پشتیبان پیش از مهاجرت ناموفق؛ مهاجرت انجام نشد.\n"+werr.Error())
+                return
         }
+        a.Logf("پشتیبان موقت مهاجرت: %s", snapName)
         res, rev, err := a.Store.SaveStateAtomic(&st, rep, map[string]string{
                 "migration_done":       "1",
                 "migration_fingerprint": fingerprint,
@@ -594,52 +597,6 @@ func (a *App) handleShutdown(w http.ResponseWriter, r *http.Request) {
                 time.Sleep(300 * time.Millisecond) /* تا پاسخ کامل ارسال شود */
                 a.requestExit()
         }()
-}
-
-/* ---------- /api/prefs — تنظیمات موتور: اجرای خودکار با ویندوز (بخش ۴) ---------- */
-func (a *App) handlePrefs(w http.ResponseWriter, r *http.Request) {
-        switch r.Method {
-        case http.MethodGet:
-                en, err := getAutostart()
-                writeJSON(w, http.StatusOK, map[string]interface{}{
-                        "autostart":          en && err == nil,
-                        "autostartSupported": autostartSupported(),
-                        "engineVersion":      EngineVersion,
-                        "appVersion":         AppVersion,
-                        "port":               a.Port,
-                        "restarts":           a.restarts,
-                        "uptimeSec":          int(time.Since(a.startedAt).Seconds()),
-                        "uiConnected":        a.uiConnected(),
-                })
-        case http.MethodPut:
-                if a.ServerMode {
-                        /* اجرای خودکار با ویندوز فقط برای نسخهٔ محلی معنا دارد (بخش ۱۳.۴) */
-                        writeErr(w, http.StatusForbidden, "اجرای خودکار ویندوز در حالت سرور کاربرد ندارد.")
-                        return
-                }
-                body, err := io.ReadAll(io.LimitReader(r.Body, 4096))
-                if err != nil {
-                        writeErr(w, 400, "خواندن بدنه ناموفق")
-                        return
-                }
-                var payload struct {
-                        Autostart *bool `json:"autostart"`
-                }
-                if err := json.Unmarshal(body, &payload); err != nil || payload.Autostart == nil {
-                        writeErr(w, 400, "فیلد autostart لازم است")
-                        return
-                }
-                /* مسیر مرجع همین نمونه صریحاً در کلید Run ثبت می‌شود (بخش ۲ مأموریت) */
-                if err := setAutostart(*payload.Autostart, a.Root); err != nil {
-                        a.Logf("اجرای خودکار: خطا %v", err)
-                        writeErr(w, 400, err.Error())
-                        return
-                }
-                a.Logf("اجرای خودکار با ویندوز: %v", *payload.Autostart)
-                writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "autostart": *payload.Autostart})
-        default:
-                http.Error(w, "method", http.StatusMethodNotAllowed)
-        }
 }
 
 /* ---------- /api/files/orphans و /api/files/prune ---------- */

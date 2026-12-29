@@ -51,12 +51,56 @@ func (a *App) requestRestart() {
         time.AfterFunc(250*time.Millisecond, a.requestExit)
 }
 
+/*
+triggerRestartDetached — (۳.۰) Restart واقعی در هر دو شکل اجرا:
+
+  - زیر سرویس ویندوز: Restart توسط SCM (helper بدون UAC) و خروج تمیز؛
+  - حالت کنسولی: نمونهٔ جدید مستقل (reexec) با مسیر/پورت (احتمالاً تازه) و
+    --wait-parent، سپس خروج تمیز این نمونه. اگر spawn ناموفق باشد، سرور
+    برای بررسی دستی بالا می‌ماند (خروج بی‌جانشین ممنوع).
+
+newRoot خالی = همان مسیر فعلی (تغییر تنظیمات شبکه)؛ غیرخالی = مسیر دادهٔ تازه (Wizard گام ۲).
+*/
+func (a *App) triggerRestartDetached(newRoot string) {
+        if isWindowsService() {
+                if err := scheduleServiceRestart(a.Root); err != nil {
+                        a.Logf("زمان‌بندی Restart سرویس ناموفق — سرور بالا می‌ماند: %v", err)
+                        return
+                }
+                a.markShutdownRequested()
+                time.AfterFunc(400*time.Millisecond, a.requestExit)
+                return
+        }
+        args := []string{"--server"}
+        root := newRoot
+        if root == "" {
+                root = a.Root
+        }
+        if root != "" {
+                args = append(args, "--data", root)
+        }
+        if a.Server != nil && a.Server.Port > 0 {
+                args = append(args, "--server-port", fmt.Sprintf("%d", a.Server.Port))
+        }
+        args = append(args, "--wait-parent", fmt.Sprintf("%d", os.Getpid()))
+        if err := reexecServerSelf(args); err != nil {
+                a.Logf("اجرای نمونهٔ جدید ناموفق — سرور برای بررسی دستی بالا می‌ماند: %v", err)
+                return
+        }
+        a.requestRestart()
+}
+
 /* jsonDecode — رمزگشایی JSON مشترک */
 func jsonDecode(b []byte, v interface{}) error {
         if len(b) == 0 {
                 return fmt.Errorf("بدنهٔ خالی")
         }
         return json.Unmarshal(b, v)
+}
+
+/* jsonUnmarshalStrict — alias برای خوانایی */
+func jsonUnmarshalStrict(b []byte, v interface{}) error {
+        return jsonDecode(b, v)
 }
 
 func restartPending() (bool, string) {
@@ -76,14 +120,9 @@ func clearRestart() {
         restartMu.Unlock()
 }
 
-/* serverSelfArgs — آرگومان‌های بازاجرای خود سرور (مسیر/پورت/حالت حفظ می‌شود) */
+/* serverSelfArgs — آرگومان‌های بازاجرای خود سرور (مسیر/پورت حفظ می‌شود) */
 func (a *App) serverSelfArgs() []string {
-        args := []string{}
-        if a.ServerGUI {
-                args = append(args, "--server-gui")
-        } else {
-                args = append(args, "--server")
-        }
+        args := []string{"--server"}
         if a.Root != "" {
                 args = append(args, "--data", a.Root)
         }
@@ -92,9 +131,6 @@ func (a *App) serverSelfArgs() []string {
         }
         /* فرزند تا آزادشدن قفل Data توسط والد صبر می‌کند (مسابقهٔ قفل) */
         args = append(args, "--wait-parent", fmt.Sprintf("%d", os.Getpid()))
-        if a.noBrowserFlag {
-                args = append(args, "--no-browser")
-        }
         return args
 }
 
@@ -321,53 +357,6 @@ func describeCIDR(s string) map[string]interface{} {
         }
 }
 
-/* ---------- Autostart ---------- */
-
-func (a *App) handleAdminAutostart(w http.ResponseWriter, r *http.Request) {
-        switch r.Method {
-        case http.MethodGet:
-                a.requirePerm("server.status", func(w http.ResponseWriter, r *http.Request, u *SessionUser) {
-                        enabled, mode, supported := autostartStatus(a.Root)
-                        writeJSON(w, 200, map[string]interface{}{
-                                "enabled": enabled, "mode": mode, "supported": supported,
-                        })
-                }).ServeHTTP(w, r)
-        case http.MethodPut:
-                a.requirePerm("network.manage", func(w http.ResponseWriter, r *http.Request, u *SessionUser) {
-                        body, _ := readBody(r, 4096)
-                        var p struct {
-                                Enabled *bool  `json:"enabled"`
-                                Mode    string `json:"mode"`
-                        }
-                        if jsonUnmarshalStrict(body, &p) != nil {
-                                writeErr(w, 400, "درخواست نامعتبر")
-                                return
-                        }
-                        if p.Enabled == nil {
-                                writeErr(w, 400, "مقدار enabled لازم است.")
-                                return
-                        }
-                        ip, _ := clientMeta(r)
-                        if err := setServerAutostart(*p.Enabled, a.Root); err != nil {
-                                a.Store.audit(u.ID, u.Username, "server.autostart", "server", "", ip, "failed", err.Error())
-                                writeErr(w, 500, "تغییر اجرای خودکار ناموفق:\n"+err.Error())
-                                return
-                        }
-                        a.Store.audit(u.ID, u.Username, "server.autostart", "server", "", ip, "ok",
-                                fmt.Sprintf("enabled=%v", *p.Enabled))
-                        enabled, mode, _ := autostartStatus(a.Root)
-                        writeJSON(w, 200, map[string]interface{}{"ok": true, "enabled": enabled, "mode": mode})
-                }).ServeHTTP(w, r)
-        default:
-                http.Error(w, "method", http.StatusMethodNotAllowed)
-        }
-}
-
-/* jsonUnmarshalStrict — alias برای خوانایی */
-func jsonUnmarshalStrict(b []byte, v interface{}) error {
-        return jsonDecode(b, v)
-}
-
 /* ---------- سرویس ویندوز (نصب/حذف/...) از UI ---------- */
 
 /*
@@ -463,60 +452,6 @@ func (a *App) handleAdminServiceOpResult(w http.ResponseWriter, r *http.Request)
         }).ServeHTTP(w, r)
 }
 
-/* ---------- POST /api/admin/server/switch-local (فاز ۳ VISTORA §۷) ----------
-
-بازگشت به حالت تک‌کاربره از داخل UI سرور: نمونهٔ جدید با حالت عادی (ناظر+موتور)
-اجرا و مرورگر خودکار باز می‌شود؛ سپس سرور تمیز خاموش می‌شود. داده‌ها همان Data
-مشترک‌اند — هیچ کپی/دیتابیس دومی ساخته نمی‌شود.
-*/
-/* ---------- (2.1.4 §۱.۴) گارد عملیات تغییر حالت — فقط یک چرخه در هر عمر فرایند ---------- */
-
-/* markModeSwitchRequested — true یعنی «اولین درخواست»؛ false یعنی از قبل در جریان است. */
-func (a *App) markModeSwitchRequested() bool {
-        return atomic.CompareAndSwapInt32(&a.modeSwitchRequested, 0, 1)
-}
-
-func (a *App) clearModeSwitchRequested() {
-        atomic.StoreInt32(&a.modeSwitchRequested, 0)
-}
-
-func (a *App) handleAdminSwitchLocal(w http.ResponseWriter, r *http.Request) {
-        if r.Method != http.MethodPost {
-                http.Error(w, "method", http.StatusMethodNotAllowed)
-                return
-        }
-        a.requirePerm("network.manage", func(w http.ResponseWriter, r *http.Request, u *SessionUser) {
-                if isWindowsService() {
-                        writeErr(w, 400, "این عملیات در حالت سرویس ویندوز معنا ندارد.\n"+
-                                "ابتدا سرویس را متوقف کنید و برنامه را مستقیم اجرا کنید.")
-                        return
-                }
-                /* (2.1.4 §۱.۴) ضد درخواست تکراری: دومین POST → 409 (بدون spawn دوم) */
-                if !a.markModeSwitchRequested() {
-                        ip, _ := clientMeta(r)
-                        a.Store.audit(u.ID, u.Username, "server.switch-local", "server", "", ip, "denied",
-                                "عملیات تغییر حالت از قبل در جریان است")
-                        writeErr(w, http.StatusConflict, "عملیات تغییر حالت از قبل در جریان است؛ چند لحظه صبر کنید.")
-                        return
-                }
-                ip, _ := clientMeta(r)
-                /* نمونهٔ جدید: همان EXE با حالت عادی (ناظر Local)؛ ناظرِ جدید ابتدا مرگ کامل
-                   والد را صبر می‌کند (2.1.4 — رفع باگ reuse سرورِ در حال خروج) و بعد موتور
-                   Local را روی پورت پایدار اجرا می‌کند. */
-                args := []string{"--data", a.Root, "--wait-parent", fmt.Sprintf("%d", os.Getpid())}
-                if err := reexecServerSelf(args); err != nil {
-                        a.clearModeSwitchRequested()
-                        a.Store.audit(u.ID, u.Username, "server.switch-local", "server", "", ip, "failed", err.Error())
-                        writeErr(w, 500, "اجرای نمونهٔ جدید تک‌کاربره ناموفق:\n"+err.Error())
-                        return
-                }
-                a.Store.audit(u.ID, u.Username, "server.switch-local", "server", "", ip, "ok", "")
-                writeJSON(w, 200, map[string]interface{}{"ok": true, "via": "re-exec"})
-                a.markShutdownRequested()
-                time.AfterFunc(250*time.Millisecond, a.requestExit)
-        }).ServeHTTP(w, r)
-}
-
 /* ---------- POST /api/admin/network/firewall (فاز ۳ VISTORA §۸ + 2.1.0) ----------
 
 افزودن/حذف قاعدهٔ فایروال ویندوز — همان ماشین حالت Elevated:
@@ -596,11 +531,9 @@ func (a *App) serverStatusExtras() map[string]interface{} {
         extras["restartNeeded"] = restartNeeded
         /* آخرین خطای راه‌اندازی (اگر فایل STARTUP-ERROR موجود باشد) */
         extras["lastStartupError"] = readStartupErrorFile(a.Root)
-        /* سرویس ویندوز + اجرای خودکار + فایروال */
+        /* سرویس ویندوز + فایروال */
         svc := serviceStatusInfo()
         extras["service"] = svc
-        en, mode, supported := autostartStatus(a.Root)
-        extras["autostart"] = map[string]interface{}{"enabled": en, "mode": mode, "supported": supported}
         fw, fwErr := firewallRuleStatus(a.Port)
         extras["firewall"] = fw
         if fwErr != "" {
@@ -621,10 +554,8 @@ func (a *App) runMode() string {
         switch {
         case isWindowsService():
                 return "service"
-        case a.ServerGUI:
-                return "server-gui"
         default:
-                return "server"
+                return "console"
         }
 }
 

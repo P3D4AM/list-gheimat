@@ -1,11 +1,12 @@
-// server.go — مالتی‌پلکسر HTTP + میان‌افزار امنیتی موتور محلی
+// server.go — مالتی‌پلکسر HTTP + میان‌افزار امنیتی سرور (Server-Only، ۳.۰)
 //
 // لایه‌های دفاعی:
-//  1. فقط Loopback (127.0.0.1) — در main.go تضمین می‌شود
-//  2. بررسی Host → جلوگیری از DNS-rebinding (دامنهٔ بیرونی به 127.0.0.1 حل نشود)
-//  3. بررسی Origin برای همهٔ تغییردهنده‌ها (PUT/POST/DELETE) → جلوگیری از CSRF از صفحات محلی دیگر
+//  1. شنود بر اساس server.json (پیش‌فرض فقط Loopback) + دیوار IP (clientAllowed)
+//  2. بررسی Host → جلوگیری از DNS-rebinding
+//  3. بررسی Origin برای همهٔ تغییردهنده‌ها (PUT/POST/DELETE) → جلوگیری از CSRF از صفحات دیگر
 //  4. هدرهای امنیتی (nosniff، ضدقاب‌گذاری، CSP سندباکس برای فایل‌ها)
 //  5. بازیابی از panic (سرویس هرگز کرش نکند)
+//  6. (۳.۰) محدودسازی نرخ درخواست per-IP روی APIها (به‌جز Loopback)
 package main
 
 import (
@@ -18,43 +19,11 @@ import (
         "path/filepath"
         "strconv"
         "strings"
-        "sync/atomic"
         "time"
 )
 
 func (a *App) buildHandler() http.Handler {
-        if a.ServerMode {
-                return a.buildServerHandler()
-        }
-        mux := http.NewServeMux()
-
-        mux.HandleFunc("/", a.handleUI)
-        mux.HandleFunc("/api/health", a.handleHealth)
-        mux.HandleFunc("/api/state", a.handleState)
-        mux.HandleFunc("/api/heartbeat", a.handleHeartbeat)
-        mux.HandleFunc("/api/shutdown", a.handleShutdown)
-        mux.HandleFunc("/api/prefs", a.handlePrefs)
-        mux.HandleFunc("/api/migration/status", a.handleMigrationStatus)
-        mux.HandleFunc("/api/migrate", a.handleMigrate)
-        mux.HandleFunc("/api/export/json", a.handleExportJSON)
-        mux.HandleFunc("/api/backup", a.handleBackup)
-        mux.HandleFunc("/api/backups/", a.handleBackupsList) // GET /api/backups و GET /api/backups/<name>
-        mux.HandleFunc("/api/restore", a.handleRestore)
-        mux.HandleFunc("/api/files/orphans", a.handleOrphans)
-        mux.HandleFunc("/api/files/prune", a.handlePrune)
-        mux.HandleFunc("/files/", a.handleServeFile)
-        /* فاز ۳ VISTORA (§۷/§۸): فعال‌سازی حالت سرور از داخل UI — فقط Loopback */
-        mux.HandleFunc("/api/local/server-mode", a.handleLocalServerModeStatus)
-        mux.HandleFunc("/api/local/activate-server", a.handleLocalActivateServer)
-        /* (2.1.1 فاز ۳) مرکز راهنما — حالت Local: مالک دستگاه همه را می‌بیند */
-        mux.HandleFunc("/api/help/catalog", a.handleHelpCatalogLocal)
-        /* (مأموریت 2.1.3 §۲) لایهٔ اشتراکی تنظیمات تم + ترجیحات UI (§۳) —
-           همان منطق هر دو حالت؛ در حالت محلی کاربر نمادین local است */
-        mux.HandleFunc("/api/theme-settings", a.handleThemeSettingsIndex)
-        mux.HandleFunc("/api/theme-settings/", a.handleThemeSettingsItem)
-        mux.HandleFunc("/api/ui-prefs", a.handleUiPrefs)
-
-        return a.secure(mux)
+        return a.buildServerHandler()
 }
 
 /* ---------- حالت Server: مسیرهای عمومی + میان‌افزار احراز هویت/مجوز ---------- */
@@ -77,7 +46,6 @@ func (a *App) buildServerHandler() http.Handler {
         /* محافظت‌شده — همهٔ داده‌ها و مدیریت (بخش ۸.۱) */
         authed := http.NewServeMux()
         authed.HandleFunc("/api/state", a.handleState)
-        authed.HandleFunc("/api/prefs", a.handlePrefs)
         authed.HandleFunc("/api/migration/status", a.permGate("products.view", a.handleMigrationStatus))
         authed.HandleFunc("/api/migrate", a.permGate("products.import", a.handleMigrate))
         authed.HandleFunc("/api/export/json", a.permGate("products.export", a.handleExportJSON))
@@ -87,13 +55,7 @@ func (a *App) buildServerHandler() http.Handler {
         authed.HandleFunc("/api/files/orphans", a.permGate("products.view", a.handleOrphans))
         authed.HandleFunc("/api/files/prune", a.permGate("products.images", a.handlePrune))
         authed.HandleFunc("/api/shutdown", a.handleShutdown)
-        authed.HandleFunc("/api/heartbeat", a.handleHeartbeat)
         authed.HandleFunc("/files/", a.handleServeFile)
-        /* (2.1.4 §۱.۵) مسیرهای حالت Local روی سرور هم پاسخ «تفکیک‌شده» می‌دهند:
-           UI کهنه/دو پنجره/درخواست تکراری به‌جای 404 خام، 409/وضعیت صادقانه می‌گیرد.
-           Middleware احراز هویت دست‌نخورده (بی‌نشست 401). */
-        authed.HandleFunc("/api/local/activate-server", a.handleLocalActivateServerOnServer)
-        authed.HandleFunc("/api/local/server-mode", a.handleLocalServerModeOnServer)
         /* پنل مدیریت (بخش ۶) — تغییردهنده‌ها زیر Maintenance Lock (مأموریت ۷.۵) */
         authed.HandleFunc("/api/admin/users", a.adminMutationGate(a.handleAdminUsers))
         authed.HandleFunc("/api/admin/users/", a.adminMutationGate(a.handleAdminUserItem))
@@ -116,8 +78,6 @@ func (a *App) buildServerHandler() http.Handler {
         /* (مأموریت GUI ۲.۱–۲.۳) مدیریت چرخهٔ حیات و شبکه از UI */
         authed.HandleFunc("/api/admin/server/restart", a.adminMutationGate(a.handleAdminServerRestart))
         authed.HandleFunc("/api/admin/server/stop", a.adminMutationGate(a.handleAdminServerStop))
-        authed.HandleFunc("/api/admin/server/switch-local", a.adminMutationGate(a.handleAdminSwitchLocal))
-        authed.HandleFunc("/api/admin/server/autostart", a.adminMutationGate(a.handleAdminAutostart))
         authed.HandleFunc("/api/admin/server/service", a.adminMutationGate(a.handleAdminServiceOp))
         authed.HandleFunc("/api/admin/server/service-op", a.handleAdminServiceOpResult)
         authed.HandleFunc("/api/admin/network/interfaces", a.handleNetworkInterfaces)
@@ -133,10 +93,15 @@ func (a *App) buildServerHandler() http.Handler {
         authed.HandleFunc("/api/admin/whatsapp/jobs/", a.adminMutationGate(a.handleWAJobItem))
         authed.HandleFunc("/api/admin/whatsapp/payload", a.adminMutationGate(a.handleWAPayload))
         authed.HandleFunc("/api/admin/whatsapp/log", a.handleWALog)
-        /* (مأموریت GUI ۲.۴) Wizard راه‌اندازی اولیه */
+        /* (مأموریت GUI ۲.۴ + ۳.۰ Wizard) راه‌اندازی اولیه — عمومی اما گیت‌دار:
+           status همیشه؛ token/data-folder/network فقط Loopback و فقط پیش از مدیرکل */
         mux.HandleFunc("/api/setup/status", a.handleSetupStatus)
         mux.HandleFunc("/api/setup/token", a.handleSetupToken)
         mux.HandleFunc("/api/setup/data-folder", a.handleSetupDataFolder)
+        mux.HandleFunc("/api/setup/network/interfaces", a.handleSetupNetworkInterfaces)
+        mux.HandleFunc("/api/setup/network", a.handleSetupNetworkApply)
+        mux.HandleFunc("/api/setup/network/firewall", a.handleSetupNetworkFirewall)
+        mux.HandleFunc("/api/setup/network/firewall/result", a.handleSetupNetworkFirewallResult)
 
         mux.Handle("/api/", a.authz(authed))
         mux.Handle("/files/", a.authz(authed))
@@ -217,35 +182,31 @@ func (a *App) requirePerm(perm string, next func(w http.ResponseWriter, r *http.
 
 func (a *App) allowedHost(host string) bool {
         host = strings.ToLower(host)
-        h, port, err := splitHostPort(host)
+        _, _, err := splitHostPort(host)
         if err != nil {
                 return false
         }
-        if a.ServerMode {
-                /* حالت سرور: میزبان‌های مجاز = Loopback + IPهای همین ماشین (فقط اگر شبکه روشن است)
-                   + نام عمومی/میزبان‌های پیکربندی‌شده. جلوگیری از DNS-rebinding (بخش ۸.۲) */
-                if h == "localhost" || h == "127.0.0.1" || h == "::1" {
-                        return true
-                }
-                if a.Server.PublicHost != "" && h == strings.ToLower(a.Server.PublicHost) {
-                        return true
-                }
-                for _, allow := range a.Server.AllowedHosts {
-                        if h == strings.ToLower(allow) {
-                                return true
-                        }
-                }
-                if a.Server.Enabled {
-                        return a.isLocalIP(h)
-                }
-                return false /* شبکه خاموش → فقط Loopback */
-        }
-        ok := h == "127.0.0.1" || h == "localhost" || h == "[::1]"
-        if a.Port > 0 && port == strconv.Itoa(a.Port) && ok {
+        h, _, _ := splitHostPort(host)
+        /* میزبان‌های مجاز = Loopback + IPهای همین ماشین (فقط اگر شبکه روشن است)
+           + نام عمومی/میزبان‌های پیکربندی‌شده. جلوگیری از DNS-rebinding (بخش ۸.۲) */
+        if h == "localhost" || h == "127.0.0.1" || h == "::1" {
                 return true
         }
-        // پورت در URL نباشد (پورت پیش‌فرض ۸۰) — فقط در حالت تست با پورت صریح رخ می‌دهد
-        return ok && port == ""
+        if a.Server == nil {
+                return false /* پیکربندی آماده نیست */
+        }
+        if a.Server.PublicHost != "" && h == strings.ToLower(a.Server.PublicHost) {
+                return true
+        }
+        for _, allow := range a.Server.AllowedHosts {
+                if h == strings.ToLower(allow) {
+                        return true
+                }
+        }
+        if a.Server.Enabled {
+                return a.isLocalIP(h)
+        }
+        return false /* شبکه خاموش → فقط Loopback */
 }
 
 /* آیا h یکی از IPهای همین ماشین است؟ (شنود روی 0.0.0.0 → هر Interface) */
@@ -308,6 +269,17 @@ func (a *App) secure(next http.Handler) http.Handler {
                         return
                 }
 
+                /* (۳.۰) محدودسازی نرخ عمومی per-IP — فقط درخواست‌های API و فقط
+                   از IPهای غیر-Loopback (ادمین محلی و تست‌ها معاف‌اند) */
+                if a.apiLimiter != nil && strings.HasPrefix(r.URL.Path, "/api/") && !loopbackRequest(r) {
+                        if !a.apiLimiter.allow(clientIP(r), time.Now()) {
+                                w.Header().Set("Retry-After", "10")
+                                writeErr(w, http.StatusTooManyRequests,
+                                        "تعداد درخواست‌ها بیش از حد مجاز است؛ چند لحظه دیگر دوباره تلاش کنید.")
+                                return
+                        }
+                }
+
                 /* ۲) Origin برای تغییردهنده‌ها اجباری و هم‌مبدأ */
                 if r.Method != http.MethodGet && r.Method != http.MethodHead {
                         origin := r.Header.Get("Origin")
@@ -339,31 +311,23 @@ func (a *App) secure(next http.Handler) http.Handler {
 
 func (a *App) sameOrigin(origin string) bool {
         origin = strings.ToLower(origin)
-        if a.ServerMode {
-                /* مبدأ مجاز = میزبان‌های مجاز حالت سرور با پورت درست (بخش ۸.۲) */
-                u, err := url.Parse(origin)
-                if err != nil || u.Host == "" {
-                        return false
-                }
-                if !a.allowedHost(u.Host) {
-                        return false
-                }
-                p := u.Port()
-                if p == "" {
-                        if u.Scheme == "https" {
-                                p = "443"
-                        } else {
-                                p = "80"
-                        }
-                }
-                return p == strconv.Itoa(a.Port)
+        /* مبدأ مجاز = میزبان‌های مجاز با پورت درست (بخش ۸.۲) */
+        u, err := url.Parse(origin)
+        if err != nil || u.Host == "" {
+                return false
         }
-        for _, host := range []string{"127.0.0.1", "localhost", "[::1]", "::1"} {
-                if origin == fmt.Sprintf("http://%s", host) || origin == fmt.Sprintf("http://%s:%d", strings.Trim(host, "[]"), a.Port) {
-                        return true
+        if !a.allowedHost(u.Host) {
+                return false
+        }
+        p := u.Port()
+        if p == "" {
+                if u.Scheme == "https" {
+                        p = "443"
+                } else {
+                        p = "80"
                 }
         }
-        return false
+        return p == strconv.Itoa(a.Port)
 }
 
 /* ---------- هندلرها ---------- */
@@ -385,6 +349,8 @@ func (a *App) handleHealth(w http.ResponseWriter, r *http.Request) {
         }
         base := map[string]interface{}{
                 "ok":            true,
+                "mode":          "server",
+                "loginRequired": true,
                 "engineVersion": EngineVersion,
                 "appVersion":    AppVersion,
                 "apiVersion":    APIVersion,
@@ -392,50 +358,26 @@ func (a *App) handleHealth(w http.ResponseWriter, r *http.Request) {
                 "port":          a.Port,
                 "startedAt":     a.startedAt.Format(time.RFC3339),
                 "uptimeSec":     int(time.Since(a.startedAt).Seconds()),
-                "restarts":      a.restarts,
+                "runMode":       a.runMode(),
         }
-        if a.ServerMode {
-                /* سرور: وضعیت عمومی بدون دادهٔ حساس؛ شمارش‌ها فقط برای کاربر واردشده */
-                base["mode"] = "server"
-                base["loginRequired"] = true
+        if a.Server != nil {
                 base["networkEnabled"] = a.Server.Enabled && a.Server.Listen != "127.0.0.1"
                 base["tls"] = a.Server.TLSEnabled()
-                sa, _ := a.Store.countActiveSuperAdmins()
-                base["setupPending"] = sa == 0
-                if u, err := a.sessionUser(r); err == nil {
-                        c, _ := a.Store.Counts()
-                        base["counts"] = c
-                        base["user"] = u.Username
-                        /* (مأموریت ۳.۴) Revision برای تشخیص تغییرات دیگران —
-                           نه فقط تعداد رکوردها (تغییر قیمت/توضیحات هم دیده شود) */
-                        base["revision"] = a.stateRevision()
-                        /* (مأموریت 2.1.3 §۶) نسخهٔ کلی لایهٔ اشتراکی تنظیمات تم —
-                           تغییر آن در نبض = همگام‌سازی خودکار کلاینت‌های دیگر */
-                        base["themeSettingsVersion"] = a.Store.themeSettingsVersion()
-                }
-        } else {
+        }
+        sa, _ := a.Store.countActiveSuperAdmins()
+        base["setupPending"] = sa == 0
+        if u, err := a.sessionUser(r); err == nil {
                 c, _ := a.Store.Counts()
                 base["counts"] = c
-                base["mode"] = "engine"
-                base["dataDir"] = a.Root
-                base["uiConnected"] = a.uiConnected()
-                /* (مأموریت 2.1.3 §۶) همان نسخهٔ کلی در حالت محلی — دو تب مرورگرِ
-                   همان کاربر هم تغییرات لایه را خودکار می‌گیرند */
+                base["user"] = u.Username
+                /* (مأموریت ۳.۴) Revision برای تشخیص تغییرات دیگران —
+                   نه فقط تعداد رکوردها (تغییر قیمت/توضیحات هم دیده شود) */
+                base["revision"] = a.stateRevision()
+                /* (مأموریت 2.1.3 §۶) نسخهٔ کلی لایهٔ اشتراکی تنظیمات تم —
+                   تغییر آن در نبض = همگام‌سازی خودکار کلاینت‌های دیگر */
                 base["themeSettingsVersion"] = a.Store.themeSettingsVersion()
         }
         writeJSON(w, http.StatusOK, base)
-}
-
-var heartbeatCount int64
-
-func (a *App) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
-        if r.Method != http.MethodPost {
-                http.Error(w, "method", http.StatusMethodNotAllowed)
-                return
-        }
-        a.beat()
-        atomic.AddInt64(&heartbeatCount, 1)
-        w.WriteHeader(http.StatusNoContent)
 }
 
 /* ---------- پاسخ JSON ---------- */

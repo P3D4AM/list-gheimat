@@ -94,9 +94,9 @@ func sampleState(nProducts int) *State {
 
 func TestDBCreateAndMigrations(t *testing.T) {
         s, root := newTestStore(t)
-        /* (2.1.3) اسکیما v6 = لایهٔ اشتراکی تنظیمات تم + تاریخچه + ترجیحات UI */
-        if s.SchemaVersion() != 6 {
-                t.Fatalf("نسخهٔ اسکیما باید ۶ باشد؛ هست %d", s.SchemaVersion())
+        /* (۳.۰) اسکیما v7 = پاک‌سازی مجوزهای حالت Local حذف‌شده (Server-Only) */
+        if s.SchemaVersion() != 7 {
+                t.Fatalf("نسخهٔ اسکیما باید ۷ باشد؛ هست %d", s.SchemaVersion())
         }
         var v6Tables int
         if err := s.db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type='table'
@@ -141,7 +141,7 @@ func TestDBCreateAndMigrations(t *testing.T) {
                 t.Fatalf("بازکردن مجدد: %v", err)
         }
         defer s2.Close()
-        if s2.SchemaVersion() != 6 {
+        if s2.SchemaVersion() != 7 {
                 t.Fatalf("بازکردن مجدد نسخه را خراب کرد: %d", s2.SchemaVersion())
         }
 }
@@ -961,23 +961,58 @@ func TestExportJSONInlinesImages(t *testing.T) {
 
 /* ---------- ۷) سرور: امنیت و API ---------- */
 
+/*
+newTestApp — (۳.۰) هارنس سرور مونتاژ‌شده برای تست‌های منطق داده.
+
+اپ کامل سروری ساخته می‌شود (همان buildHandler واقعی) + مدیر کل آزمایشی؛
+و «کوکی نشست معتبر» در لایهٔ تست به همهٔ درخواست‌ها تزریق می‌شود تا تست‌های
+منطق (state/تم/مهاجرت) بدون درگیری با جریان ورود، مسیرهای واقعی را بسننجند.
+امنیتِ خودِ احراز هویت در server_test.go با نشست واقعی آزموده می‌شود.
+*/
 func newTestApp(t *testing.T) (*App, *httptest.Server) {
         s, root := newTestStore(t)
-        app := &App{Store: s, Root: root, shutdown: make(chan struct{})}
-        app.Port = 0 // در httptest ست می‌شود
-        srv := httptest.NewServer(app.buildHandler())
-        t.Cleanup(srv.Close)
-        /* پورت واقعی سرور تست */
-        host := srv.Listener.Addr().String()
-        var port int
-        fmt.Sscanf(host, "127.0.0.1:%d", &port)
-        app.Port = port
+        if err := s.seedDefaultRolePerms(); err != nil {
+                t.Fatal(err)
+        }
+        cfg := defaultServerConfig()
+        app := &App{Store: s, Root: root, shutdown: make(chan struct{}),
+                ServerMode: true, Server: cfg, loginLimiter: newLoginLimiter(), apiLimiter: newAPILimiter()}
         app.logg = testLogger
+
+        /* مدیر کل آزمایشی + نشست تزریقی */
+        hash, err := hashPasswordArgon2id("test-password-12345")
+        if err != nil {
+                t.Fatal(err)
+        }
+        uid := newID()
+        now := time.Now().UTC().Format(time.RFC3339)
+        if _, err := s.db.Exec(`INSERT INTO users(id,username,display_name,password_hash,role_id,
+                is_active,must_change_password,created_at,updated_at,created_by) VALUES(?,?,?,?,?,1,0,?,?,'test')`,
+                uid, "tester", "tester", hash, roleSuperAdmin, now, now); err != nil {
+                t.Fatal(err)
+        }
+        raw, stok := newSessionToken()
+        if _, err := s.db.Exec(`INSERT INTO sessions(id,user_id,token_hash,created_at,last_seen_at,expires_at,ip,user_agent)
+                VALUES(?,?,?,?,?,?,?,?)`,
+                newID(), uid, stok, now, now, time.Now().UTC().Add(24*time.Hour).Format(time.RFC3339), "127.0.0.1", "test"); err != nil {
+                t.Fatal(err)
+        }
+
+        inner := app.buildHandler()
+        srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+                r.AddCookie(&http.Cookie{Name: sessionCookie, Value: raw})
+                inner.ServeHTTP(w, r)
+        }))
+        t.Cleanup(srv.Close)
+        var port int
+        fmt.Sscanf(srv.Listener.Addr().String(), "127.0.0.1:%d", &port)
+        app.Port = port
+        cfg.Port = port
         return app, srv
 }
 
-func TestServerHealthAndHeartbeat(t *testing.T) {
-        app, srv := newTestApp(t)
+func TestServerHealth(t *testing.T) {
+        _, srv := newTestApp(t)
         /* health بدون Origin (GET) */
         resp, err := http.Get(srv.URL + "/api/health")
         if err != nil {
@@ -986,13 +1021,16 @@ func TestServerHealthAndHeartbeat(t *testing.T) {
         var h map[string]interface{}
         json.NewDecoder(resp.Body).Decode(&h)
         resp.Body.Close()
-        if h["ok"] != true || h["mode"] != "engine" {
+        if h["ok"] != true || h["mode"] != "server" {
                 t.Fatalf("health: %v", h)
         }
         if h["schemaVersion"].(float64) < 1 {
                 t.Fatal("schemaVersion غایب")
         }
-        /* heartbeat */
+        if h["setupPending"] != false {
+                t.Fatalf("پس از ساخت مدیرکل setupPending باید false باشد: %v", h)
+        }
+        /* (۳.۰) مسیر نبض حذف شده است → 404 (نه 405/204) */
         req, _ := http.NewRequest("POST", srv.URL+"/api/heartbeat", nil)
         req.Header.Set("Origin", srv.URL)
         hr, err := http.DefaultClient.Do(req)
@@ -1000,11 +1038,8 @@ func TestServerHealthAndHeartbeat(t *testing.T) {
                 t.Fatal(err)
         }
         hr.Body.Close()
-        if hr.StatusCode != 204 {
-                t.Fatalf("heartbeat: %d", hr.StatusCode)
-        }
-        if _, started := app.beatStatus(); !started {
-                t.Fatal("نبض ثبت نشد")
+        if hr.StatusCode != http.StatusNotFound {
+                t.Fatalf("heartbeat در ۳.۰ باید ۴۰۴ باشد: %d", hr.StatusCode)
         }
 }
 

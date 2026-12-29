@@ -29,8 +29,7 @@ func TestPermMatrixCatalogKeys(t *testing.T) {
         for _, key := range []string{
                 "tabs.company", "tabs.categories", "tabs.products", "tabs.preview", "tabs.admin",
                 "settings.output.view", "settings.output.update",
-                "data.demo.view", "data.demo.manage", "data.portable.view",
-                "engine.autostart", "server.activation",
+                "data.demo.view", "data.demo.manage",
         } {
                 if !must[key] {
                         t.Fatalf("مجوز %s باید در کاتالوگ باشد", key)
@@ -38,7 +37,7 @@ func TestPermMatrixCatalogKeys(t *testing.T) {
         }
         /* کلیدهای تازه پس از بازکردن Store در جدول permissions هم هستند (FK) */
         s, _ := newTestStore(t)
-        for _, key := range []string{"tabs.company", "data.demo.manage", "server.activation"} {
+        for _, key := range []string{"tabs.company", "data.demo.manage", "network.manage"} {
                 var n int
                 if err := s.db.QueryRow("SELECT COUNT(*) FROM permissions WHERE key=?", key).Scan(&n); err != nil || n != 1 {
                         t.Fatalf("permissions(%s): n=%d err=%v", key, n, err)
@@ -94,7 +93,6 @@ func TestPermMatrixMigrationFromV210(t *testing.T) {
                 {"products.update", "data.demo.manage"},
                 {"company.view", "tabs.company"},
                 {"company.view", "settings.output.view"},
-                {"company.view", "data.portable.view"},
         } {
                 if !has(custom, c.nu) {
                         t.Fatalf("نقش سفارشی با %s باید %s بگیرد", c.old, c.nu)
@@ -112,7 +110,7 @@ func TestPermMatrixMigrationFromV210(t *testing.T) {
                 t.Fatal("حذف عمدیِ مجوز در 2.1.0 نباید با ارتقا بازگردد")
         }
         /* نقش کاربر (دارندهٔ company.view) رفتار خود را حفظ می‌کند: تب شرکت + ردیف‌ها */
-        for _, p := range []string{"tabs.company", "tabs.products", "data.demo.view", "data.portable.view", "settings.output.view"} {
+        for _, p := range []string{"tabs.company", "tabs.products", "data.demo.view", "settings.output.view"} {
                 if !has(roleUser, p) {
                         t.Fatalf("نقش کاربر باید برای حفظ رفتار 2.1.0 مجوز %s بگیرد", p)
                 }
@@ -360,4 +358,19 @@ func TestDemoSeedRequiresManagePerm(t *testing.T) {
                 t.Fatalf("demoDismissed نباید مجوز بخواهد؛ %d", r.StatusCode)
         }
         _ = out3
+}
+
+/* (۳.۰) مجوزهای منسوخ حالت Local در اسکیمای v7 حذف می‌شوند */
+func TestServerOnlyPermsPurged(t *testing.T) {
+        s, _ := newTestStore(t)
+        for _, key := range []string{"data.portable.view", "engine.autostart", "server.activation"} {
+                var n int
+                if err := s.db.QueryRow("SELECT COUNT(*) FROM permissions WHERE key=?", key).Scan(&n); err != nil || n != 0 {
+                        t.Fatalf("permissions(%s) باید در ۳.۰ حذف شده باشد: n=%d", key, n)
+                }
+                var g int
+                if err := s.db.QueryRow("SELECT COUNT(*) FROM role_permissions WHERE permission=?", key).Scan(&g); err != nil || g != 0 {
+                        t.Fatalf("role_permissions(%s) باید خالی باشد: n=%d", key, g)
+                }
+        }
 }

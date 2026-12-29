@@ -46,17 +46,6 @@ func firewallRuleStatus(port int) (map[string]interface{}, string) {
                 "بررسی فایروال ویندوز فقط در خود ویندوز ممکن است (netsh)."
 }
 
-func setServerAutostart(enable bool, root string) error {
-        if !enable {
-                return nil /* چیزی برای خاموش‌کردن نیست */
-        }
-        return fmt.Errorf("اجرای خودکار با ورود به ویندوز (کلید Run) فقط در ویندوز پشتیبانی می‌شود؛ در لینوکس از systemd استفاده کنید.")
-}
-
-func autostartStatus(root string) (bool, string, bool) {
-        return false, "", false
-}
-
 /* spawnDetachedProcess — setsid: نمونهٔ جدید مستقل از والد بالا می‌آید */
 func spawnDetachedProcess(exe string, args ...string) error {
         cmd := exec.Command(exe, args...)
