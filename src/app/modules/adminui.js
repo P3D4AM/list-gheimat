@@ -297,7 +297,6 @@ var LG_ADMIN = (function () {
 
   function lifecycleHTML(s) {
     var svc = s.service || {};
-    var auto = s.autostart || {};
     var svcHTML;
     if (svc.supported === false) {
       svcHTML = '<div class="dim">سرویس ویندوز در این سیستم‌عامل پشتیبانی نمی‌شود (لینوکس: systemd — راهنمای استقرار).</div>';
@@ -325,12 +324,8 @@ var LG_ADMIN = (function () {
       '<div class="sn-actions">' +
       '<button class="btn btn-outline btn-sm" id="snRestart">' + icon('restore', 12) + ' راه‌اندازی مجدد سرور</button>' +
       '<button class="btn btn-danger btn-sm" id="snStop">' + icon('x', 12) + ' توقف سرور</button>' +
-      '<button class="btn btn-outline btn-sm" id="snSwitchLocal">' + icon('play', 12) + ' بازگشت به حالت تک‌کاربره</button>' +
       '</div>' +
-      '<div class="field"><label>اجرای خودکار سرور هنگام روشن‌شدن ویندوز (ورود کاربر فعلی)</label>' +
-      '<label class="switch"><input type="checkbox" id="snAutostart"' + (auto.enabled ? ' checked' : '') + '><span class="sl"></span></label>' +
-      '<span class="dim">' + (auto.supported === false ? 'فقط در ویندوز' : (auto.enabled ? 'فعال' : 'غیرفعال')) + '</span></div>' +
-      '<h4 class="sn-sub">سرویس ویندوز (اجرای دائمی بدون ورود کاربر)</h4>' +
+      '<h4 class="sn-sub">سرویس ویندوز (اجرای دائمی و خودکار با روشن‌شدن سرور)</h4>' +
       svcHTML +
       '<div id="snSvcOpBox"></div>' +
       '</div>';
@@ -501,7 +496,7 @@ var LG_ADMIN = (function () {
         refreshServerBox();
       }).catch(function (e) {
         busy(saveBtn, false);
-        errToast(e.message || 'ذخیره ناموفق');
+        errToast(e);
       });
     });
 
@@ -539,32 +534,6 @@ var LG_ADMIN = (function () {
               '<p style="margin:0">برای روشن‌کردن دوباره، فایل اجرایی VISTORA را روی رایانهٔ سرور باز کنید یا سرویس ویندوز را شروع کنید.</p></div>';
           }).catch(function (e) { errToast(e); });
         });
-    });
-
-    /* (فاز ۳ VISTORA §۷) بازگشت به حالت تک‌کاربره از داخل UI سرور */
-    var switchBtn = document.getElementById('snSwitchLocal');
-    if (switchBtn) switchBtn.addEventListener('click', function () {
-      confirmDlg('بازگشت به حالت تک‌کاربره',
-        'سرور خاموش و همین برنامه با حالت تک‌کاربره (Local) دوباره اجرا می‌شود.<br><br>' +
-        '• داده‌ها همان‌اند و دست‌نخورده می‌مانند — نه کپی و نه دیتابیس دومی ساخته نمی‌شود<br>' +
-        '• کاربران دیگر شبکه تا فعال‌سازی مجدد سرور، دسترسی نخواهند داشت<br>' +
-        '• پس از چند ثانیه، صفحهٔ جدید برنامه خودکار باز می‌شود',
-        'بازگشت به حالت تک‌کاربره', true, function () {
-          api('POST', 'api/admin/server/switch-local').then(function () {
-            document.body.innerHTML = '<div dir="rtl" style="font-family:Vazirmatn,Tahoma,sans-serif;max-width:520px;margin:80px auto;padding:26px;border:1px solid #bfdbfe;border-radius:14px;background:#eff6ff;color:#1e3a8a;line-height:2.2;font-size:14px;text-align:center">' +
-              '<h2 style="font-size:17px;margin:0 0 10px">در حال بازگشت به حالت تک‌کاربره…</h2>' +
-              '<p style="margin:0">سرور در حال خاموشی تمیز است؛ برنامه با حالت Local دوباره اجرا و مرورگر خودکار باز می‌شود.</p></div>';
-          }).catch(function (e) { errToast(e); });
-        });
-    });
-
-    /* اجرای خودکار */
-    var autoChk = document.getElementById('snAutostart');
-    if (autoChk) autoChk.addEventListener('change', function () {
-      api('PUT', 'api/admin/server/autostart', { enabled: autoChk.checked }).then(function (rj) {
-        okToast(autoChk.checked ? 'اجرای خودکار با ورود به ویندوز فعال شد.' : 'اجرای خودکار غیرفعال شد.');
-        refreshServerBox();
-      }).catch(function (e) { errToast(e); });
     });
 
     /* سرویس ویندوز — دکمه‌های عملیات (شامل set-startup از فیلد نوع شروع؛ 2.1.0 فاز ۲) */
@@ -605,7 +574,7 @@ var LG_ADMIN = (function () {
     }).catch(function (e) { errToast(e); });
   }
 
-  function serviceAction(action, btn) {
+  function serviceAction(action, btn, outEl) {
     var labels = {
       install: 'نصب سرویس ویندوز', remove: 'حذف سرویس ویندوز',
       start: 'شروع سرویس', stop: 'توقف سرویس', repair: 'بازیابی سرویس',
@@ -628,7 +597,7 @@ var LG_ADMIN = (function () {
         ? 'سرویس VISTORA به‌عنوان سرویس واقعی ویندوز (SCM) نصب می‌شود و با روشن‌شدن رایانه، بدون ورود کاربر اجرا می‌شود.<br>پنجرهٔ تأیید مدیر ویندوز (UAC) باز می‌شود — فقط همین عملیات دسترسی مدیر می‌خواهد.'
         : 'این عملیات روی سرویس ویندوز انجام می‌شود و پنجرهٔ تأیید مدیر (UAC) باز می‌شود.',
       'انجام', action === 'remove', function () {
-        var out = document.getElementById('snSvcOpBox');
+        var out = outEl || document.getElementById('snSvcOpBox');
         out.innerHTML = '<div class="dim pad8">در حال ثبت درخواست…</div>';
         api('POST', 'api/admin/server/service', body).then(function (rj) {
           pollElevOp(rj && rj.requestId, labels[action] || action, out);
@@ -775,16 +744,26 @@ var LG_ADMIN = (function () {
   }
 
   /* ==================================================================
-   * Wizard راه‌اندازی اولیه (بخش ۲.۴)
+   * (۳.۰) Wizard راه‌اندازی اولیهٔ سرور — هفت گام
+   *
+   * ۱ معرفی  ۲ محل داده‌ها  ۳ شبکه  ۴ فایروال  ۵ مدیر کل  ۶ راه‌اندازی  ۷ پایان
+   *
+   * اصول (مأموریت ۳.۰ فاز ۴ و ۵):
+   *  - همهٔ فراخوانی‌ها صاحب .catch با پیام فارسی تفکیک‌شده (U.httpErrText)
+   *    هستند؛ هیچ خطایی به «Failed to fetch» خام ختم نمی‌شود.
+   *  - هیچ عملیاتی فقط با «موفقیت ارسال درخواست» اعلام موفق نمی‌شود؛ ملاک،
+   *    تأیید سلامت پس از بازگشت سرور است (wzRestartCycle).
+   *  - گام‌های شبکه/فایروال از نقاط پایانی setup-scoped (فقط Loopback و فقط
+   *    پیش از مدیر کل) استفاده می‌کنند؛ گام‌های ۶/۷ با نشست مدیر کل.
+   *  - پس از تغییر پورت، ادامهٔ Wizard روی مبدأ جدید با wz-resume در hash.
    * ================================================================== */
 
-  var WZ = { data: null, token: '', step: 0 };
+  var WZ = { data: null, token: '', step: 0, net: null, credentials: null };
 
   function maybeWizard() {
-    /* شرط: حالت سرور + راه‌اندازی ناتمام (بدون مدیر کل) */
+    /* شرط: راه‌اندازی ناتمام (بدون مدیر کل) — Server-Only */
     var S = window.LGStore;
-    if (!S || !S.serverMode) return Promise.resolve(false);
-    if (!(S.engineInfo && S.engineInfo.setupPending)) return Promise.resolve(false);
+    if (!(S && S.engineInfo && S.engineInfo.setupPending)) return Promise.resolve(false);
     return runWizard();
   }
 
@@ -793,9 +772,21 @@ var LG_ADMIN = (function () {
       if (!s.setupPending) return false;
       WZ.data = s;
       renderWizardShell();
-      renderStep(1);
+      /* ادامهٔ Wizard پس از تغییر پورت: #wz-resume=<step> */
+      var m = /wz-resume=([a-z]+)/.exec(location.hash || '');
+      var resume = m ? m[1] : '';
+      if (resume === 'firewall') {
+        api('GET', 'api/setup/network/interfaces').then(function (rj) {
+          WZ.net = rj || {};
+          renderStep(4);
+        }).catch(function (e) { errToast(e); renderStep(3); });
+      } else if (resume === 'superadmin') {
+        renderStep(5);
+      } else {
+        renderStep(1);
+      }
       return true;
-    }).catch(function () { return false; });
+    }).catch(function (e) { errToast(e); return false; });
   }
 
   function renderWizardShell() {
@@ -808,7 +799,7 @@ var LG_ADMIN = (function () {
       '<div class="modal wz-modal">' +
       '<div class="wz-head"><div class="wz-logo">' + icon('shield', 20) + '</div>' +
       '<div><h3 class="m-title">راه‌اندازی سرور ویستورا</h3>' +
-      '<div class="dim">تنها چند گام تا آماده‌شدن سرور برای شبکهٔ محلی شما</div></div></div>' +
+      '<div class="dim">این رایانه میزبان مرکزی اطلاعات شما خواهد بود</div></div></div>' +
       '<div class="wz-steps" id="wzSteps"></div>' +
       '<div class="modal-body wz-body" id="wzBody"></div>' +
       '<div class="modal-foot" id="wzFoot"></div>' +
@@ -817,8 +808,7 @@ var LG_ADMIN = (function () {
   }
 
   var WZ_STEPS = [
-    'تشخیص وضعیت', 'پوشهٔ داده‌ها', 'بررسی سلامت', 'حساب مدیر کل',
-    'شبکه و پورت', 'نشانی کلاینت‌ها', 'بررسی نهایی', 'پایان',
+    'معرفی', 'محل داده‌ها', 'شبکه', 'فایروال', 'مدیر کل', 'راه‌اندازی', 'پایان',
   ];
 
   function renderSteps(n) {
@@ -846,47 +836,77 @@ var LG_ADMIN = (function () {
     wzBody('<div class="wz-loading"><span class="spin"></span> ' + esc(msg || 'در حال بررسی…') + '</div>');
     wzFoot('');
   }
+  function wzErr(msg, e) {
+    /* پیام خطای فارسی و تفکیک‌شده — هیچ «Failed to fetch» خام نمایش داده نمی‌شود */
+    var txt = (window.U && U.httpErrText) ? U.httpErrText(e) : ((e && e.message) ? e.message : 'خطای نامشخص');
+    return '<div class="notice err">' + esc(txt) + (msg ? '<br>' + esc(msg) : '') + '</div>';
+  }
+  function faBytes(n) {
+    if (typeof n !== 'number' || n < 0) return '—';
+    if (n >= 1073741824) return faNum((n / 1073741824).toFixed(1)) + ' گیگابایت';
+    if (n >= 1048576) return faNum((n / 1048576).toFixed(0)) + ' مگابایت';
+    return faNum(n) + ' بایت';
+  }
 
-  /* گام ۱: تشخیص وضعیت اولیه */
   function renderStep(n) {
     renderSteps(n);
-    if (n === 1) {
-      wzLoading('در حال بررسی وضعیت اولیهٔ سرور…');
-      api('GET', 'api/setup/status').then(function (s) {
-        WZ.data = s;
-        wzBody('<div class="wz-intro">' +
-          '<h4>به راه‌اندازی سرور خوش آمدید</h4>' +
-          '<div class="srv-grid">' +
-          srvCell('نسخه', esc(s.version)) +
-          srvCell('وضعیت راه‌اندازی', s.setupPending ? '<span class="pill off">ناتمام — نیاز به مدیر کل</span>' : '<span class="pill ok">آماده</span>') +
-          srvCell('پوشهٔ داده‌ها', '<code dir="ltr" style="font-size:11px">' + esc(s.dataDir) + '</code>') +
-          srvCell('سلامت دیتابیس', s.dbOk ? '<span class="pill ok">سالم</span>' : '<span class="pill off">ناسالم</span>') +
-          '</div>' +
-          '<div class="dim">' + (s.dbOk
-            ? 'همه‌چیز برای شروع آماده است. با دکمهٔ «ادامه» پوشهٔ داده‌ها را بررسی یا تغییر دهید.'
-            : 'دیتابیس وضعیت خوبی ندارد: ' + esc(s.dbError || '')) + '</div>' +
-          '</div>');
-        wzFoot('<button class="btn btn-ghost" data-wz="cancel">انصراف</button>' +
-          '<button class="btn btn-primary" data-wz="next">ادامه</button>');
-      });
-    }
+    if (n === 1) renderStep1();
     if (n === 2) renderStep2();
     if (n === 3) renderStep3();
     if (n === 4) renderStep4();
     if (n === 5) renderStep5();
     if (n === 6) renderStep6();
     if (n === 7) renderStep7();
-    if (n === 8) renderStep8();
   }
 
-  /* گام ۲: انتخاب پوشهٔ Data */
+  /* ---------- گام ۱: معرفی سرور ---------- */
+  function renderStep1() {
+    wzLoading('در حال بررسی وضعیت اولیهٔ سرور…');
+    api('GET', 'api/setup/status').then(function (s) {
+      WZ.data = s;
+      wzBody('<div class="wz-intro">' +
+        '<h4>VISTORA Server — استودیوی محصول و کاتالوگ</h4>' +
+        '<p class="dim" style="line-height:2.1">این رایانه، <b>میزبان مرکزی</b> ویستورا خواهد بود: برنامه یک بار همین‌جا نصب می‌شود، ' +
+        'همهٔ داده‌ها (محصولات، عکس‌ها، اسناد و پشتیبان‌ها) روی همین رایانه نگه داشته می‌شوند و ' +
+        'همهٔ کاربران — از جمله کاربرِ خودِ همین رایانه — از طریق مرورگر و با نشانی سرور (مثل <span dir="ltr">http://192.168.1.100:47700</span>) وارد می‌شوند.' +
+        'کلاینت‌ها به هیچ نصبی نیاز ندارند.</p>' +
+        '<div class="srv-grid">' +
+        srvCell('نسخهٔ برنامه', esc(s.version)) +
+        srvCell('نسخهٔ Engine', esc(s.appVersion)) +
+        srvCell('وضعیت راه‌اندازی', s.setupPending ? '<span class="pill off">ناتمام — نیاز به مدیر کل</span>' : '<span class="pill ok">آماده</span>') +
+        srvCell('پوشهٔ داده‌ها', '<code dir="ltr" style="font-size:11px">' + esc(s.dataDir) + '</code>') +
+        srvCell('سلامت دیتابیس', s.dbOk ? '<span class="pill ok">سالم</span>' : '<span class="pill off">ناسالم</span>') +
+        srvCell('حالت اجرا', esc(s.runMode === 'service' ? 'سرویس ویندوز' : 'سرور کنسولی')) +
+        '</div>' +
+        (s.dbOk ? '' : '<div class="notice err">' + esc(s.dbError || '') + '</div>') +
+        '</div>');
+      wzFoot('<button class="btn btn-ghost" data-wz="cancel">انصراف</button>' +
+        '<button class="btn btn-primary" data-wz="next"' + (s.dbOk ? '' : ' disabled') + '>ادامه</button>');
+    }).catch(function (e) {
+      wzBody(wzErr('بررسی وضعیت ناموفق بود.', e) +
+        '<div class="sn-actions"><button class="btn btn-outline btn-sm" data-wz="retry">تلاش دوباره</button></div>');
+    });
+  }
+
+  /* ---------- گام ۲: محل نگهداری داده‌ها ---------- */
   function renderStep2() {
-    var s = WZ.data;
-    wzBody('<h4>پوشهٔ داده‌ها</h4>' +
-      '<div class="field"><label>مسیر فعلی</label><code dir="ltr" style="font-size:12px">' + esc(s.dataDir) + '</code></div>' +
+    var s = WZ.data || {};
+    var disk = s.disk || {};
+    var diskCell = disk.ok
+      ? srvCell('فضای آزاد دیسک', '<span class="pill ' + (disk.free > 5368709120 ? 'ok' : 'off') + '">' + faBytes(disk.free) + '</span>' +
+        ' <span class="dim">از ' + faBytes(disk.total) + '</span>')
+      : srvCell('فضای آزاد دیسک', '<span class="dim">نامشخص</span>');
+    wzBody('<h4>محل نگهداری داده‌ها</h4>' +
+      '<div class="srv-grid">' +
+      srvCell('مسیر فعلی', '<code dir="ltr" style="font-size:11px">' + esc(s.dataDir) + '</code>') +
+      diskCell +
+      srvCell('سلامت دسترسی نوشتن', s.dbOk ? '<span class="pill ok">خواندن و نوشتن تأیید شد</span>' : '<span class="pill off">ناسالم</span>') +
+      '</div>' +
       '<div class="field"><label>تغییر مسیر (اختیاری)</label>' +
       '<input type="text" id="wzDataDir" dir="ltr" placeholder="' + esc(s.dataDir) + '">' +
-      '<div class="dim">تمام داده‌ها (محصولات، عکس‌ها، پشتیبان‌ها) در این پوشه نگه داشته می‌شوند. خالی بگذارید تا همین مسیر استفاده شود.</div></div>' +
+      '<div class="dim">تمام داده‌ها (محصولات، عکس‌ها، پشتیبان‌ها) در این پوشه نگه داشته می‌شوند. ' +
+      'خالی بگذارید تا همین مسیر استفاده شود. ساختار پوشه‌ها خودکار ساخته می‌شود و ' +
+      'نوشتن و خواندن مسیر پیش از تأیید بررسی می‌شود.</div></div>' +
       '<div id="wzDataMsg"></div>');
     wzFoot('<button class="btn btn-ghost" data-wz="back">بازگشت</button>' +
       '<button class="btn btn-primary" data-wz="applyData">بررسی و ادامه</button>');
@@ -911,7 +931,7 @@ var LG_ADMIN = (function () {
       } else { next(); }
     }).catch(function (e) {
       busy(btn, false);
-      msg.innerHTML = '<div class="notice err">' + esc(e.message) + '</div>';
+      msg.innerHTML = wzErr('تغییر مسیر انجام نشد.', e);
     });
   }
 
@@ -930,26 +950,203 @@ var LG_ADMIN = (function () {
     });
   }
 
-  /* گام ۳: بررسی دسترسی نوشتن و سلامت دیتابیس */
+  /* ---------- گام ۳: تنظیم شبکه ---------- */
   function renderStep3() {
-    wzLoading('در حال بررسی دسترسی نوشتن و سلامت دیتابیس…');
-    api('GET', 'api/setup/status').then(function (s) {
-      WZ.data = s;
-      wzBody('<h4>بررسی دسترسی و سلامت</h4>' +
-        '<div class="srv-grid">' +
-        srvCell('پوشهٔ داده‌ها', '<code dir="ltr" style="font-size:11px">' + esc(s.dataDir) + '</code>') +
-        srvCell('سلامت دیتابیس', s.dbOk ? '<span class="pill ok">سالم — آمادهٔ استفاده</span>' : '<span class="pill off">ناسالم</span>') +
-        '</div>' +
-        (s.dbOk ? '' : '<div class="notice err">' + esc(s.dbError || '') + '</div>'));
+    wzLoading('در حال بررسی کارت‌های شبکه…');
+    api('GET', 'api/setup/network/interfaces').then(function (rj) {
+      WZ.net = rj;
+      var ifaces = (rj.interfaces || []).filter(function (i) { return i.private; });
+      var cur = { enabled: rj.enabled, listen: rj.listen, port: rj.port };
+      wzBody('<h4>تنظیم شبکه و پورت</h4>' +
+        '<div class="sn-form">' +
+        '<div class="field"><label>اشتراک‌گذاری در شبکه (دسترسی رایانه‌های دیگر)</label>' +
+        '<label class="switch"><input type="checkbox" id="wzNet"' + (cur.enabled ? ' checked' : '') + '><span class="sl"></span></label>' +
+        '<div class="dim">اگر خاموش بماند، فقط از خودِ رایانهٔ سرور می‌توان به برنامه دسترسی داشت (بعداً از «مدیریت ← سرور و شبکه» روشن می‌شود).</div></div>' +
+        '<div class="field"><label>شنود روی</label><select id="wzListen">' +
+        '<option value="0.0.0.0"' + (cur.listen === '0.0.0.0' ? ' selected' : '') + '>تمام کارت‌های شبکهٔ مجاز (پیشنهادی)</option>' +
+        ifaces.map(function (i) { return '<option value="' + esc(i.ip) + '"' + (cur.listen === i.ip ? ' selected' : '') + '>' + esc(i.ip) + ' — کارت ' + esc(i.name) + '</option>'; }).join('') +
+        '</select>' +
+        '<div class="dim">IPهای خصوصی این رایانه خودکار شناسایی شدند؛ حالت «تمام کارت‌ها» برای LAN مناسب‌تر است.</div></div>' +
+        '<div class="field"><label>پورت</label><input type="number" id="wzPort" value="' + (cur.port || 47700) + '" min="1024" max="65535" style="width:130px" dir="ltr">' +
+        '<div class="dim">پیش‌فرض ۴۷۷۰۰ است. اشغال‌بودن پورت انتخابی پیش از اعمال بررسی می‌شود.</div></div>' +
+        '<div class="field"><label>محدودهٔ IP مجاز کلاینت‌ها (اختیاری — CIDR)</label>' +
+        '<input type="text" id="wzCidr" dir="ltr" placeholder="مثلاً 192.168.1.0/24 (خالی = همهٔ IPهای خصوصی)">' +
+        '<div class="dim" id="wzCidrHint"></div></div>' +
+        '<div class="notice warn" id="wzHttpWarn" style="display:none"></div>' +
+        '<div class="field"><label>نشانی نهایی دسترسی</label><div id="wzUrlPreview" class="client-url"></div></div>' +
+        '</div><div id="wzNetMsg"></div>');
       wzFoot('<button class="btn btn-ghost" data-wz="back">بازگشت</button>' +
-        '<button class="btn btn-primary" data-wz="next"' + (s.dbOk ? '' : ' disabled') + '>ادامه</button>');
+        '<button class="btn btn-primary" data-wz="applyNet">اعمال و ادامه</button>');
+
+      var firstIP = ifaces.length ? ifaces[0].ip : '192.168.1.100';
+      var updPreview = function () {
+        var enabled = document.getElementById('wzNet').checked;
+        var port = document.getElementById('wzPort').value || '47700';
+        var host = enabled ? firstIP : '127.0.0.1';
+        document.getElementById('wzUrlPreview').innerHTML =
+          '<code dir="ltr">http://' + esc(host) + ':' + esc(String(port)) + '/</code>' +
+          ' <button class="btn btn-outline btn-sm" data-copy="http://' + esc(host) + ':' + esc(String(port)) + '/">' + icon('save', 12) + ' کپی</button>';
+        var warn = document.getElementById('wzHttpWarn');
+        warn.style.display = enabled ? '' : 'none';
+        warn.innerHTML = 'ارتباط با <b>HTTP</b> رمزنگاری نمی‌شود؛ برای شبکهٔ محلی (LAN) مجاز است اما ' +
+          'برای انتشار روی اینترنت عمومی، لایهٔ حفاظتی (TLS/VPN) الزامی است.';
+      };
+      document.getElementById('wzNet').addEventListener('change', updPreview);
+      document.getElementById('wzPort').addEventListener('input', updPreview);
+      document.getElementById('wzCidr').addEventListener('input', function () {
+        var v = this.value.trim();
+        document.getElementById('wzCidrHint').textContent = v ? describeCidr(v) : 'خالی = همهٔ IPهای خصوصی شبکهٔ محلی';
+      });
+      updPreview();
+    }).catch(function (e) {
+      wzBody(wzErr('خواندن کارت‌های شبکه ناموفق بود.', e) +
+        '<div class="sn-actions"><button class="btn btn-outline btn-sm" data-wz="retry">تلاش دوباره</button></div>');
     });
   }
 
-  /* گام ۴: ساخت اولین حساب مدیر کل */
+  /*
+   * wzRestartCycle — چرخهٔ Restart (مأموریت ۳.۰ فاز ۵):
+   * اعمال ← انتظار توقف ← poll سلامت روی نشانی (جدید) ← تأیید.
+   * اگر پورت تغییر کند، probe روی مبدأ جدید با no-cors انجام می‌شود و
+   * در پایان صفحه به مبدأ جدید با wz-resume هدایت می‌شود.
+   */
+  function wzRestartCycle(newPort) {
+    return new Promise(function (resolve) {
+      var target = (newPort && Number(newPort) !== Number(location.port || 80) && Number(newPort) !== 443)
+        ? location.protocol + '//' + location.hostname + ':' + newPort
+        : location.origin;
+      var sameOrigin = target === location.origin;
+      var tries = 0;
+      var timer = setInterval(function () {
+        tries++;
+        var probe = sameOrigin
+          ? fetch('api/health', { cache: 'no-store' }).then(function (r) { return r.ok; }).catch(function () { return false; })
+          : fetch(target + '/api/health', { mode: 'no-cors', cache: 'no-store' }).then(function () { return true; }).catch(function () { return false; });
+        probe.then(function (up) {
+          if (up) { clearInterval(timer); resolve(target); }
+        });
+        if (tries > 60) { clearInterval(timer); resolve(null); }
+      }, 1000);
+    });
+  }
+
+  function wzApplyNet() {
+    var enabled = document.getElementById('wzNet').checked;
+    var listen = document.getElementById('wzListen').value;
+    var port = parseInt(document.getElementById('wzPort').value, 10);
+    var cidr = (document.getElementById('wzCidr').value || '').trim();
+    var msg = document.getElementById('wzNetMsg');
+    var btn = document.querySelector('#wzFoot [data-wz="applyNet"]');
+    if (isNaN(port) || port < 1024 || port > 65535) { errToast('پورت باید بین ۱۰۲۴ و ۶۵۵۳۵ باشد.'); return; }
+    if (enabled && listen === '127.0.0.1') { errToast('برای دسترسی سایر رایانه‌ها، شنود باید روی 0.0.0.0 یا IP شبکه باشد.'); return; }
+    if (cidr && !/^[0-9a-fA-F:.]+\/\d{1,3}$/.test(cidr)) { errToast('قالب CIDR درست نیست؛ نمونه: 192.168.1.0/24'); return; }
+    var body = { enabled: enabled, listen: enabled ? listen : '127.0.0.1', port: port };
+    if (cidr) body.allowedCidrs = [cidr];
+    busy(btn, true, 'در حال اعمال…');
+    msg.innerHTML = '<div class="notice ok"><span class="spin"></span> در حال اعمال تنظیمات…</div>';
+    api('POST', 'api/setup/network', body).then(function (rj) {
+      /* ذخیره شد — سرور برای اعمال شنود Restart می‌شود؛ موفقیت = سلامتِ پس از بازگشت */
+      msg.innerHTML = '<div class="notice ok"><span class="spin"></span> تنظیمات ذخیره شد — سرور در حال راه‌اندازی مجدد است…' +
+        '<br>این پنجره را نبندید؛ چند لحظه صبر کنید.</div>';
+      wzFoot('');
+      return wzRestartCycle(port).then(function (target) {
+        busy(btn, false);
+        if (!target) {
+          msg.innerHTML = wzErr('سرور پس از اعمال تنظیمات بازنگشت (۶۰ ثانیه).',
+            { message: 'اگر پورت انتخابی در دسترس نباشد ممکن است سرور بالا نیامده باشد. سرور را مستقیم اجرا کنید و شبکه را دوباره تنظیم کنید.' });
+          wzFoot('<button class="btn btn-ghost" data-wz="back">بازگشت</button>' +
+            '<button class="btn btn-outline" data-wz="applyNet">تلاش دوباره</button>');
+          return;
+        }
+        if (target === location.origin) {
+          okToast('تنظیمات شبکه اعمال شد.');
+          renderStep(4);
+        } else {
+          /* پورت عوض شد → ادامهٔ Wizard روی مبدأ جدید */
+          location.replace(target + '/#wz-resume=firewall');
+        }
+      });
+    }).catch(function (e) {
+      busy(btn, false);
+      msg.innerHTML = wzErr('اعمال تنظیمات شبکه انجام نشد.', e);
+    });
+  }
+
+  /* ---------- گام ۴: فایروال ---------- */
   function renderStep4() {
-    wzBody('<h4>ساخت اولین حساب مدیر کل</h4>' +
-      '<p class="dim">این حساب کامل‌ترین دسترسی را دارد و فقط از همین رایانهٔ سرور قابل ساخت است.</p>' +
+    wzLoading('در حال بررسی وضعیت فایروال…');
+    api('GET', 'api/setup/status').then(function (s) {
+      WZ.data = s;
+      var fw = s.firewall || {};
+      var fwHtml;
+      if (fw.supported === false || fw.note) {
+        fwHtml = '<div class="dim">' + esc(fw.note || 'بررسی فایروال فقط در خود ویندوز ممکن است.') + '</div>';
+      } else if (fw.found) {
+        fwHtml = '<span class="pill ok">قاعدهٔ فایروال برای پورت ' + faNum(s.port) + ' موجود است</span>' +
+          '<div class="dim">کلاینت‌های شبکهٔ خصوصی می‌توانند وصل شوند.</div>';
+      } else {
+        fwHtml = '<div class="notice warn">قاعدهٔ فایروال برای پورت ' + faNum(s.port) + ' یافت نشد — بدون آن، رایانه‌های دیگر شبکهٔ محلی احتمالاً نمی‌توانند وصل شوند.</div>' +
+          '<div class="sn-actions" style="margin-top:6px">' +
+          '<button class="btn btn-outline btn-sm" id="wzFwAdd">' + icon('plus', 12) + ' افزودن قاعدهٔ فایروال (تأیید مدیر ویندوز)</button>' +
+          '</div>';
+      }
+      wzBody('<h4>فایروال ویندوز</h4>' +
+        '<p class="dim">قاعدهٔ فایروال فقط برای <b>شبکهٔ خصوصی</b> و پورت انتخاب‌شده ساخته می‌شود؛ دسترسی عمومی غیرضروری ایجاد نمی‌شود. ' +
+        'پنجرهٔ تأیید مدیر (UAC) روی خودِ رایانهٔ سرور ظاهر می‌شود.</p>' +
+        '<div class="field"><label>وضعیت قاعدهٔ پورت ' + faNum(s.port) + '</label>' + fwHtml + '</div>' +
+        '<div id="wzFwOpBox" class="pad0"></div>' +
+        '<div id="wzFwMsg"></div>');
+      wzFoot('<button class="btn btn-ghost" data-wz="back">بازگشت</button>' +
+        '<button class="btn btn-primary" data-wz="next">ادامه</button>');
+      var addBtn = document.getElementById('wzFwAdd');
+      if (addBtn) addBtn.addEventListener('click', function () { wzFwAction(addBtn); });
+    }).catch(function (e) {
+      wzBody(wzErr('بررسی فایروال ناموفق بود.', e) +
+        '<div class="sn-actions"><button class="btn btn-outline btn-sm" data-wz="retry">تلاش دوباره</button></div>');
+    });
+  }
+
+  /* عملیات فایروال در فاز setup — ماشین حالت Elevated + Poll نتیجهٔ واقعی */
+  function wzFwAction(btn) {
+    if (elevBusy) { errToast('یک عملیات مدیریتی دیگر در جریان است؛ تا پایان آن صبر کنید.'); return; }
+    var out = document.getElementById('wzFwOpBox');
+    var msg = document.getElementById('wzFwMsg');
+    busy(btn, true, 'در حال ثبت درخواست…');
+    api('POST', 'api/setup/network/firewall', { action: 'add' }).then(function (rj) {
+      busy(btn, false);
+      var id = rj && rj.requestId;
+      out.innerHTML = '<div class="dim pad8">در انتظار تأیید پنجرهٔ UAC… (در صورت لغو، همین دکمه را دوباره بزنید)</div>';
+      var tries = 0;
+      var timer = setInterval(function () {
+        tries++;
+        fetch('api/setup/network/firewall/result?id=' + encodeURIComponent(id)).then(function (r) {
+          return r.ok ? r.json() : null;
+        }).then(function (j) {
+          if (!j || !j.available) return;
+          if (j.state === 'pending' || j.state === 'uac-requested' || j.state === 'running') return;
+          clearInterval(timer);
+          if (j.state === 'success') {
+            out.innerHTML = '<div class="notice ok">' + icon('check', 12) + ' قاعدهٔ فایروال ساخته شد و راستی‌آزمایی شد.</div>';
+            renderStep(4);
+          } else {
+            out.innerHTML = '';
+            msg.innerHTML = wzErr('ساخت قاعدهٔ فایروال انجام نشد' +
+              (j.state === 'cancelled' ? ' (پنجرهٔ تأیید لغو شد).' : '.'),
+              { message: j.error || '' });
+          }
+        }).catch(function () { });
+        if (tries > 160) { clearInterval(timer); out.innerHTML = '<div class="dim">مهلت انتظار تمام شد؛ دوباره تلاش کنید.</div>'; }
+      }, 1000);
+    }).catch(function (e) {
+      busy(btn, false);
+      msg.innerHTML = wzErr('ثبت درخواست فایروال ناموفق بود.', e);
+    });
+  }
+
+  /* ---------- گام ۵: ساخت حساب مدیر کل ---------- */
+  function renderStep5() {
+    wzBody('<h4>ساخت حساب مدیر کل</h4>' +
+      '<p class="dim">این حساب کامل‌ترین دسترسی را دارد و فقط از همین رایانهٔ سرور قابل ساخت است. رمز عبور قوی (حداقل ۱۲ کاراکتر) انتخاب کنید؛ هیچ حساب پیش‌فرضی ساخته نمی‌شود.</p>' +
       '<form id="wzAdminForm" class="form-grid">' +
       '<div class="field"><label>نام کاربری</label><input id="wzUser" required pattern="[A-Za-z0-9._\\-]{3,40}" placeholder="مثلاً admin"></div>' +
       '<div class="field"><label>نام نمایشی</label><input id="wzDisplay" placeholder="مثلاً: مدیر فروش"></div>' +
@@ -964,9 +1161,10 @@ var LG_ADMIN = (function () {
     /* توکن: خودکار از Loopback؛ در صورت رد، ورودی دستی */
     api('POST', 'api/setup/token').then(function (rj) {
       WZ.token = rj.token;
-    }).catch(function () {
+    }).catch(function (e) {
       var row = document.getElementById('wzTokenRow');
       if (row) row.hidden = false;
+      if (!(e && e.status === 403)) errToast(e);
     });
   }
 
@@ -983,7 +1181,7 @@ var LG_ADMIN = (function () {
     busy(btn, true, 'در حال ساخت حساب…');
     api('POST', 'api/setup', { token: token, username: u, displayName: d, password: p1 }).then(function () {
       WZ.credentials = { username: u, password: p1 };
-      /* ورود بلافاصله پس از ساخت حساب — گام‌های شبکه به نشست مدیر نیاز دارند */
+      /* ورود بلافاصله پس از ساخت حساب — گام راه‌اندازی به نشست مدیر نیاز دارد */
       return fetch('api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json; charset=utf-8' },
@@ -994,143 +1192,102 @@ var LG_ADMIN = (function () {
       });
     }).then(function () {
       busy(btn, false);
-      renderStep(5);
+      renderStep(6);
     }).catch(function (e) {
       busy(btn, false);
-      msg.innerHTML = '<div class="notice err">' + esc(e.message || 'ساخت حساب ناموفق') + '</div>';
+      msg.innerHTML = wzErr('ساخت حساب انجام نشد.', e);
       /* توکن ممکن است مصرف/منقضی شده باشد — تلاش برای تولید دوباره */
       api('POST', 'api/setup/token').then(function (rj) { WZ.token = rj.token; }).catch(function () { });
     });
   }
 
-  /* گام ۵: تنظیم اولیهٔ شبکه و پورت */
-  function renderStep5() {
-    api('GET', 'api/admin/network/interfaces').then(function (rj) {
-      var ifaces = (rj.interfaces || []).filter(function (i) { return i.private; });
-      WZ.ifaces = ifaces;
-      wzBody('<h4>تنظیم شبکه و پورت</h4>' +
-        '<div class="sn-form">' +
-        '<div class="field"><label>فعال‌سازی اشتراک‌گذاری شبکه (از رایانه‌های دیگر قابل دسترسی شود)</label>' +
-        '<label class="switch"><input type="checkbox" id="wzNet" checked><span class="sl"></span></label>' +
-        '<div class="dim">اگر خاموش بگذارید، فقط از خودِ رایانهٔ سرور می‌توان به برنامه دسترسی داشت (بعداً از «مدیریت ← سرور و شبکه» روشن می‌شود).</div></div>' +
-        '<div class="field"><label>شنود روی</label><select id="wzListen">' +
-        '<option value="0.0.0.0">تمام کارت‌های شبکهٔ مجاز (پیشنهادی)</option>' +
-        ifaces.map(function (i) { return '<option value="' + esc(i.ip) + '">' + esc(i.ip) + ' — کارت ' + esc(i.name) + '</option>'; }).join('') +
-        '</select></div>' +
-        '<div class="field"><label>پورت</label><input type="number" id="wzPort" value="' + (WZ.data.port || 47700) + '" min="1024" max="65535" style="width:130px" dir="ltr"></div>' +
-        '<div class="field"><label>محدودهٔ IP مجاز کلاینت‌ها (اختیاری — CIDR)</label>' +
-        '<input type="text" id="wzCidr" dir="ltr" placeholder="مثلاً 192.168.1.0/24 (خالی = همهٔ IPهای خصوصی)">' +
-        '<div class="dim" id="wzCidrHint"></div></div>' +
-        '</div><div id="wzNetMsg"></div>');
-      wzFoot('<button class="btn btn-ghost" data-wz="back">بازگشت</button>' +
-        '<button class="btn btn-primary" data-wz="applyNet">اعمال و ادامه</button>');
-      var hint = document.getElementById('wzCidrHint');
-      document.getElementById('wzCidr').addEventListener('input', function () {
-        var v = this.value.trim();
-        hint.textContent = v ? describeCidr(v) : 'خالی = همهٔ IPهای خصوصی شبکهٔ محلی';
-      });
-    });
-  }
-
-  function wzApplyNet() {
-    var enabled = document.getElementById('wzNet').checked;
-    var listen = document.getElementById('wzListen').value;
-    var port = parseInt(document.getElementById('wzPort').value, 10);
-    var cidr = (document.getElementById('wzCidr').value || '').trim();
-    var msg = document.getElementById('wzNetMsg');
-    var btn = document.querySelector('#wzFoot [data-wz="applyNet"]');
-    if (isNaN(port) || port < 1024 || port > 65535) { errToast('پورت باید بین ۱۰۲۴ و ۶۵۵۳۵ باشد.'); return; }
-    if (cidr && !/^[0-9a-fA-F:.]+\/\d{1,3}$/.test(cidr)) { errToast('قالب CIDR درست نیست؛ نمونه: 192.168.1.0/24'); return; }
-    var body = { enabled: enabled, listen: enabled ? listen : '127.0.0.1', port: port };
-    if (cidr) body.allowedCidrs = [cidr];
-    busy(btn, true, 'در حال اعمال…');
-    api('PATCH', 'api/admin/server', body).then(function (rj) {
-      busy(btn, false);
-      if (rj && rj.warnings && rj.warnings.length) errToast(rj.warnings[0]);
-      renderStep(6);
-    }).catch(function (e) {
-      busy(btn, false);
-      msg.innerHTML = '<div class="notice err">' + esc(e.message) + '</div>';
-    });
-  }
-
-  /* گام ۶: نمایش نشانی اتصال کلاینت‌ها */
+  /* ---------- گام ۶: راه‌اندازی و تأیید ---------- */
   function renderStep6() {
-    api('GET', 'api/admin/server').then(function (s) {
-      WZ.server = s;
-      var urls = (s.clientUrls || []);
-      var urlHtml = urls.length
-        ? urls.map(function (u) {
-          return '<div class="client-url"><code dir="ltr">' + esc(u.url) + '</code>' +
-            '<button class="btn btn-outline btn-sm" data-copy="' + esc(u.url) + '">' + icon('save', 12) + ' کپی</button></div>';
-        }).join('')
-        : '<div class="notice warn">شبکه فعلاً خاموش است؛ نشانی کلاینت‌ها پس از روشن‌کردن اشتراک‌گذاری در همین صفحه نمایش داده می‌شود.</div>';
-      wzBody('<h4>نشانی اتصال کلاینت‌ها</h4>' +
-        '<p class="dim">این نشانی را روی رایانه‌های دیگرِ شبکهٔ محلی (کلاینت‌ها) در مرورگر باز کنید — نیازی به نصب هیچ برنامه‌ای روی آن‌ها نیست.</p>' +
-        urlHtml +
-        '<div class="field"><label>فعال‌سازی دسترسی شبکه</label>' +
-        '<label class="switch"><input type="checkbox" id="wzNet2"' + (s.enabled ? ' checked' : '') + '><span class="sl"></span></label>' +
-        '<span class="dim">می‌توانید بعداً هم از «مدیریت ← سرور و شبکه» تغییرش دهید.</span></div>');
-      wzFoot('<button class="btn btn-ghost" data-wz="back">بازگشت</button>' +
-        '<button class="btn btn-primary" data-wz="netToggle">اعمال وضعیت شبکه و ادامه</button>');
-    });
-  }
-
-  function wzNetToggle() {
-    var on = document.getElementById('wzNet2').checked;
-    var btn = document.querySelector('#wzFoot [data-wz="netToggle"]');
-    busy(btn, true, 'در حال اعمال…');
-    api('PATCH', 'api/admin/server', { enabled: on, listen: on ? (WZ.server && WZ.server.listen !== '127.0.0.1' ? WZ.server.listen : '0.0.0.0') : '127.0.0.1' })
-      .then(function () { busy(btn, false); renderStep(7); })
-      .catch(function (e) { busy(btn, false); errToast(e); });
-  }
-
-  /* گام ۷: بررسی فایروال و اتصال */
-  function renderStep7() {
-    wzLoading('در حال بررسی فایروال و اتصال…');
-    api('POST', 'api/admin/network/test').then(function (rj) {
-      var fw;
-      if (rj.firewallError || (rj.firewall && rj.firewall.supported === false)) {
-        fw = '<div class="dim">' + esc(rj.firewallError || 'بررسی فایروال فقط در خود ویندوز ممکن است.') + '</div>';
-      } else if (rj.firewall && rj.firewall.found) {
-        fw = '<span class="pill ok">قاعدهٔ فایروال موجود است</span>';
-      } else {
-        fw = '<div class="notice warn">قاعدهٔ فایروال برای این پورت یافت نشد — بدون آن، کلاینت‌های شبکهٔ محلی احتمالاً نمی‌توانند وصل شوند.</div>';
-      }
-      /* دکمهٔ افزودن قاعده در همان ویزارد (فاز ۳ VISTORA §۸) — فقط ویندوز */
-      if (!(rj.firewall && rj.firewall.supported === false) && !rj.firewallError &&
-          !(rj.firewall && rj.firewall.found)) {
-        fw += '<div class="sn-actions" style="margin-top:6px">' +
-          '<button class="btn btn-outline btn-sm" data-fw="add">' + icon('plus', 12) + ' افزودن قاعدهٔ فایروال (تأیید مدیر ویندوز)</button>' +
-          '</div>' +
-          '<div id="wzFwOpBox" class="pad0"></div>';
-      }
-      var rows = (rj.selfTests || []).map(function (t) {
-        return '<div class="cidr-row"><code dir="ltr">' + esc(t.ip) + ':' + faNum(rj.port) + '</code>' +
+    wzLoading('در حال بررسی دیتابیس، سرویس و دسترسی…');
+    Promise.all([
+      api('GET', 'api/setup/status'),
+      api('POST', 'api/admin/network/test').catch(function () { return null; }),
+    ]).then(function (res) {
+      var s = res[0], net = res[1];
+      WZ.data = s;
+      var svc = s.service || {};
+      var rows = (net && net.selfTests) ? (net.selfTests || []).map(function (t) {
+        return '<div class="cidr-row"><code dir="ltr">' + esc(t.ip) + ':' + faNum(s.port) + '</code>' +
           (t.ok ? '<span class="pill ok">در دسترس</span>' : '<span class="pill off">عدم دسترسی</span>') + '</div>';
-      }).join('') || '<div class="dim">کارتی با IP خصوصی یافت نشد.</div>';
-      wzBody('<h4>بررسی فایروال و اتصال</h4>' +
-        '<div class="field"><label>خودآزمایی اتصال از کارت‌های شبکه</label>' + rows + '</div>' +
-        '<div class="field"><label>فایروال ویندوز</label>' + fw + '</div>' +
-        '<div class="dim">' + esc(rj.note || '') + '</div>');
+      }).join('') : '<div class="dim">خودآزمایی شبکه در این محیط ممکن نیست یا نیاز به دسترسی مدیر دارد.</div>';
+      var svcHtml;
+      if (svc.supported === false) {
+        svcHtml = '<div class="dim">سرویس ویندوز در این سیستم‌عامل وجود ندارد (لینوکس: systemd).</div>';
+      } else if (svc.installed && svc.running) {
+        svcHtml = '<span class="pill ok">نصب و در حال اجرا</span>' +
+          (svc.startType ? ' <span class="dim">(' + (svc.startType === 'auto' ? 'شروع خودکار' : 'شروع ' + esc(svcStartLabels[svc.startType] || svc.startType)) + ')</span>' : '');
+      } else if (svc.installed) {
+        svcHtml = '<span class="pill off">نصب است اما اجرا نیست</span> <button class="btn btn-outline btn-sm" id="wzSvcStart">' + icon('play', 12) + ' شروع سرویس</button>';
+      } else {
+        svcHtml = '<span class="pill off">نصب نیست</span> ' +
+          '<button class="btn btn-outline btn-sm" id="wzSvcInstall">' + icon('plus', 12) + ' نصب سرویس ویندوز (تأیید UAC)</button>' +
+          '<div class="dim" style="margin-top:6px">با نصب سرویس، ویستورا با روشن‌شدن سرور و بدون ورود کاربر ویندوز خودکار اجرا می‌شود (پیشنهاد می‌شود).</div>';
+      }
+      wzBody('<h4>راه‌اندازی و تأیید نهایی</h4>' +
+        '<div class="srv-grid">' +
+        srvCell('دیتابیس', s.dbOk ? '<span class="pill ok">سالم — اسکیمای v' + faNum(s.schemaVersion) + '</span>' : '<span class="pill off">ناسالم</span>') +
+        srvCell('پوشهٔ داده‌ها', '<code dir="ltr" style="font-size:11px">' + esc(s.dataDir) + '</code>') +
+        srvCell('سرویس ویندوز', svcHtml) +
+        srvCell('دسترسی از IP سرور', rows) +
+        '</div>' +
+        (s.dbOk ? '' : '<div class="notice err">' + esc(s.dbError || '') + '</div>') +
+        '<div id="wzSvcOpBox" class="pad0"></div><div id="wzLaunchMsg"></div>');
       wzFoot('<button class="btn btn-ghost" data-wz="back">بازگشت</button>' +
         '<button class="btn btn-primary" data-wz="next">پایان راه‌اندازی</button>');
+      var inst = document.getElementById('wzSvcInstall');
+      if (inst) inst.addEventListener('click', function () { serviceAction('install', inst, document.getElementById('wzSvcOpBox')); });
+      var start = document.getElementById('wzSvcStart');
+      if (start) start.addEventListener('click', function () { serviceAction('start', start, document.getElementById('wzSvcOpBox')); });
+    }).catch(function (e) {
+      wzBody(wzErr('بررسی نهایی ناموفق بود.', e) +
+        '<div class="sn-actions"><button class="btn btn-outline btn-sm" data-wz="retry">تلاش دوباره</button></div>');
     });
   }
 
-  /* دکمهٔ فایروال داخل ویزارد — همان منطق بخش سرور (delegation روی پنجرهٔ ویزارد) */
-  document.addEventListener('click', function (e) {
-    var fwb = e.target.closest('#wzBack button[data-fw]');
-    if (fwb) { e.stopPropagation(); firewallAction(fwb.dataset.fw); }
-  }, true);
-
-  /* گام ۸: پایان — ورود خودکار به داشبورد */
-  function renderStep8() {
-    wzBody('<div class="wz-done">' + icon('check', 22) +
-      '<h4>راه‌اندازی کامل شد</h4>' +
-      '<p>حساب مدیر کل ساخته و تنظیمات شبکه ذخیره شد. اکنون با حساب خودتان وارد می‌شوید و به داشبورد مدیریت می‌روید.</p>' +
-      '<p class="dim">کاربران و مجوزهایشان را از «مدیریت ← کاربران» بسازید؛ تنظیمات شبکه از «مدیریت ← سرور و اشتراک‌گذاری شبکه».</p></div>');
-    wzFoot('<button class="btn btn-primary" data-wz="finish">ورود و رفتن به داشبورد</button>');
+  /* ---------- گام ۷: پایان — گزارش وضعیت ---------- */
+  function renderStep7() {
+    wzLoading('در حال جمع‌بندی وضعیت…');
+    Promise.all([
+      api('GET', 'api/setup/status'),
+      api('GET', 'api/admin/server').catch(function () { return null; }),
+    ]).then(function (res) {
+      var s = res[0], srv = res[1] || {};
+      WZ.data = s;
+      var svc = s.service || {};
+      var fw = s.firewall || {};
+      var urls = srv.clientUrls && srv.clientUrls.length
+        ? srv.clientUrls
+        : [{ ip: '127.0.0.1', url: 'http://127.0.0.1:' + s.port + '/' }];
+      var mainUrl = urls[0].url;
+      var urlList = urls.map(function (u) {
+        return '<div class="client-url"><code dir="ltr">' + esc(u.url) + '</code>' +
+          '<button class="btn btn-outline btn-sm" data-copy="' + esc(u.url) + '">' + icon('save', 12) + ' کپی</button></div>';
+      }).join('');
+      wzBody('<div class="wz-done">' + icon('check', 22) +
+        '<h4>راه‌اندازی سرور کامل شد</h4>' +
+        '<p class="dim">همهٔ کاربران — از جمله کاربرِ خودِ همین رایانه — با بازکردن مرورگر و واردکردن نشانی سرور وارد می‌شوند.</p>' +
+        '<div class="srv-grid">' +
+        srvCell('IP سرور', esc(urls[0].ip || '127.0.0.1')) +
+        srvCell('پورت', faNum(s.port)) +
+        srvCell('سرویس ویندوز', svc.installed ? (svc.running ? '<span class="pill ok">در حال اجرا</span>' : '<span class="pill off">نصب — متوقف</span>') : '<span class="pill off">نصب نیست (اجرای کنسولی)</span>') +
+        srvCell('فایروال', fw.found ? '<span class="pill ok">قاعده فعال</span>' : '<span class="pill off">بدون قاعده</span>') +
+        srvCell('دیتابیس', s.dbOk ? '<span class="pill ok">سالم</span>' : '<span class="pill off">ناسالم</span>') +
+        srvCell('مدیر کل', esc(WZ.credentials ? WZ.credentials.username : '')) +
+        '</div>' +
+        '<div class="field"><label>نشانی ورود</label>' + urlList + '</div>' +
+        ((srv.transportWarning && s.networkEnabled) ? '<div class="notice warn">' + esc(srv.transportWarning) + '</div>' : '') +
+        '</div>');
+      wzFoot('<a class="btn btn-outline" href="' + esc(mainUrl) + '" target="_blank" rel="noopener">' + icon('eye', 12) + ' بازکردن ویستورا</a>' +
+        '<button class="btn btn-primary" data-wz="finish">ورود و رفتن به داشبورد</button>');
+    }).catch(function (e) {
+      wzBody(wzErr('جمع‌بندی وضعیت ناموفق بود.', e) +
+        '<div class="sn-actions"><button class="btn btn-outline btn-sm" data-wz="retry">تلاش دوباره</button></div>');
+    });
   }
 
   function wzFinish() {
@@ -1146,10 +1303,11 @@ var LG_ADMIN = (function () {
     }).then(function () {
       var back = document.getElementById('wzBack');
       if (back) back.remove();
+      location.hash = '';
       location.reload();
     }).catch(function (e) {
       busy(btn, false);
-      errToast(e.message + ' — از صفحهٔ ورود استفاده کنید.');
+      errToast(e);
       location.href = 'login';
     });
   }
@@ -1170,10 +1328,10 @@ var LG_ADMIN = (function () {
     }
     if (act === 'next') renderStep(WZ.step + 1);
     if (act === 'back') renderStep(Math.max(1, WZ.step - 1));
+    if (act === 'retry') renderStep(WZ.step);
     if (act === 'applyData') wzApplyData(function () { renderStep(3); });
     if (act === 'createAdmin') { /* submit از فرم می‌آید */ }
     if (act === 'applyNet') wzApplyNet();
-    if (act === 'netToggle') wzNetToggle();
     if (act === 'finish') wzFinish();
   });
   document.addEventListener('submit', function (e) {

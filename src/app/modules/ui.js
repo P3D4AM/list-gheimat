@@ -1245,7 +1245,7 @@ function bindMisc() {
   qa('.tab-btn').forEach(function (b) { b.addEventListener('click', function () { switchTab(b.dataset.tab); }); });
 }
 
-/* ---------- کارت داده‌های پرتابل (فاز ۲ — فقط حالت engine) ---------- */
+/* ---------- کارت داده‌های سرور: بکاپ کامل ZIP / بازیابی / وضعیت ---------- */
 function bindPortableCard() {
   var zb = $('zipBackup'), zr = $('zipRestoreBtn'), zf = $('zipRestoreFile'), lw = $('legacyWipe');
   if (!zb) return;
@@ -1259,7 +1259,7 @@ function bindPortableCard() {
         var resp = await fetch('api/backups/' + encodeURIComponent(r.name));
         if (resp.ok) downloadBlob(await resp.blob(), 'application/zip', r.name);
       } catch (e) { }
-      refreshPortableStatus();
+      refreshDataStatus();
     } catch (e) { toast('ساخت پشتیبان ناموفق: ' + (e && e.message ? e.message : 'خطا'), 'err', 6000); }
     hideOverlay();
   });
@@ -1276,7 +1276,7 @@ function bindPortableCard() {
           state = await loadState();
           renderAll();
           toast('بازیابی کامل شد: ' + U.faDigits(r.products) + ' محصول و ' + U.faDigits(r.images) + ' عکس — نسخهٔ قبل در Data/backups هست', 'ok', 7000);
-          refreshPortableStatus();
+          refreshDataStatus();
         } catch (e) {
           toast('بازیابی ناموفق: ' + (e && e.message ? e.message : 'خطا') + ' — اطلاعات فعلی دست‌نخورده است.', 'err', 8000);
         }
@@ -1301,10 +1301,8 @@ function applyDarkMode(on) {
     b.innerHTML = (on ? icon('sun', 14) + 'روشن' : icon('moon', 14) + 'تیره');
     b.title = on ? 'رفتن به تم روشن' : 'رفتن به تم تیره';
   }
-  /* (2.1.3 §۳) ذخیرهٔ ترجیح — سرور در حالت engine؛ localStorage فقط Build مستقل.
-     مقدار اولیه از خوانده‌شدن می‌آید (init) — اینجا فقط نوشتن است. */
-  if (window.LGUiPrefs && Store.mode === 'engine') LGUiPrefs.save('dark', !!on);
-  else { try { localStorage.setItem(DARK_KEY, on ? '1' : '0'); } catch (e) { } }
+  /* (۳.۰) ترجیح روی سرور ذخیره می‌شود (هر کاربر مستقل). */
+  if (window.LGUiPrefs) LGUiPrefs.save('dark', !!on);
 }
 
 /* ---------- تازه‌سازی کامل ---------- */
@@ -1345,205 +1343,68 @@ function offerMigration() {
   });
 }
 
-/* نمایش عناصر مخصوص موتور محلی + وضعیت کارت پرتابل
-   (2.1.1 فاز ۲) کارت پرتابل مشمول مجوز دید مستقل است؛ در حالت Local همه‌چیز
-   آزاد است (LG_AUTH.can → true) و در حالت سرور applyPerms پنهان‌سازی را
-   تعیین می‌کند — پس نمایش درخواستی این‌جا فقط با مجوز انجام می‌شود. */
+/* (۳.۰ Server-Only) راه‌اندازی رابط وضعیت سرور — چیپ اتصال + بنر قطع.
+ * پنهان‌سازی کارت‌ها بر عهدهٔ applyPerms (مجوزهای سرور) است. */
 function applyEngineMode() {
-  ['modeBadge', 'helpEngine'].forEach(function (id) {
-    var el = document.getElementById(id);
-    if (el) el.hidden = false;
-  });
-  var pc = document.getElementById('portableCard');
-  var canPortable = !window.LG_AUTH || window.LG_AUTH.can('data.portable.view');
-  if (pc) pc.hidden = !canPortable;
-  refreshPortableStatus();
   initEngineStatusUI();
-  initAutostartToggle();
-  initLocalServerCard();
-}
-
-/* ---------- فاز ۳ VISTORA (§۷/§۸): کارت «سرور و شبکه» در حالت Local ---------- */
-function initLocalServerCard() {
-  var card = document.getElementById('localServerCard');
-  var btn = document.getElementById('btnActivateServer');
-  if (!card || !btn) return;
-  /* (2.1.1 فاز ۲) فعال‌سازی سرور فقط در حالت Local و با مجوز server.activation
-     معنا دارد؛ در حالت سرور کارت هرگز نمایش داده نمی‌شود. */
-  if (Store.serverMode || !window.LG_ADMIN) { card.hidden = true; return; }
-  if (!window.LG_AUTH || !window.LG_AUTH.can('server.activation')) { card.hidden = true; return; }
-  card.hidden = false;
-  if (btn.dataset.bound === '1') return;
-  btn.dataset.bound = '1';
-  btn.addEventListener('click', function () {
-    if (!(window.LG_ADMIN && window.LG_ADMIN.confirmDlg)) { btn.disabled = true; return; }
-    window.LG_ADMIN.confirmDlg('فعال‌سازی حالت سرور',
-      'برنامه با حالت «سرور چندکاربرهٔ شبکهٔ محلی» دوباره اجرا می‌شود:' +
-      '<ul style="text-align:right;padding-inline-start:18px;margin:8px 0">' +
-      '<li>در اولین اجرا، «ویزارد راه‌اندازی» خودکار باز می‌شود: ساخت اولین حساب مدیر کل ← تنظیم شبکه و پورت ← نمایش نشانی اتصال همکاران.</li>' +
-      '<li>داده‌ها همان‌اند و دست‌نخورده می‌مانند — نه کپی و نه دیتابیس دومی ساخته نمی‌شود.</li>' +
-      '<li>هر وقت بخواهید از «مدیریت ← سرور و شبکه ← بازگشت به حالت تک‌کاربره» برمی‌گردید.</li></ul>' +
-      'این صفحه بعد از فعال‌سازی بسته می‌شود و چند ثانیه بعد، صفحهٔ سرور در پنجرهٔ جدید باز می‌شود.',
-      'فعال‌سازی و اجرای دوباره', false, doActivateServer);
-  });
-}
-
-function doActivateServer() {
-  var btn = document.getElementById('btnActivateServer');
-  if (btn) { btn.disabled = true; btn.textContent = 'در حال بررسی وضعیت…'; }
-  /* (2.1.4 §۱.۵) Pre-flight — قبل از ارسال، وضعیت واقعی موتور بررسی شود:
-   * ۱) موتور قطع است → درخواست بی‌معناست؛ پیام روشن (بدون موفقیت/خطای کاذب).
-   * ۲) موتور از آخرین نبض در حالت سرور است → کارت باید مخفی بماند؛ درخواست نده. */
-  if (Store.engineStatus === 'disconnected') {
-    if (btn) { btn.disabled = false; btn.textContent = 'فعال‌سازی حالت سرور…'; }
-    toast('ارتباط با موتور برقرار نیست؛ تا بازگشت آن فعال‌سازی ممکن نیست. داده‌ها سالم‌اند.', 'err', 6000);
-    return;
-  }
-  if (Store.serverMode) {
-    if (btn) { btn.disabled = false; btn.textContent = 'فعال‌سازی حالت سرور…'; }
-    initLocalServerCard();
-    toast('برنامه هم‌اکنون در حالت سرور چندکاربره اجرا می‌شود؛ فعال‌سازی دوباره لازم نیست.', 'err', 6000);
-    return;
-  }
-  /* ۳) سلامت تازه (خواندن لحظه‌ای، نه حدس) */
-  fetch('api/health', { cache: 'no-store' }).then(function (r) {
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    return r.json();
-  }).then(function (info) {
-    if (info && info.mode === 'server') {
-      throw { status: 409, body: { error: 'برنامه هم‌اکنون در حالت سرور چندکاربره اجرا می‌شود؛ فعال‌سازی دوباره لازم نیست.' } };
-    }
-    if (btn) { btn.textContent = 'در حال فعال‌سازی…'; }
-    return fetch('api/local/activate-server', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json; charset=utf-8' },
-      body: '{}'
-    }).then(function (r) {
-      if (!r.ok) return r.text().then(function (t) {
-        var parsed = null;
-        try { parsed = t ? JSON.parse(t) : null; } catch (e) { }
-        var err = new Error('HTTP ' + r.status);
-        err.status = r.status; err.body = parsed;
-        throw err;
-      });
-      return r.json();
-    });
-  }).then(function (rj) {
-    var link = (rj && rj.serverUrl)
-      ? '<div style="margin-top:10px"><a href="' + String(rj.serverUrl) + '" style="color:#1d4ed8">' +
-        String(rj.serverUrl) + '</a></div>' : '';
-    var back = document.createElement('div');
-    back.className = 'backdrop open';
-    back.innerHTML = '<div class="modal" style="width:470px">' +
-      '<div class="modal-head"><h3 class="m-title">در حال راه‌اندازی سرور…</h3></div>' +
-      '<div class="modal-body"><p class="m-msg" style="font-size:13px;line-height:2.1;color:#374151">' +
-      (rj && rj.note ? String(rj.note) : '') + '</p>' + link +
-      '<p class="m-msg" style="font-size:12px;color:#6b7280">این پنجره را نبندید؛ چند ثانیه بعد پنجرهٔ جدید سرور خودکار باز می‌شود.' +
-      (link ? ' اگر باز نشد، نشانی بالا را دستی باز کنید.' : '') + '</p></div></div>';
-    document.body.appendChild(back);
-    /* موتور در حالت Local خاموش می‌شود؛ نوار «اتصال مجدد» زیر همین پنجره می‌آید — طبیعی است */
-  })
-    .catch(function (e) {
-      if (btn) { btn.disabled = false; btn.textContent = 'فعال‌سازی حالت سرور…'; }
-      toast('فعال‌سازی ناموفق بود: ' + (U.httpErrText ? U.httpErrText(e) : (e && e.message ? e.message : 'خطای نامشخص')), 'err', 6000);
-    });
+  refreshDataStatus();
 }
 
 /* ---------- v1.5.0 (بخش ۲ و ۴): وضعیت زندهٔ موتور + اتصال مجدد خودکار ---------- */
 function initEngineStatusUI() {
+  var badge0 = document.getElementById('serverBadge');
+  if (badge0) badge0.hidden = false;
   updateEngineChip('connecting');
   Store.watchEngine(function (status, info, prevStatus) {
     updateEngineChip(status, info);
-    var banner = document.getElementById('engineBanner');
+    var banner = document.getElementById('serverBanner');
     if (status === 'disconnected') {
       if (banner) banner.hidden = false;
     } else {
       if (banner) banner.hidden = true;
       /* «اتصال مجدد» فقط وقتی معنا دارد که قبلاً قطع بوده — نه وصل‌شدن اولیه */
       if (prevStatus === 'disconnected') {
-        toast('اتصال موتور دوباره برقرار شد.', 'ok', 2600);
+        toast('اتصال سرور دوباره برقرار شد.', 'ok', 2600);
       }
-      refreshPortableStatus();
+      refreshDataStatus();
       flushPendingSave();
       /* (2.1.3 §۶) لایهٔ اشتراکی هم ذخیرهٔ معلق دارد — ارسال idempotent با version */
       if (typeof LGThemeShared !== 'undefined') LGThemeShared.flushPending();
     }
   });
-  /* (2.1.4 §۱.۲) تغییر واقعی حالت موتور (Local↔Server) → Bootstrap مجدد با یک reload.
-   * گارد ضدحلقه: حداکثر یک reload ناشی از تغییر حالت در هر ۱۰ ثانیه؛ اگر صفحه
-   * از قبل با همین حالت بوت شده، تغییری رخ نمی‌دهد (فقط گذار واقعی اعلام می‌شود). */
-  Store.watchMode(function (isServer) {
-    var last = 0;
-    try { last = parseInt(sessionStorage.getItem('lg_mode_reload_ts') || '0', 10) || 0; } catch (e) { }
-    var now = Date.now();
-    if (now - last < 10000) return; /* گارد حلقه */
-    try { sessionStorage.setItem('lg_mode_reload_ts', String(now)); } catch (e) { }
-    toast(isServer ? 'موتور به حالت سرور رفت — بارگذاری مجدد برای ورود چندکاربره…'
-      : 'موتور به حالت تک‌کاربره بازگشت — بارگذاری مجدد…', 'ok', 3000);
-    setTimeout(function () { location.reload(); }, 350);
-  });
 }
 
 function updateEngineChip(status, info) {
-  var badge = document.getElementById('modeBadge');
+  var badge = document.getElementById('serverBadge');
   if (!badge) return;
   info = info || Store.engineInfo || {};
   if (status === 'connecting') {
-    badge.textContent = '· پرتابل — در حال اتصال…';
+    badge.textContent = '· متصل به سرور — در حال بررسی…';
     badge.classList.remove('engine-down');
-    badge.title = 'در حال برقراری ارتباط با موتور محلی…';
+    badge.title = 'در حال برقراری ارتباط با سرور VISTORA…';
   } else if (status === 'disconnected') {
-    badge.textContent = '· پرتابل — موتور قطع';
+    badge.textContent = '· سرور در دسترس نیست';
     badge.classList.add('engine-down');
-    badge.title = 'موتور محلی موقتاً در دسترس نیست؛ پایشگر خودکار دوباره وصل می‌شود.';
+    badge.title = 'سرور موقتاً پاسخ نمی‌دهد؛ اتصال خودکار دوباره برقرار می‌شود. داده‌ها روی سرور سالم‌اند.';
   } else {
-    badge.textContent = '· پرتابل — موتور فعال';
+    badge.textContent = '· متصل به سرور';
     badge.classList.remove('engine-down');
     var up = info.uptimeSec ? Math.floor(info.uptimeSec / 60) : null;
-    badge.title = 'ذخیره‌سازی در پوشهٔ Data (SQLite) — موتور محلی فعال روی پورت '
-      + (info.port || '—') + (up !== null ? ' (مجموع ' + U.faDigits(up) + ' دقیقه)' : '')
-      + '. بستن تب مرورگر موتور را خاموش نمی‌کند؛ برای خروج کامل از آیکون کنار ساعت (ویندوز) یا دستور --exit استفاده کنید.';
+    badge.title = 'متصل به سرور VISTORA روی پورت ' + (info.port || '—')
+      + (up !== null ? ' (مجموع ' + U.faDigits(up) + ' دقیقه)' : '')
+      + '. همهٔ داده‌ها روی سرور مرکزی ذخیره می‌شوند.';
   }
 }
 
-/* ---------- v1.5.0 (بخش ۴): کلید «اجرای خودکار با ورود به ویندوز» ---------- */
-function initAutostartToggle() {
-  var row = document.getElementById('autostartRow');
-  var cb = document.getElementById('autostartToggle');
-  if (!row || !cb || cb.dataset.bound === '1') return;
-  /* (2.1.1 فاز ۲) اجرای خودکار با ویندوز فقط در حالت Local (در حالت سرور
-     PUT /api/prefs ممنوع است) و با مجوز engine.autostart */
-  if (Store.serverMode) return;
-  if (window.LG_AUTH && !window.LG_AUTH.can('engine.autostart')) return;
-  cb.dataset.bound = '1';
-  Store.prefs().then(function (p) {
-    if (!p || !p.autostartSupported) return; /* لینوکس/تست: کلید پنهان می‌ماند */
-    row.hidden = false;
-    cb.checked = !!p.autostart;
-    cb.addEventListener('change', function () {
-      Store.setPrefs({ autostart: cb.checked }).then(function () {
-        toast(cb.checked
-          ? 'برنامه با ورود به ویندوز خودکار اجرا می‌شود و آیکونش کنار ساعت می‌نشیند.'
-          : 'اجرای خودکار با ویندوز خاموش شد.', 'ok', 3600);
-      }).catch(function (e) {
-        cb.checked = !cb.checked;
-        toast('تنظیم اجرای خودکار ناموفق بود: ' + (e && e.message ? e.message : 'خطای نامشخص'), 'err', 4500);
-      });
-    });
-  }).catch(function () { });
-}
-
-function refreshPortableStatus() {
-  if (Store.mode !== 'engine') return;
+function refreshDataStatus() {
   Store.migrationStatus().then(function (s) {
-    var el = document.getElementById('portableStatus');
+    var el = document.getElementById('dataStatus');
     if (!el || !s) return;
     var c = s.counts || {};
-    var txt = U.faDigits(c.products || 0) + ' محصول، ' + U.faDigits(c.categories || 0) + ' دسته، ' + U.faDigits(c.files || 0) + ' فایل عکس — آخرین پشتیبان: ' + (s.lastBackup ? s.lastBackup : '—');
+    var txt = U.faDigits(c.products || 0) + ' محصول، ' + U.faDigits(c.categories || 0) + ' دسته، ' + U.faDigits(c.files || 0) + ' فایل عکس — آخرین پشتیبان سرور: ' + (s.lastBackup ? s.lastBackup : '—');
     el.textContent = txt;
     /* دکمهٔ «حذف نسخهٔ مرورگری»: فقط وقتی مهاجرت انجام شده و هنوز دادهٔ
-       قدیمی در localStorage هست (موتور localStorage مرورگر را نمی‌بیند —
-       چک سمت کلاینت). */
+       قدیمی در localStorage همین مرورگر هست (سرور localStorage را نمی‌بیند). */
     var lw = document.getElementById('legacyWipe');
     if (lw) lw.hidden = !(s.done && Store.legacyRaw());
   }).catch(function () { });
@@ -1575,7 +1436,6 @@ var LGUiPrefs = (function () {
     },
     save: function (k, v) {
       cache[k] = v;
-      if (Store.mode !== 'engine') return;
       var body = {};
       body[k === 'dark' ? 'dark' : k === 'studioPanel' ? 'studioPanel' : 'onboarding'] = v;
       api('PUT', 'api/ui-prefs', body);
@@ -1585,10 +1445,10 @@ var LGUiPrefs = (function () {
 })();
 
 (async function init() {
-  /* تشخیص حالت ذخیره‌سازی: موتور محلی (Portable) یا LocalStorage (تک‌فایل مستقل) */
+  /* تشخیص سرور — همیشه هم‌مبدأ (Server-Only) */
   try { await Store.detect(); }
   catch (e) {
-    document.body.innerHTML = '<div dir="rtl" style="font-family:Vazirmatn,Tahoma,sans-serif;max-width:600px;margin:60px auto;padding:26px;border:1px solid #fca5a5;border-radius:14px;background:#fef2f2;color:#7f1d1d;line-height:2.2;font-size:14px"><h2 style="font-size:17px;margin:0 0 10px">موتور محلی در دسترس نیست</h2><p style="margin:0">' + (e && e.message ? String(e.message) : 'خطای نامشخص') + '</p></div>';
+    document.body.innerHTML = '<div dir="rtl" style="font-family:Vazirmatn,Tahoma,sans-serif;max-width:600px;margin:60px auto;padding:26px;border:1px solid #fca5a5;border-radius:14px;background:#fef2f2;color:#7f1d1d;line-height:2.2;font-size:14px"><h2 style="font-size:17px;margin:0 0 10px">سرور VISTORA در دسترس نیست</h2><p style="margin:0">' + (e && e.message ? String(e.message) : 'خطای نامشخص') + '</p></div>';
     throw e;
   }
   /* (2.1.3 §۲) لایهٔ اشتراکی تنظیمات تم — پیش از داده، هم‌زمان با bootstrap */
@@ -1604,22 +1464,20 @@ var LGUiPrefs = (function () {
      و نظرسنجی موتور به بعد از پایان Wizard موکول می‌شود (پایان Wizard = Reload). */
   var bootMode = await LG_AUTH.bootstrap();
   if (bootMode === 'wizard') return;
-  /* (2.1.3 §۶) نظارت همگام‌سازی لایهٔ اشتراکی — در هر دو حالت engine/سرور؛
-     هر نتیجهٔ نبض (نه فقط گذار) بررسی می‌شود تا تغییرات دیگران خودکار برسند */
-  if (Store.mode === 'engine' && window.LGStore) {
+  /* (2.1.3 §۶) نظارت همگام‌سازی لایهٔ اشتراکی — هر نتیجهٔ نبض (نه فقط گذار)
+     بررسی می‌شود تا تغییرات دیگر کاربران خودکار برسند */
+  if (window.LGStore) {
     LGStore.watchPoll(function (info) {
       if (info) LGThemeShared.syncCheck(info.themeSettingsVersion);
     });
     LGThemeShared.flushPending(); /* اتصال مجدد → ذخیرهٔ معلق */
   }
-  /* (2.1.3 §۳) ترجیحات UI از سرور (در حالت مستقل همان localStorage قدیمی) */
+  /* (۳.۰) ترجیحات UI از سرور */
   await LGUiPrefs.load();
   state = await loadState();
   if (!state) {
-    if (Store.mode === 'engine') {
-      var migrated = await offerMigration();
-      if (migrated) state = await loadState();
-    }
+    var migrated = await offerMigration();   /* مهاجرت یک‌بارهٔ دادهٔ قدیمی همین مرورگر */
+    if (migrated) state = await loadState();
     if (!state) {
       state = await seedDemo();
       try { await Store.save(state); } catch (e) { }
@@ -1680,5 +1538,5 @@ var LGUiPrefs = (function () {
   document.title = 'ویستورا — استودیوی محصول و کاتالوگ';
   /* v1.5.0 (بخش ۶): مرکز راهنما + آموزش اولین اجرا */
   if (window.LGHelp) window.LGHelp.mount();
-  if (Store.mode === 'engine') { applyEngineMode(); Store.startHeartbeat(); }
+  applyEngineMode(); /* چیپ وضعیت سرور + پایش اتصال */
 })();

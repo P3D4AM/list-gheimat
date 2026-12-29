@@ -9,7 +9,7 @@
  *   - تعارض ویرایش (409): دیالوگ «بارگذاری آخرین نسخه»
  *   - بنر دادهٔ مشترک: تغییرات دیگران (Polling سبک روی health)
  *   - پنل مدیریت: کاربران، نقش‌ها + ماتریس مجوزها، نشست‌ها، گزارش، سرور
- * در حالت پرتابل/محلی این ماژول هیچ اثری ندارد.
+ * (۳.۰ Server-Only) همهٔ کاربران از طریق نشست سرور کار می‌کنند.
  * ------------------------------------------------------------------ */
 'use strict';
 
@@ -38,9 +38,8 @@ var LG_AUTH = (function () {
   /* ---------------- Bootstrap ---------------- */
   function bootstrap() {
     var S = window.LGStore;
-    st.serverMode = !!(S && S.serverMode);
-    if (!st.serverMode) { st.booted = true; return Promise.resolve('local'); }
-    /* (مأموریت GUI ۲.۴) اولین اجرای سرور: به‌جای هدایت به صفحهٔ ورود،
+    st.serverMode = true; /* (۳.۰ Server-Only) همیشه سرور */
+    /* (مأموریت GUI ۲.۴ + ۳.۰) اولین اجرای سرور: به‌جای هدایت به صفحهٔ ورود،
        Wizard راه‌اندازی (بدون CMD/JSON) اجرا می‌شود. */
     var pendingSetup = !!(S && S.engineInfo && S.engineInfo.setupPending);
     return api('GET', 'api/auth/me').then(function (j) {
@@ -75,7 +74,6 @@ var LG_AUTH = (function () {
   }
 
   function can(key) {
-    if (!st.serverMode) return true; /* حالت محلی: تک‌کاربره، همه‌چیز آزاد */
     if (st.perms.__super) return true;
     return !!st.perms[key];
   }
@@ -94,7 +92,7 @@ var LG_AUTH = (function () {
     ['companyCard', 'company.view'],
     ['outputCard', 'settings.output.view'],
     ['demoCard', 'data.demo.view'],
-    ['portableCard', 'data.portable.view'],
+    ['serverDataCard', 'products.view'],
     /* گزینه‌ها/دکمه‌های عملیاتی — بدون مجوز، دیده نمی‌شوند */
     ['btnBackup', 'products.export'], ['btnRestore', 'products.import'],
     ['demoSeed', 'data.demo.manage'], ['demoZero', 'data.demo.manage'],
@@ -149,10 +147,6 @@ var LG_AUTH = (function () {
        زیربخش مجوز مشخص خودش را می‌خواهد — مجوز مدیریتی واحد همه را باز نمی‌کند) */
     var adminTab = document.querySelector('.tab-btn[data-tab="admin"]');
     if (adminTab) adminTab.hidden = !(can('tabs.admin') && adminHasSection());
-    /* کارت «سرور و شبکه» (فعال‌سازی از حالت Local) در حالت سرور معنا ندارد؛
-       در حالت Local بدون مجوز سرور نمایش داده نمی‌شود (server.activation) */
-    var lsc = document.getElementById('localServerCard');
-    if (lsc && (!can('server.activation') || (window.LGStore && window.LGStore.serverMode))) lsc.hidden = true;
     /* فیلدهای شرکت: بدون company.update فقط خواندنی */
     if (!can('company.update')) {
       ['f-name', 'f-tagline', 'f-phone', 'f-mobile', 'f-email', 'f-website',
@@ -873,7 +867,7 @@ var LG_AUTH = (function () {
           whatsapp: 'WhatsApp',
           /* (2.1.1 فاز ۱+۲) گروه‌های تازهٔ ماتریس کامل */
           tabs: 'نمایش تب‌ها', settings: 'تنظیمات خروجی',
-          data: 'داده‌ها و پرتابل', engine: 'موتور و ویندوز',
+          data: 'داده‌ها',
         };
         st._roles = roles;
         var html = '';

@@ -5,10 +5,8 @@
  * تم‌های همان اندازه به‌اشتراک گذاشته می‌شود و Version مستقل دارد
  * (Optimistic Concurrency لایه‌ای — دو اندازهٔ متفاوت هرگز تضاد نمی‌گیرند).
  *
- * حالت‌ها:
- *   engine  — GET/PUT /api/theme-settings (ذخیره فقط پس از تأیید سرور؛ 409 = تعارض)
- *   local   — Build تک‌فایل مستقل (خارج از انتشار): همان منطق، ذخیره در
- *             localStorage — استثنای مستند ممیزی (بدون بک‌اند قابل‌حل نیست)
+ * (۳.۰ Server-Only) تنها رسانه، سرور است: GET/PUT /api/theme-settings
+ * (ذخیره فقط پس از تأیید سرور؛ 409 = تعارض).
  *
  * این ماژول در Node (تست واحد) هم بدون DOM کار می‌کند.
  * ------------------------------------------------------------------ */
@@ -18,9 +16,8 @@ var LG_TS_G = (typeof window !== 'undefined') ? window : globalThis;
 var LGThemeShared = (function (g) {
   'use strict';
 
-  var LOCAL_KEY = 'lg_theme_shared_v1';   /* فقط Build مستقل */
   var st = {
-    mode: 'local',                        /* 'engine' | 'local' — از LGStore.detect */
+    mode: 'engine',                       /* (۳.۰) همیشه سرور */
     layers: {},                           /* sizeKey → { settings:{}, version:N } */
     globalVersion: 0,
     ready: false,
@@ -73,28 +70,16 @@ var LGThemeShared = (function (g) {
   }
 
   function load() {
-    if (st.mode === 'engine') {
-      return api('GET', 'api/theme-settings').then(function (res) {
-        applyServerLayers(res);
-        return true;
-      });
-    }
-    /* Build مستقل — همان منطق، رسانهٔ محلی */
-    try {
-      var raw = g.localStorage ? g.localStorage.getItem(LOCAL_KEY) : null;
-      applyServerLayers(raw ? JSON.parse(raw) : { layers: {} });
-    } catch (e) { st.layers = {}; st.ready = true; }
-    return Promise.resolve(true);
+    return api('GET', 'api/theme-settings').then(function (res) {
+      applyServerLayers(res);
+      return true;
+    });
   }
 
   /* ---------- ذخیره (فقط پس از تأیید سرور — §۵) ---------- */
   function saveNow(sk) {
     var layer = st.layers[sk];
     if (!layer) return Promise.resolve(true);
-    if (st.mode !== 'engine') {
-      try { g.localStorage.setItem(LOCAL_KEY, JSON.stringify({ layers: st.layers, globalVersion: st.globalVersion })); } catch (e) { }
-      return Promise.resolve(true);
-    }
     var parts = sk.split('x');
     return api('PUT', 'api/theme-settings/' + parts[0] + '/' + parts[1], {
       settings: layer.settings, version: layer.version,
@@ -214,7 +199,6 @@ var LGThemeShared = (function (g) {
      تنظیمات نمایشی‌اند و ذخیره ۴۵۰ms بعد انجام می‌شود). */
   var syncBusy = false;
   function syncCheck(infoThemeVersion) {
-    if (st.mode !== 'engine') return;
     if (typeof infoThemeVersion !== 'number' || infoThemeVersion === st.globalVersion) return;
     if (syncBusy) return;
     if (st.dirty || st.pendingSave) return;   /* تغییرات محلی در جریان — پس از ذخیره خودش می‌رسد */
@@ -238,62 +222,11 @@ var LGThemeShared = (function (g) {
   /* state خام قدیمی ممکن است themeConfig با مسیرهای اشتراکی داشته باشد؛
      پیش از validateState (که آنها را حذف می‌کند) به لایهٔ محلی منتقل می‌شوند —
      قاعدهٔ قطعی: مقدار تم فعال، وگرنه اولین تم مرتب‌شده (هم‌ارز Go). */
-  function migrateLegacyRaw(rawState) {
-    if (st.mode !== 'local') return false;
-    try {
-      if (!rawState || !rawState.settings) return false;
-      var tc = rawState.settings.themeConfig;
-      if (!tc || typeof tc !== 'object') return false;
-      var active = rawState.settings.template || '';
-      var perSize = {};
-      var themeIds = Object.keys(tc).sort();
-      themeIds.forEach(function (tid) {
-        var slot = tc[tid] || {};
-        Object.keys(slot).forEach(function (fk) {
-          var sk = sizeKeyOf(fk);
-          if (!sk) return;
-          var cfg = slot[fk] || {};
-          Object.keys(cfg).forEach(function (group) {
-            var gm = cfg[group];
-            if (!gm || typeof gm !== 'object') return;
-            Object.keys(gm).forEach(function (key) {
-              var shared = LG_TS_G.LGThemeCfg ? LG_TS_G.LGThemeCfg.isSharedPath(group + '.' + key) : (group !== 'bg' || key === 'opacity');
-              if (shared) {
-                if (!perSize[sk]) perSize[sk] = {};
-                if (!perSize[sk][group + '.' + key]) perSize[sk][group + '.' + key] = [];
-                perSize[sk][group + '.' + key].push({ theme: tid, value: gm[key] });
-              }
-            });
-          });
-        });
-      });
-      if (!Object.keys(perSize).length) return false;
-      Object.keys(perSize).forEach(function (sk) {
-        var layer = ensureLayer(sk);
-        layer.version = Math.max(layer.version, 1);
-        Object.keys(perSize[sk]).forEach(function (path) {
-          var entries = perSize[sk][path];
-          var winner = entries[0], conflicted = false;
-          for (var i = 1; i < entries.length; i++) {
-            if (JSON.stringify(entries[i].value) !== JSON.stringify(winner.value)) conflicted = true;
-          }
-          if (conflicted) {
-            winner = entries[0];
-            for (var j = 0; j < entries.length; j++) if (entries[j].theme === active) winner = entries[j];
-          }
-          setPathInLayer(layer, path, winner.value);
-        });
-      });
-      try { g.localStorage.setItem(LOCAL_KEY, JSON.stringify({ layers: st.layers, globalVersion: st.globalVersion })); } catch (e) { }
-      return true;
-    } catch (e) { return false; }
-  }
 
   return {
     sizeKeyOf: sizeKeyOf,
     load: load, setPath: setPath, removePath: removePath, resetLayer: resetLayer,
     layerFor: layerFor, syncCheck: syncCheck, flushPending: flushPending,
-    migrateLegacyRaw: migrateLegacyRaw,
     get layers() { return st.layers; },
     get globalVersion() { return st.globalVersion; },
     get ready() { return st.ready; },

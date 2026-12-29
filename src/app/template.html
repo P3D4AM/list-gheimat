@@ -17,8 +17,8 @@ __APP_CSS__
     <div class="brand">
       <span class="logo-mark" id="brandMark"></span>
       <span>ویستورا <span class="brand-latin">VISTORA</span></span>
-      <span class="ver">نسخهٔ ۲٫۱۱</span>
-      <span class="ver" id="modeBadge" hidden title="ذخیره‌سازی در پوشهٔ Data (SQLite) — جابه‌جایی کل پوشه، اطلاعات را هم جابه‌جا می‌کند">· پرتابل</span>
+      <span class="ver">نسخهٔ ۳٫۰</span>
+      <span class="ver" id="serverBadge" hidden title="وضعیت اتصال به سرور VISTORA">· متصل به سرور</span>
     </div>
     <div class="save-state" id="saveState"><span></span></div>
     <div class="topbar-actions">
@@ -30,11 +30,11 @@ __APP_CSS__
     </div>
   </header>
 
-  <!-- v1.5.0 (بخش ۲): نوار قطعی موقت موتور — پایشگر خودکار وصل می‌کند -->
-  <div id="engineBanner" class="engine-banner" hidden>
+  <!-- (۳.۰) نوار قطع موقت سرور — پایشگر خودکار دوباره وصل می‌کند -->
+  <div id="serverBanner" class="engine-banner" hidden>
     __I_INFO__
-    <b>موتور محلی موقتاً در دسترس نیست</b> — در حال اتصال مجدد…
-    <span>داده‌های شما محفوظ است؛ تغییرات ذخیره‌شده بعد از برقراری اتصال خودکار ارسال می‌شود. نیازی به بازکردن دوبارهٔ EXE نیست.</span>
+    <b>سرور VISTORA موقتاً در دسترس نیست</b> — در حال اتصال مجدد…
+    <span>داده‌های شما روی سرور محفوظ است؛ تغییرات ذخیره‌شده بعد از برقراری اتصال خودکار ارسال می‌شود. نیازی به کاری ندارید.</span>
   </div>
 
   <!-- چندکاربره (حالت سرور): تعارض ویرایش — ادغام سه‌طرفه (مأموریت ۳.۱) -->
@@ -157,12 +157,12 @@ __APP_CSS__
         </div>
       </div>
 
-      <!-- کارت داده‌های پرتابل — فقط در حالت موتور محلی نمایش داده می‌شود (فاز ۲) -->
-      <div class="card engine-only" id="portableCard" hidden>
-        <h3>__I_SHIELD__ داده‌های پرتابل <button type="button" class="ctx-help" data-help="portable-data" title="راهنمای داده‌های پرتابل">؟</button></h3>
-        <div class="sub">در این نسخه، اطلاعات در پوشهٔ <b>Data</b> کنار برنامه (پایگاه دادهٔ SQLite + فایل‌های عکس) ذخیره می‌شود؛ با جابه‌جایی کل پوشهٔ برنامه، همهٔ اطلاعات هم همراه آن می‌آید. پشتیبان کامل (ZIP) شامل دیتابیس، عکس‌ها و تنظیمات است و می‌توانید آن را روی هر سیستم دیگری بازیابی کنید.</div>
+      <!-- (۳.۰) کارت داده‌های سرور — بکاپ کامل و وضعیت داده‌ها -->
+      <div class="card" id="serverDataCard" hidden>
+        <h3>__I_SHIELD__ داده‌ها و پشتیبان سرور <button type="button" class="ctx-help" data-help="portable-data" title="راهنمای داده‌های سرور">؟</button></h3>
+        <div class="sub">همهٔ اطلاعات روی <b>رایانهٔ سرور</b> در پوشهٔ <b>Data</b> (پایگاه دادهٔ SQLite + عکس‌ها و اسناد) ذخیره می‌شود و همهٔ کاربران از همین دادهٔ مشترک استفاده می‌کنند. «پشتیبان کامل (ZIP)» شامل دیتابیس، عکس‌ها، اسناد و تنظیمات است و می‌توانید آن را روی هر نصب دیگری از ویستورا بازیابی کنید.</div>
         <div class="demo-manage">
-          <div class="demo-status" id="portableStatus">—</div>
+          <div class="demo-status" id="dataStatus">—</div>
           <div class="demo-btns">
             <button class="btn btn-outline" id="zipBackup" title="ساخت فایل ZIP شامل دیتابیس + همهٔ عکس‌ها و تنظیمات">__I_SAVE__ پشتیبان کامل (ZIP)</button>
             <button class="btn btn-outline" id="zipRestoreBtn" title="بازیابی کل اطلاعات از فایل ZIP">__I_RESTORE__ بازیابی کامل</button>
@@ -170,27 +170,8 @@ __APP_CSS__
             <button class="btn btn-danger" id="legacyWipe" title="حذف داده‌های قدیمی مرورگر — فقط بعد از اطمینان از مهاجرت موفق" hidden>__I_TRASH__ حذف نسخهٔ مرورگری</button>
           </div>
         </div>
-        <!-- v1.5.0 (بخش ۴): فقط ویندوز — با تأیید موتور ظاهر می‌شود -->
-        <div class="autostart-row" id="autostartRow" hidden>
-          <label class="switch"><input type="checkbox" id="autostartToggle"><span class="sl"></span></label>
-          <div>
-            <div class="as-title">اجرای خودکار با ورود به ویندوز <button type="button" class="ctx-help" data-help="engine" title="راهنمای موتور و ترِی">؟</button></div>
-            <div class="as-sub">برنامه در پس‌زمینه بالا می‌آید و آیکونش کنار ساعت می‌نشیند؛ مرورگر خودکار باز نمی‌شود.</div>
-          </div>
-        </div>
       </div>
 
-      <!-- کارت سرور و شبکه — فعال‌سازی حالت چندکاربره از داخل برنامه (فاز ۳ VISTORA §۷) -->
-      <div class="card engine-only" id="localServerCard" hidden>
-        <h3>__I_GLOBE__ سرور و شبکه (چندکاربره) <button type="button" class="ctx-help" data-help="server-admin" title="راهنمای راه‌اندازی سرور">؟</button></h3>
-        <div class="sub">همین برنامه می‌تواند به‌صورت سرورِ شبکهٔ محلی اجرا شود: همکاران از مرورگر (بدون نصب) با حساب و مجوزهای خودشان وارد می‌شوند و روی همین داده‌ها با هم کار می‌کنید. داده‌ها کپی نمی‌شوند و پوشهٔ Data همان می‌ماند؛ هر وقت بخواهید از همان‌جا به حالت تک‌کاربره برگردید.</div>
-        <div class="demo-manage">
-          <div class="demo-status">وضعیت فعلی: تک‌کاربره (Local) — روی همین رایانه</div>
-          <div class="demo-btns">
-            <button class="btn btn-primary" id="btnActivateServer" title="اجرای دوبارهٔ برنامه به‌صورت سرور شبکهٔ محلی">__I_GLOBE__ فعال‌سازی حالت سرور…</button>
-          </div>
-        </div>
-      </div>
     </section>
 
     <!-- تب دسته‌ها -->
