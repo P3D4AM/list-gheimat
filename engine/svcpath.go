@@ -18,6 +18,11 @@ import (
         "strings"
 )
 
+/* serviceExeOverride — مسیر EXE «نصب‌شده» که Helper نصاب با --service-exe پاس می‌دهد.
+   برای نصب‌هایی که Data بیرون از ریشهٔ نصب است (Program Files + ProgramData)
+   تنها مرجع درست مسیر EXE همین است. خالی = در دسترس نیست (فراخوانی دستی). */
+var serviceExeOverride string
+
 /*
 serviceBinaryForRoot — مسیر EXE «نصب‌شده» از روی ریشهٔ Data.
 
@@ -115,8 +120,13 @@ func binPathOwnedByRoot(bin, appRoot, root string) error {
         }
         exe := toks[0]
         appLow := normWinPath(appRoot) + "/"
+        /* (۳.۱) دو اثبات مالکیت معتبر: EXE داخل ریشهٔ نصب (چیدمان per-user
+           که Data کنار EXE است) یا EXE همان مسیری که نصاب با --service-exe
+           داده (نصب Program Files که Data در ProgramData است). */
         if !strings.HasPrefix(normWinPath(exe), appLow) {
-                return fmt.Errorf("سرویس VISTORA متعلق به این نصب نیست — فایل اجرایی سرویس بیرون از ریشهٔ نصب است (ImagePath: %s)", bin)
+                if serviceExeOverride == "" || normWinPath(exe) != normWinPath(serviceExeOverride) {
+                        return fmt.Errorf("سرویس VISTORA متعلق به این نصب نیست — فایل اجرایی سرویس بیرون از ریشهٔ نصب است (ImagePath: %s)", bin)
+                }
         }
         for i := 1; i+1 < len(toks); i++ {
                 if strings.EqualFold(toks[i], "--data") {

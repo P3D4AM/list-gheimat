@@ -595,11 +595,12 @@ func serviceInstall(m *mgr.Mgr, root string) error {
         if err != nil {
                 return err
         }
-        /* (۳.۰.۱) ImagePath باید به EXE «نصب‌شده» اشاره کند، نه به Helper موقت نصاب.
-           در نصب، Helper از {tmp} اجرا می‌شود و در پایان نصب حذف می‌شود؛ ImagePath
-           موقت یعنی سرویس پس از ریبوت/پاک‌شدن Temp بالا نمی‌آید. چیدمان رسمی
-           {app}\VISTORA\VISTORA.exe از روی ریشهٔ Data بازیابی می‌شود. */
-        if installed := serviceBinaryForRoot(root); installed != "" {
+        /* (۳.۱) اولویت ImagePath: مسیر صریح نصاب (--service-exe: نصب Program
+           Files که Data در ProgramData است) ← چیدمان رسمی از ریشهٔ Data ←
+           Helper (آخرین راه: فراخوانی دستی). هرگز به Helper موقت نصاب نچسبد. */
+        if serviceExeOverride != "" {
+                exe = serviceExeOverride
+        } else if installed := serviceBinaryForRoot(root); installed != "" {
                 exe = installed
         }
         /* سرویس موجود را تازه کنیم (repair بدون ازدواج) */

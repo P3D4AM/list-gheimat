@@ -37,8 +37,8 @@ import (
 )
 
 const (
-        EngineVersion = "3.0.1"
-        AppVersion    = "3.0.1"
+        EngineVersion = "3.1.0"
+        AppVersion    = "3.1.0"
         APIVersion    = 1
         LockName      = "engine.lock"
         // نام برنامه در کلید Run قدیمی (۲.x) — در ۳.۰ سرویس ویندوز جایگزین آن است؛
@@ -161,6 +161,7 @@ func main() {
                 svcStartFlg  = flag.String("start-type", "", "درونی/Elevated: نوع شروع سرویس برای --service-op set-startup (auto|manual|disabled)")
                 fwPortFlg    = flag.Int("fw-port", 0, "درونی/Elevated: پورت سرور برای قاعدهٔ فایروال (صفر = از پیکربندی دیسک)")
                 fwCidrsFlg   = flag.String("fw-cidrs", "", "درونی/Elevated: CIDRهای مجاز برای قاعدهٔ فایروال (جدا با کاما)")
+                serviceExeFlg = flag.String("service-exe", "", "درونی/Elevated: مسیر EXE نصب‌شده برای ImagePath سرویس و اعتبارسنجی مالکیت (نصب Program Files که Data بیرون از ریشهٔ نصب است)")
                 waitParentFlg = flag.Int("wait-parent", 0, "درونی: پیش از اجرا، پایان فرایند والد (بازاجرای سرور) را صبر کن")
 
                 /* پرچم‌های منسوخ‌شدهٔ ۲.x — فقط برای سازگاری خطوط اجرای کهنه
@@ -251,6 +252,10 @@ func main() {
                         fmt.Fprintln(os.Stderr, "برای set-startup مقدار --start-type لازم است (auto|manual|disabled)")
                         os.Exit(2)
                 }
+                /* (۳.۱) مسیر EXE نصب‌شده از نصاب — برای ImagePath پایدار و
+                   اعتبارسنجی مالکیت در نصب‌هایی که Data بیرون از ریشهٔ نصب است
+                   (Program Files + ProgramData) */
+                serviceExeOverride = strings.TrimSpace(*serviceExeFlg)
                 err := performServiceOp(*serviceOpFlg, *svcStartFlg, root)
                 if *opIDFlg != "" {
                         _ = newElevOpsStore(root).WriteHelperResult(root, *opIDFlg, err == nil, errText(err), *serviceOpFlg)

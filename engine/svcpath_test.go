@@ -83,3 +83,35 @@ func TestSvcSetupHelperActionWhitelist(t *testing.T) {
 		}
 	}
 }
+
+/* (۳.۱) مالکیت در نصب Program Files: Data در ProgramData است و EXE بیرون از
+   ریشهٔ Data — تنها با --service-exe نصاب (serviceExeOverride) قابل اثبات است. */
+func TestBinPathOwnedByRootWithServiceExe(t *testing.T) {
+	pfApp := `C:\Program Files\VISTORA`
+	pfExe := `C:\Program Files\VISTORA\VISTORA\VISTORA.exe`
+	pdRoot := `C:\ProgramData\VISTORA`
+	bin := `"` + pfExe + `" --server --data "` + pdRoot + `"`
+
+	/* بدون override: EXE بیرون از والد Data (ProgramData) → رد */
+	old := serviceExeOverride
+	serviceExeOverride = ""
+	defer func() { serviceExeOverride = old }()
+	if err := binPathOwnedByRoot(bin, `C:\ProgramData`, pdRoot); err == nil {
+		t.Fatal("بدون --service-exe باید رد شود (EXE بیرون از ریشهٔ Data)")
+	}
+
+	/* با override همان مسیر → پذیرفته */
+	serviceExeOverride = pfExe
+	if err := binPathOwnedByRoot(bin, `C:\ProgramData`, pdRoot); err != nil {
+		t.Fatalf("با --service-exe باید پذیرفته شود: %v", err)
+	}
+	if err := binPathOwnedByRoot(bin, pfApp, pdRoot); err != nil {
+		t.Fatalf("چیدمان per-user هم همچنان باید پذیرفته شود: %v", err)
+	}
+
+	/* --data متفاوت حتی با override → رد */
+	foreign := `C:\Elsewhere\Data`
+	if err := binPathOwnedByRoot(bin, `C:\ProgramData`, foreign); err == nil {
+		t.Fatal("--data متفاوت باید رد شود")
+	}
+}

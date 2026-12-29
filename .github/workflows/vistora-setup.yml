@@ -91,7 +91,7 @@ jobs:
           $dir = Join-Path $env:RUNNER_TEMP 'vsA'
           $setup = "$PWD\dist\VISTORA-Setup-win64-v$env:APPVER.exe"
           $logFile = "$env:RUNNER_TEMP\inno-install-a.log"
-          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=desktopicon,startmenuicon',"/DIR=`"$dir`"",('/LOG=' + "`"$logFile`"") -Wait -PassThru
+          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER','/TASKS=desktopicon,startmenuicon',"/DIR=`"$dir`"",('/LOG=' + "`"$logFile`"") -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "setup exited $($p.ExitCode)" }
           if (-not (Test-Path $logFile)) { throw "install log not created: $logFile" }
           Write-Host '── install log (VISTORA lines) ──'
@@ -171,7 +171,7 @@ jobs:
           $app = Join-Path $dir 'VISTORA\VISTORA.exe'
           $data = Join-Path $dir 'Data'
 
-          Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=desktopicon,startmenuicon',"/DIR=`"$dir`"" -Wait
+          Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER','/TASKS=desktopicon,startmenuicon',"/DIR=`"$dir`"" -Wait
           $srv = Start-Process -FilePath $app -ArgumentList "--server --data `"$data`"" -PassThru -WindowStyle Hidden
           Start-Sleep -Seconds 6
           if (-not $srv.HasExited) { Stop-Process -Id $srv.Id -Force }
@@ -181,7 +181,7 @@ jobs:
 
           # ارتقا: نصب دوباره روی نسخهٔ موجود (با لاگ برای تشخیص خطا)
           $logB = "$env:RUNNER_TEMP\inno-upgrade-b.log"
-          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=desktopicon,startmenuicon',"/DIR=`"$dir`"",('/LOG=' + "`"$logB`"") -Wait -PassThru
+          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER','/TASKS=desktopicon,startmenuicon',"/DIR=`"$dir`"",('/LOG=' + "`"$logB`"") -Wait -PassThru
           if ($p.ExitCode -ne 0) {
             Write-Host "upgrade FAILED exit=$($p.ExitCode); logB exists: $(Test-Path $logB)"
             if (Test-Path $logB) { Write-Host '── install log (last 80) ──'; Get-Content $logB -Tail 80 | Write-Host }
@@ -203,7 +203,7 @@ jobs:
           Write-Host 'PASS B.3 uninstall keeps Data'
 
           # نصب مجدد → دادهٔ قبلی سر جایش است (حذف Data نداشتیم)
-          Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=desktopicon,startmenuicon',"/DIR=`"$dir`"" -Wait
+          Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER','/TASKS=desktopicon,startmenuicon',"/DIR=`"$dir`"" -Wait
           if (-not (Test-Path (Join-Path $data 'KEEP-ME.txt'))) { throw 'B.4: reinstall lost old Data' }
           Write-Host 'PASS B.4 reinstall recognizes old Data'
 
@@ -253,7 +253,7 @@ jobs:
           $data = Join-Path $dir 'Data'
 
           # نصب نسخهٔ جاری + ساخت Data واقعی با اجرای کوتاه موتور
-          Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=desktopicon,startmenuicon',"/DIR=`"$dir`"" -Wait
+          Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER','/TASKS=desktopicon,startmenuicon',"/DIR=`"$dir`"" -Wait
           if (-not (Test-Path $app)) { throw 'D: current install failed' }
           $srv = Start-Process -FilePath $app -ArgumentList "--server --data `"$data`"" -PassThru -WindowStyle Hidden
           Start-Sleep -Seconds 6
@@ -263,7 +263,7 @@ jobs:
           Set-Content -Path (Join-Path $data 'DOWNGRADE-CANARY.txt') -Value 'keep' -Encoding UTF8
 
           # اجرای Installer قدیمی‌تر → باید رد شود (InitializeSetup=False → exit != 0)
-          $p = Start-Process -FilePath $oldSetup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"" -Wait -PassThru
+          $p = Start-Process -FilePath $oldSetup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER',"/DIR=`"$dir`"" -Wait -PassThru
           if ($p.ExitCode -eq 0) { throw 'D: downgrade installer was NOT blocked!' }
           Write-Host "PASS D.1 downgrade refused (exit=$($p.ExitCode))"
 
@@ -293,7 +293,7 @@ jobs:
           $logF = "$env:RUNNER_TEMP\inno-upgrade-svc.log"
 
           # ۱) نصب نسخهٔ جاری + دادهٔ واقعی
-          Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=desktopicon,startmenuicon',"/DIR=`"$dir`"" -Wait
+          Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER','/TASKS=desktopicon,startmenuicon',"/DIR=`"$dir`"" -Wait
           $srv = Start-Process -FilePath $app -ArgumentList "--server --data `"$data`"" -PassThru -WindowStyle Hidden
           Start-Sleep -Seconds 6
           if (-not $srv.HasExited) { Stop-Process -Id $srv.Id -Force }
@@ -316,7 +316,7 @@ jobs:
           Write-Host 'PASS E.1 VISTORA service created + RUNNING'
 
           # ۳) ارتقا با Installer نسخهٔ بالاتر در حالی که سرویس فعال است
-          $p = Start-Process -FilePath $newSetup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"",('/LOG=' + "`"$logF`"") -Wait -PassThru
+          $p = Start-Process -FilePath $newSetup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER',"/DIR=`"$dir`"",('/LOG=' + "`"$logF`"") -Wait -PassThru
           if ($p.ExitCode -ne 0) {
             if (Test-Path $logF) { Get-Content $logF | Select-String 'VISTORA:' | ForEach-Object { Write-Host $_ } }
             throw "E: upgrade with running service exited $($p.ExitCode)"
@@ -398,7 +398,7 @@ jobs:
           $data = Join-Path $dir 'Data'
 
           # ۱) نصب نسخهٔ جاری + دادهٔ واقعی (موتور یک‌بار اجرا → دیتابیس واقعی)
-          Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=desktopicon,startmenuicon',"/DIR=`"$dir`"" -Wait
+          Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER','/TASKS=desktopicon,startmenuicon',"/DIR=`"$dir`"" -Wait
           $srv = Start-Process -FilePath $app -ArgumentList "--server --data `"$data`"" -PassThru -WindowStyle Hidden
           Start-Sleep -Seconds 6
           if (-not $srv.HasExited) { Stop-Process -Id $srv.Id -Force }
@@ -419,7 +419,7 @@ jobs:
 
           # ۴) اجرای مجدد نصاب همان نسخهٔ بالاتر → بازیابی خودکار (Restore EXE → Roll-Forward)
           $logF = "$env:RUNNER_TEMP\inno-recovery.log"
-          $p = Start-Process -FilePath $newSetup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"",('/LOG=' + "`"$logF`"") -Wait -PassThru
+          $p = Start-Process -FilePath $newSetup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER',"/DIR=`"$dir`"",('/LOG=' + "`"$logF`"") -Wait -PassThru
           if ($p.ExitCode -ne 0) {
             if (Test-Path $logF) { Get-Content $logF | Select-String 'VISTORA:' | ForEach-Object { Write-Host $_ } }
             throw "F: recovery setup exited $($p.ExitCode)"
@@ -474,7 +474,7 @@ jobs:
           $data = Join-Path $dir 'Data'
 
           # ۱) نصب + دادهٔ واقعی + سرویس واقعی در حال اجرا
-          Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=desktopicon,startmenuicon',"/DIR=`"$dir`"" -Wait
+          Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER','/TASKS=desktopicon,startmenuicon',"/DIR=`"$dir`"" -Wait
           $srv = Start-Process -FilePath $app -ArgumentList "--server --data `"$data`"" -PassThru -WindowStyle Hidden
           Start-Sleep -Seconds 6
           if (-not $srv.HasExited) { Stop-Process -Id $srv.Id -Force }
@@ -579,7 +579,7 @@ jobs:
           # ۲) نصب VISTORA — پیلود همان /DIR داخل همان ریشهٔ آزمایشی
           $vsDir = Join-Path $legacyRoot 'VISTORA'
           $setup = "$PWD\dist\VISTORA-Setup-win64-v$env:APPVER.exe"
-          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=desktopicon,startmenuicon',"/DIR=`"$vsDir`"" -Wait -PassThru
+          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER','/TASKS=desktopicon,startmenuicon',"/DIR=`"$vsDir`"" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "VISTORA setup exited $($p.ExitCode)" }
           $vsApp = Join-Path $vsDir 'VISTORA\VISTORA.exe'
           $vsData = Join-Path $vsDir 'Data'
@@ -634,7 +634,7 @@ jobs:
           $setup = Get-ChildItem dist/VISTORA-Setup-win64-v*.exe | Select-Object -First 1
           if (-not $setup) { throw 'setup exe not found' }
           $dir = Join-Path $env:RUNNER_TEMP 'svc-install'
-          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$dir`"",'/TASKS=installservice' -Wait -PassThru
+          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER',"/DIR=`"$dir`"",'/TASKS=installservice' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "install failed: $($p.ExitCode)" }
           # H.1: سرویس نصب شده است
           $q = sc.exe query VISTORA
@@ -679,4 +679,81 @@ jobs:
           Write-Host 'PASS H.4 service removed cleanly before uninstall'
           Start-Process -FilePath (Join-Path $dir 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
           Write-Host 'PASS H.5 uninstall after service removal is clean'
+          exit 0
+
+  install-allusers:
+    name: E2E-I - All-users install (Program Files + ProgramData) (3.1)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: engine/go.mod
+      - name: Install Pillow (UI build)
+        run: pip install Pillow
+      - name: Build embedded UI + engine
+        shell: bash
+        run: |
+          python tools/build_app.py
+          cd engine && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -tags embed_ui -trimpath -ldflags "-s -w" -o ../dist/payload-win64/VISTORA.exe .
+      - name: Compile setup
+        shell: bash
+        run: |
+          LG_APPVER="$(awk -F'"' '/EngineVersion =/{print $2}' engine/main.go)" bash tools/build_inno.sh
+      - name: Install all-users (default) and verify Program Files + ProgramData + service
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Get-ChildItem dist/VISTORA-Setup-win64-v*.exe | Select-Object -First 1
+          if (-not $setup) { throw 'setup exe not found' }
+          # I.1: نصب Silent پیش‌فرض (admin) — بدون /DIR و بدون /CURRENTUSER
+          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "all-users install failed: $($p.ExitCode)" }
+          # I.2: فایل‌ها در Program Files
+          $app = 'C:\Program Files\VISTORA\VISTORA\VISTORA.exe'
+          if (-not (Test-Path $app)) { throw 'I.2: EXE missing in Program Files' }
+          Write-Host 'PASS I.2 installed to Program Files'
+          # I.3: مارکر مطلق به ProgramData
+          $marker = Get-Content 'C:\Program Files\VISTORA\VISTORA\install.marker' -Raw
+          if ($marker -notmatch 'dataDir":\s*"([A-Za-z]):/ProgramData/VISTORA') { throw "I.3: marker not absolute ProgramData: $marker" }
+          Write-Host 'PASS I.3 marker points to ProgramData'
+          # I.4: سرویس با ImagePath درست (Program Files + --data ProgramData)
+          $bin = (sc.exe qc VISTORA | Select-String 'BINARY_PATH_NAME').ToString()
+          if ($bin -notmatch 'Program Files\\VISTORA\\VISTORA\\VISTORA\.exe') { throw "I.4: service exe not in Program Files: $bin" }
+          if ($bin -notmatch '--data "?C:(\\|/)ProgramData(\\|/)VISTORA') { throw "I.4: service data not ProgramData: $bin" }
+          Write-Host 'PASS I.4 service ImagePath (exe + data)'
+          # I.5: سلامت روی 47700
+          $ok = $false
+          foreach ($i in 1..40) {
+            try {
+              $h = Invoke-RestMethod 'http://127.0.0.1:47700/api/health' -TimeoutSec 2
+              if ($h.mode -eq 'server') { $ok = $true; break }
+            } catch { Start-Sleep -Seconds 2 }
+          }
+          if (-not $ok) { throw 'I.5: health did not come up on 47700' }
+          Write-Host 'PASS I.5 service serving on 47700'
+          # I.6: پورت انتخابی (پیش‌فرض 47700) در تنظیم اولیهٔ ProgramData
+          $srv = Get-Content 'C:\ProgramData\VISTORA\settings\server.json' -Raw
+          if ($srv -notmatch '"port":\s*47700') { throw "I.6: server.json port wrong: $srv" }
+          Write-Host 'PASS I.6 server.json in ProgramData with default port'
+          # I.7: ACL نوشتن Users روی ProgramData
+          $acl = icacls 'C:\ProgramData\VISTORA'
+          if (($acl | Out-String) -notmatch 'Users:\(OI\)\(CI\)\(M\)') { throw "I.7: Users modify ACL missing: $acl" }
+          Write-Host 'PASS I.7 ProgramData writable by Users'
+          # I.8: پاک‌سازی — حذف سرویس با EXE نصب‌شده (RunAs) و سپس حذف
+          $r = Start-Process -FilePath $app -ArgumentList '--service-op','remove','--data','"C:\ProgramData\VISTORA"','--service-exe','"' + $app + '"' -Verb RunAs -WindowStyle Hidden -Wait -PassThru
+          if ($r.ExitCode -ne 0) { throw "I.8: service remove exited $($r.ExitCode)" }
+          $gone = $false
+          foreach ($i in 1..60) {
+            sc.exe query VISTORA 2>&1 | Out-Null
+            if ($LASTEXITCODE -ne 0) { $gone = $true; break }
+            Start-Sleep -Milliseconds 500
+          }
+          if (-not $gone) { throw 'I.8: service still exists after remove' }
+          Write-Host 'PASS I.8 service removed via installed exe + ProgramData data root'
+          Start-Process -FilePath 'C:\Program Files\VISTORA\unins000.exe' -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
+          Start-Sleep -Seconds 3
+          if (Test-Path 'C:\Program Files\VISTORA\VISTORA\VISTORA.exe') { throw 'I.9: program files not removed by uninstall' }
+          if (-not (Test-Path 'C:\ProgramData\VISTORA\database\list-gheimat.db')) { throw 'I.9: ProgramData data lost on uninstall' }
+          Write-Host 'PASS I.9 uninstall removes program, keeps ProgramData data'
           exit 0

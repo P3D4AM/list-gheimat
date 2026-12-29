@@ -64,9 +64,13 @@ AppSupportURL=https://github.com/P3D4AM/list-gheimat/issues
 AppUpdatesURL=https://github.com/P3D4AM/list-gheimat/releases
 AppComments=ویستورا — استودیوی محصول و کاتالوگ (Product & Catalog Studio)
 AppContact=P3D4AM (github.com/P3D4AM/list-gheimat)
-DefaultDirName={localappdata}\VISTORA
+DefaultDirName={autopf}\VISTORA
 DefaultGroupName=VISTORA
-PrivilegesRequired=lowest
+; (۳.۱) پیش‌فرض = نصب همه-کاربران در Program Files؛ در پرسش ابتدای نصاب
+; کاربر می‌تواند «فقط من» را انتخاب کند (همان چیدمان per-user قبلی، بدون مدیر).
+; در Silent پیش‌فرض admin است؛ اسکریپت‌های CI با /CURRENTUSER همان per-user را می‌گیرند.
+PrivilegesRequired=admin
+PrivilegesRequiredOverridesAllowed=dialog commandline
 ArchitecturesAllowed=x64
 ArchitecturesInstallIn64BitMode=x64
 MinVersion=10.0
@@ -96,21 +100,28 @@ OutputBaseFilename=VISTORA-Setup-win64-v{#VistoraVer}
 Name: "desktopicon"; Description: "میان‌بر دسکتاپ (توصیه‌شده)"; GroupDescription: "میان‌برهای اضافه:"
 Name: "startmenuicon"; Description: "میان‌بر منوی استارت"; GroupDescription: "میان‌برهای اضافه:"
 Name: "installservice"; Description: "نصب Windows Service (اجرای خودکار با روشن‌شدن سرور — توصیه‌شده)"; GroupDescription: "سرور:"
-Name: "firewallrule"; Description: "اجازه‌ی دسترسی شبکه‌ی خصوصی برای پورت 47700 (فایروال ویندوز)"; GroupDescription: "سرور:"
+Name: "firewallrule"; Description: "اجازه‌ی دسترسی شبکه‌ی خصوصی برای پورت انتخابی (فایروال ویندوز)"; GroupDescription: "سرور:"
+
+[Dirs]
+; (۳.۱) ریشهٔ دادهٔ نصب همه-کاربران (Program Files): ProgramData با دسترسی
+; نوشتن Users — سرویس (SYSTEM) و موتورِ کاربرِ میان‌بر هر دو می‌نویسند.
+; فقط برای نصب تازه/تغییرمسیرِ حالت همه-کاربران (ارتقای هم‌مسیر همان
+; مارکر قبلی را نگه می‌دارد و ProgramData از قبل هست یا اصلاً لازم نیست).
+Name: "{commonappdata}\VISTORA"; Permissions: users-modify; Check: NeedsProgramDataDir
 
 [Files]
 ; پیلود از Build پر می‌شود (tools/build_inno.sh / CI): payload\VISTORA.exe
 Source: "payload\VISTORA.exe"; DestDir: "{app}\VISTORA"; Flags: ignoreversion; BeforeInstall: UpdateInstallLog
 Source: "payload\README.txt"; DestDir: "{app}\VISTORA"; Flags: ignoreversion
-Source: "install.marker"; DestDir: "{app}\VISTORA"; Flags: ignoreversion
+Source: "install.marker"; DestDir: "{app}\VISTORA"; Flags: ignoreversion; AfterInstall: FixMarkerForInstallMode
 
 [Icons]
-Name: "{autoprograms}\VISTORA\ویستورا VISTORA"; Filename: "{app}\VISTORA\VISTORA.exe"; WorkingDir: "{app}\VISTORA"; Parameters: "--open-ui --data ""{app}\Data"""; IconFilename: "{app}\VISTORA\VISTORA.exe"; Tasks: startmenuicon
-Name: "{autodesktop}\ویستورا VISTORA"; Filename: "{app}\VISTORA\VISTORA.exe"; WorkingDir: "{app}\VISTORA"; Parameters: "--open-ui --data ""{app}\Data"""; IconFilename: "{app}\VISTORA\VISTORA.exe"; Tasks: desktopicon
+Name: "{autoprograms}\VISTORA\ویستورا VISTORA"; Filename: "{app}\VISTORA\VISTORA.exe"; WorkingDir: "{app}\VISTORA"; Parameters: "--open-ui --data ""{code:GetDataRoot}"""; IconFilename: "{app}\VISTORA\VISTORA.exe"; Tasks: startmenuicon
+Name: "{autodesktop}\ویستورا VISTORA"; Filename: "{app}\VISTORA\VISTORA.exe"; WorkingDir: "{app}\VISTORA"; Parameters: "--open-ui --data ""{code:GetDataRoot}"""; IconFilename: "{app}\VISTORA\VISTORA.exe"; Tasks: desktopicon
 
 [Run]
 ; اجرای برنامه پس از نصب (گزینهٔ تیک‌دار صفحهٔ پایان؛ در Silent رد می‌شود)
-Filename: "{app}\VISTORA\VISTORA.exe"; WorkingDir: "{app}\VISTORA"; Parameters: "--open-ui --data ""{app}\Data"""; Description: "بازکردن ویستورا در مرورگر"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\VISTORA\VISTORA.exe"; WorkingDir: "{app}\VISTORA"; Parameters: "--open-ui --data ""{code:GetDataRoot}"""; Description: "بازکردن ویستورا در مرورگر"; Flags: postinstall nowait skipifsilent
 
 [UninstallDelete]
 ; فایل پشتیبان Rollback نصبِ ناتمام قبلی — فایل برنامه است (نه دادهٔ کاربر)
@@ -122,7 +133,7 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 [Messages]
 ; فارس‌سازی صفحات کلیدی ویزارد (بقیهٔ متن‌های فرعی انگلیسی استاندارد Inno می‌مانند)
 WelcomeLabel1=به نصب ویستورا خوش آمدید
-WelcomeLabel2=این نصب‌کننده، [name/ver] را روی رایانهٔ شما نصب می‌کند.%n%nاگر نسخهٔ قبلی در حال اجراست، نصب‌کننده خودش آن را تمیز متوقف می‌کند؛ لازم نیست چیزی را ببندید.
+WelcomeLabel2=این نصب‌کننده، [name/ver] را روی رایانهٔ شما نصب می‌کند.%n%nکاملاً آفلاین: نه اینترنت لازم است، نه هیچ پیش‌نیازی (NET/Node/…) — همهٔ اجزا در همین یک فایل است.%n%nاگر نسخهٔ قبلی در حال اجراست، نصب‌کننده خودش آن را تمیز متوقف می‌کند؛ لازم نیست چیزی را ببندید.
 SelectDirDesc=نصب در کدام پوشه انجام شود؟
 SelectDirLabel3=نصب [name] در پوشهٔ زیر انجام می‌شود:
 SelectDirBrowseLabel=برای ادامه «بعدی» را بزنید، یا برای انتخاب پوشهٔ دیگری «مرور…» را بزنید.
@@ -133,7 +144,7 @@ ReadyLabel2b=برای شروع نصب، «نصب» را بزنید.
 InstallingLabel=لطفاً تا پایان نصب VISTORA صبر کنید.
 FinishedHeadingLabel=نصب VISTORA کامل شد
 FinishedLabelNoIcons=VISTORA روی رایانهٔ شما نصب شد.%n%nمیان‌بر روی دسکتاپ و منوی استارت ساخته شده است — همین حالا می‌توانید برنامه را اجرا کنید.
-FinishedLabel=VISTORA روی رایانهٔ شما نصب شد.%n%nمیان‌بر روی دسکتاپ و منوی استارت ساخته شده است — همین حالا می‌توانید برنامه را اجرا کنید.
+FinishedLabel=VISTORA روی رایانهٔ شما نصب شد.%n%nدسترسی از مرورگر: http://<IP-این رایانه>:<پورت> — میان‌بر دسکتاپ همین را باز می‌کند.%n%nپورت و شبکه بعداً هم از داخل برنامه (مدیریت ← سرور و شبکه) قابل تغییر است.
 ClickFinish=برای بستن نصب‌کننده «پایان» را بزنید.
 ExitSetupTitle=خروج از نصب
 ExitSetupMessage=نصب هنوز کامل نشده است. اگر الان خارج شوید، برنامه نصب نمی‌شود.%n%nخروج از نصب؟
@@ -189,11 +200,27 @@ var
   SvcStartTypeSaved: String;   // نوع شروع سرویس پیش از نصب — هرگز تغییر نمی‌کنیم؛ فقط ثبت
   SvcStopUacCancelled: Boolean; // کاربر پنجرهٔ UACِ توقف سرویس را لغو کرد
   SvcHelperExeOverride: String; // در حالت حذف‌کننده: EXE نصب‌شده (آرشیو نصب در دسترس نیست)
+  // (۳.۱) EXE مورد انتظار سرویسِ ریشهٔ دادهٔ دیگری (تغییر مسیر/نصب قدیم)
+  SvcStopExpectedExe: String;
   // (2.1.1) پشتیبان/Rollback
   ExeBackupPath: String;     // EXE قبلی که با تغییرنام کنار گذاشتیم
   DataBackupDir: String;     // پشتیبان ایمن DB+تنظیمات همین ارتقا
   InstallSucceeded: Boolean; // پرچم پایان موفق (برای Rollback در شکست)
   LogLines: TStringList;     // لاگ گام‌ها → انتهای لاگ Inno
+  // (۳.۱) مسیر ریشهٔ نصب قبلی از رجیستری (HKCU یا HKLM)
+  PrevRootLoc: String;
+  // (۳.۱) محتوای مارکر نصب فعلی پیش از تعویض فایل‌ها (ارتقای هم‌مسیر)
+  PrevMarkerBody: String;
+  // (۳.۱) صفحات جدید ویزارد
+  ActionPage: TInputOptionWizardPage;  // ارتقا/تعمیر/حذف هنگام وجود نصب قبلی
+  PortPage: TInputQueryWizardPage;    // پورت سرور هنگام نصب تازه
+  SetupPort: Integer;        // پورت انتخابی (پیش‌فرض 47700)
+  ForceRepair: Boolean;      // کاربر از صفحهٔ نگهداری «تعمیر» را انتخاب کرد
+  UninstallChosen: Boolean;  // کاربر «حذف کامل» را انتخاب و اجرا کرد
+
+{ خروج فوری تمیز پس از اجرای حذف‌کنندهٔ نصب قبلی (بدون پنجرهٔ «خروج از نصب؟») }
+procedure ExitProcess(ExitCode: DWord);
+  external 'ExitProcess@kernel32.dll stdcall';
 
 { ---------- کمکی‌ها ---------- }
 
@@ -203,14 +230,205 @@ begin
   if LogLines <> nil then LogLines.Add(msg);
 end;
 
-function AppDataRoot(): String;
+{ PosFrom — Pos با نقطهٔ شروع (پاسکالِ Inno PosEx ندارد) }
+function PosFrom(sub, s: String; fromPos: Integer): Integer;
+var
+  i: Integer;
 begin
-  Result := ExpandConstant('{app}\Data');
+  Result := 0;
+  if (sub = '') or (fromPos < 1) then Exit;
+  for i := fromPos to Length(s) - Length(sub) + 1 do
+    if Copy(s, i, Length(sub)) = sub then begin
+      Result := i;
+      Exit;
+    end;
+end;
+
+{ Ch — کاراکتر i-ام رشته به‌صورت رشتهٔ یک‌حرفی (بدون ابهام Char/String) }
+function Ch(s: String; i: Integer): String;
+begin
+  Result := Copy(s, i, 1);
+end;
+
+{ CleanPath — نرمال‌سازی سادهٔ مسیر ویندوزی: / به \ و حذف زوج‌های <seg>\..
+  (مثلاً «C:\A\VISTORA\..\Data» ← «C:\A\Data») — وگرنه مقایسهٔ مسیرها و
+  ImagePath سرویس با مارکرهای نسبی قدیمی از هم می‌افتاد. }
+function CleanPath(p: String): String;
+var
+  i, k: Integer;
+begin
+  Result := p;
+  StringChangeEx(Result, '/', '\', True);
+  while True do begin
+    i := Pos('\..\', Result);
+    if i <= 0 then break;
+    k := i - 1;
+    while (k >= 2) and (Ch(Result, k) <> '\') do
+      k := k - 1;
+    if (k < 2) or (Ch(Result, k) <> '\') then break; { بالاتر از ریشه — همین بس }
+    Delete(Result, k, i - k + 3);
+  end;
+end;
+
+{ MarkerDataDir — مقدار dataDir فایل install.marker در پوشهٔ EXE (همان
+  قرارداد engine/main.go): نسبتیمد یا مطلق؛ بک‌اسلش در JSON دوبل است.
+  '' = مارکر نیست/خوانده نشد. }
+function MarkerDataDir(exeDir: String): String;
+var
+  b, dd: String;
+  p, i: Integer;
+begin
+  Result := '';
+  if not LoadStringFromFile(AddBackslash(exeDir) + 'install.marker', b) then Exit;
+  p := Pos('"dataDir"', b);
+  if p = 0 then Exit;
+  p := PosFrom('"', b, p + 9);
+  if p = 0 then Exit;
+  i := p + 1;
+  dd := '';
+  while i <= Length(b) do begin
+    if Ch(b, i) = '"' then break;
+    if (Ch(b, i) = '\') and (i < Length(b)) and (Ch(b, i + 1) = '\') then begin
+      dd := dd + '\';
+      i := i + 2;
+      continue;
+    end;
+    dd := dd + Ch(b, i);
+    i := i + 1;
+  end;
+  Result := Trim(dd);
+end;
+
+{ DataDirOf — مسیر Data یک ریشهٔ نصب: از install.marker همان نصب؛
+  نبود مارکر (v1.x / نصب یتیم) → همان قرارداد قدیمی <root>\Data. }
+function DataDirOf(root: String): String;
+var
+  exeDir, dd: String;
+begin
+  Result := '';
+  root := RemoveBackslash(root);
+  if root = '' then Exit;
+  exeDir := AddBackslash(root) + 'VISTORA';
+  dd := MarkerDataDir(exeDir);
+  if dd <> '' then begin
+    if (Length(dd) >= 2) and (Copy(dd, 2, 1) = ':') then
+      Result := CleanPath(dd)
+    else
+      Result := CleanPath(AddBackslash(exeDir) + dd);
+    Exit;
+  end;
+  Result := AddBackslash(root) + 'Data';
+end;
+
+{ AppDataRoot — مسیر Data همین نصب ({app}):
+  ۱) مارکر نصب‌شده (همان مرجع موتور)؛
+  ۲) در نبودش، حالت نصب تصمیم می‌دهد: همه-کاربران → ProgramData،
+     per-user → کنار برنامه (چیدمان ۲.x/۳.۰). }
+function AppDataRoot(): String;
+var
+  exeDir, dd, pfLower, appLower: String;
+begin
+  exeDir := ExpandConstant('{app}\VISTORA');
+  dd := MarkerDataDir(exeDir);
+  if dd <> '' then begin
+    if (Length(dd) >= 2) and (Copy(dd, 2, 1) = ':') then
+      Result := CleanPath(dd)
+    else
+      Result := CleanPath(AddBackslash(exeDir) + dd);
+    Exit;
+  end;
+  { نبود مارکر: تشخیص از روی مسیر نصب — «زیر Program Files» یعنی همه-کاربران
+    (Data در ProgramData)؛ غیر آن یعنی چیدمان per-user قدیمی (Data کنار برنامه).
+    این تشخیص در متنِ نصاب و حذف‌کننده هر دو درست کار می‌کند و به تابعِ
+    مخصوصِ Setup (IsAdminInstallMode) وابسته نیست. }
+  pfLower := Lowercase(ExpandConstant('{commonpf}'));
+  appLower := Lowercase(ExpandConstant('{app}'));
+  if (Length(appLower) > Length(pfLower)) and (Copy(appLower, 1, Length(pfLower)) = pfLower) then
+    Result := ExpandConstant('{commonappdata}\VISTORA')
+  else
+    Result := ExpandConstant('{app}\Data');
+end;
+
+{ GetDataRoot — پاسخ {code:GetDataRoot} در میان‌برها و [Run] }
+function GetDataRoot(Param: String): String;
+begin
+  Result := AppDataRoot();
+end;
+
+{ WriteMarkerDataDir — نوشتن install.marker با dataDir مطلق (اسلش جلو:
+  بدون نیاز به رفع بک‌اسلشِ JSON؛ filepath.Clean موتور همان را به ویندوزی
+  تبدیل می‌کند). }
+procedure WriteMarkerDataDir(dataRoot: String);
+var
+  body, exeDir: String;
+begin
+  exeDir := ExpandConstant('{app}\VISTORA');
+  body := dataRoot;
+  StringChangeEx(body, '\', '/', True);
+  body := '{' + #13#10 + '  "schema": 1,' + #13#10 + '  "dataDir": "' + body + '"' + #13#10 + '}';
+  if SaveStringToFile(AddBackslash(exeDir) + 'install.marker', body, False) then
+    LogStep('مارکر نصب روی مسیر دادهٔ مطلق تنظیم شد: ' + dataRoot)
+  else
+    LogStep('هشدار: بازنویسی install.marker ناموفق بود');
+end;
+
+{ FixMarkerForInstallMode — AfterInstall فایل مارکر: در نصب همه-کاربران
+  (Program Files) داده در ProgramData است و مارکر باید مطلق شود. در ارتقای
+  هم‌مسیر، مارکر قبلی به همان شکل بازگردانده می‌شود تا مسیر Data قدیمی
+  (هر که بود) تغییر نکند. }
+procedure FixMarkerForInstallMode();
+begin
+  if not IsAdminInstallMode() then Exit; { per-user: مارکر نسبی پیش‌فرض درست است }
+  if (InstallKind = 'fresh') or (PrevVistoraRoot <> '') then
+    WriteMarkerDataDir(ExpandConstant('{commonappdata}\VISTORA'))
+  else if PrevMarkerBody <> '' then begin
+    if SaveStringToFile(ExpandConstant('{app}\VISTORA\install.marker'), PrevMarkerBody, False) then
+      LogStep('مارکر نصب قبلی در ارتقای هم‌مسیر حفظ شد')
+    else
+      LogStep('هشدار: بازگردانی مارکر قبلی ناموفق بود');
+  end else
+    WriteMarkerDataDir(ExpandConstant('{commonappdata}\VISTORA'));
+end;
+
+{ NeedsProgramDataDir — ریشهٔ دادهٔ ProgramData فقط برای نصب تازه/تغییرمسیرِ
+  حالت همه-کاربران ساخته می‌شود (ارتقای هم‌مسیر همان مارکر قبلی را دارد). }
+function NeedsProgramDataDir(): Boolean;
+begin
+  Result := IsAdminInstallMode() and ((InstallKind = 'fresh') or (PrevVistoraRoot <> ''));
 end;
 
 function HasRealData(root: String): Boolean;
 begin
-  Result := FileExists(AddBackslash(root) + 'Data\database\list-gheimat.db');
+  Result := FileExists(AddBackslash(DataDirOf(root)) + 'database\list-gheimat.db');
+end;
+
+{ IsDigitStr — رشتهٔ یک‌کاراکتری رقم؟ }
+function IsDigitStr(ch: String): Boolean;
+begin
+  Result := (Length(ch) = 1) and (ch >= '0') and (ch <= '9');
+end;
+
+{ ServerPortOf — پورت سرور از settings\server.json همین Data؛ 0 = نبود/نامعتبر }
+function ServerPortOf(dataRoot: String): Integer;
+var
+  b: String;
+  p, i, v: Integer;
+begin
+  Result := 0;
+  if not LoadStringFromFile(AddBackslash(dataRoot) + 'settings\server.json', b) then Exit;
+  p := Pos('"port"', b);
+  if p = 0 then Exit;
+  p := PosFrom(':', b, p);
+  if p = 0 then Exit;
+  i := p + 1;
+  while (i <= Length(b)) and ((Ch(b, i) = ' ') or (Ch(b, i) = #9)) do
+    i := i + 1;
+  v := 0;
+  while (i <= Length(b)) and IsDigitStr(Ch(b, i)) do begin
+    v := v * 10 + (Pos(Ch(b, i), '0123456789') - 1);
+    i := i + 1;
+  end;
+  if (v >= 1024) and (v <= 65535) then Result := v;
 end;
 
 var
@@ -361,16 +579,32 @@ end;
 procedure DetectInstallState();
 var
   loc, ver: String;
+  hive: Integer;
 begin
   PrevDetected := False;
   PrevVersion := '';
+  PrevRootLoc := '';
   InstallKind := 'fresh';
   loc := ''; ver := '';
-  if RegQueryStringValue(HKCU, VistoraUninstallKey, 'InstallLocation', loc) then
-    loc := RemoveBackslash(loc)
+  { (۳.۱) نصب per-user در HKCU و نصب همه-کاربران (Program Files) در HKLM
+    ثبت می‌شود — هر دو بررسی می‌شود؛ اولویت با نصبی که ردپای واقعی دارد. }
+  hive := 0;
+  if RegQueryStringValue(HKCU, VistoraUninstallKey, 'InstallLocation', loc) then begin
+    loc := RemoveBackslash(loc);
+    hive := HKCU;
+  end;
+  if (loc = '') or (not DirExists(loc)) then begin
+    if RegQueryStringValue(HKLM, VistoraUninstallKey, 'InstallLocation', loc) then begin
+      loc := RemoveBackslash(loc);
+      hive := HKLM;
+    end;
+  end;
+  if hive = HKCU then
+    RegQueryStringValue(HKCU, VistoraUninstallKey, 'DisplayVersion', ver)
+  else if hive = HKLM then
+    RegQueryStringValue(HKLM, VistoraUninstallKey, 'DisplayVersion', ver)
   else
-    loc := '';
-  RegQueryStringValue(HKCU, VistoraUninstallKey, 'DisplayVersion', ver);
+    RegQueryStringValue(HKCU, VistoraUninstallKey, 'DisplayVersion', ver);
   { معتبربودن: مسیر ثبت‌شده باید ردپای واقعی برنامه را داشته باشد.
     (2.1.2 PHASE 2) «ردپا» = EXE یا پشتیبان Rollback (.previous) یا ژورنال
     ارتقای ناتمام (نام فایل = UpgradeStateFileName / engine/upgrade_state.go) —
@@ -382,6 +616,7 @@ begin
       FileExists(AddBackslash(loc) + 'VISTORA\upgrade-state.txt')) then begin
     PrevDetected := True;
     PrevVersion := ver;
+    PrevRootLoc := loc;
     if CompareVersions(ver, '{#VistoraVer}') < 0 then
       InstallKind := 'upgrade'
     else if CompareVersions(ver, '{#VistoraVer}') = 0 then
@@ -472,12 +707,12 @@ begin
   Result := '';
   ExecSeq := ExecSeq + 1;
   opID := 'fw-' + Copy(GetMD5OfString(ParamStr(0) + '#' + action + '#' + IntToStr(ExecSeq)), 1, 12);
-  resFile := ExpandConstant('{app}\VISTORA\Data\settings\elevops\') + opID + '.result.json';
+  resFile := AddBackslash(AppDataRoot()) + 'settings\elevops\' + opID + '.result.json';
   DeleteFile(resFile);
   LogStep('Helper Elevated: --firewall-op ' + action + ' port=' + IntToStr(port) + ' [id=' + opID + ']');
   h := ShellExecuteWForElev(0, 'runas', ExpandConstant('{app}\VISTORA\VISTORA.exe'),
     '--firewall-op ' + action + ' --fw-port ' + IntToStr(port) + ' --data "' +
-    ExpandConstant('{app}\Data') + '" --op-id ' + opID,
+    AppDataRoot() + '" --op-id ' + opID,
     ExpandConstant('{app}\VISTORA'), SW_HIDE);
   if h <= 32 then begin
     if h = SE_ERR_ACCESSDENIED then
@@ -537,6 +772,16 @@ begin
   opID := 'setup-' + Copy(GetMD5OfString(ParamStr(0) + '#' + action + '#' + IntToStr(ExecSeq)), 1, 12);
   resFile := AddBackslash(dataRoot) + 'settings\elevops\' + opID + '.result.json';
   DeleteFile(resFile); { نتیجهٔ کهنه با همان شناسه نباید خوانده شود }
+  { (۳.۱) مسیر EXE نصب‌شده برای Helper — ImagePath پایدار و اعتبارسنجی
+    مالکیت در نصب‌هایی که Data بیرون از ریشهٔ نصب است (Program Files).
+    فقط برای همین نصب (dataRoot همین نصب) یا مسیری که فراخواننده صریح داده. }
+  if Pos('--service-exe', extraArgs) = 0 then begin
+    if Lowercase(RemoveBackslash(dataRoot)) = Lowercase(RemoveBackslash(AppDataRoot())) then begin
+      if FileExists(ExpandConstant('{app}\VISTORA\VISTORA.exe')) then
+        extraArgs := extraArgs + ' --service-exe "' + ExpandConstant('{app}\VISTORA\VISTORA.exe') + '"';
+    end else if SvcStopExpectedExe <> '' then
+      extraArgs := extraArgs + ' --service-exe "' + SvcStopExpectedExe + '"';
+  end;
   LogStep('Helper Elevated: --service-op ' + action + ' [UAC-HELPER id=' + opID + ']');
   h := ShellExecuteWForElev(0, 'runas', exe,
     '--service-op ' + action + ' --data "' + dataRoot + '"' + extraArgs + ' --op-id ' + opID,
@@ -967,7 +1212,7 @@ begin
     // (۳.۰.۱) نصب ۳.۰.۰ ImagePath را به Helper موقت (tmp\VISTORA.exe) ثبت
     // کرده بود. اگر --data سرویس با Data همین نصب یکی است، سرویس قطعاً مال
     // همین نصب است — فقط مسیر EXE اشتباه است و باید بازثبت شود.
-    if Pos(Lowercase('--data "' + RemoveBackslash(ExpandConstant('{app}\Data')) + '"'),
+    if Pos(Lowercase('--data "' + RemoveBackslash(AppDataRoot()) + '"'),
            Lowercase(img)) > 0 then begin
       SvcOurs := True;
       SvcBrokenPath := True;
@@ -1054,10 +1299,10 @@ begin
   appd := appd + '.tmp'; { مرحلهٔ موقت — تا راستی‌آزمایی «ثبت» نمی‌شود }
   LogStep('[SBD:1] dir=' + appd);
   dst := appd + '\Data';
-  dbok := RobocopyTree(ExpandConstant('{app}') + '\Data\database', dst + '\database');
+  dbok := RobocopyTree(AddBackslash(AppDataRoot()) + 'database', dst + '\database');
   if dbok then LogStep('[SBD:2] database robocopy=OK') else LogStep('[SBD:2] database robocopy=FAILED');
-  if dbok and DirExists(ExpandConstant('{app}') + '\Data\settings') then begin
-    dbok := RobocopyTree(ExpandConstant('{app}') + '\Data\settings', dst + '\settings');
+  if dbok and DirExists(AddBackslash(AppDataRoot()) + 'settings') then begin
+    dbok := RobocopyTree(AddBackslash(AppDataRoot()) + 'settings', dst + '\settings');
     if dbok then LogStep('[SBD:3] settings robocopy=OK') else LogStep('[SBD:3] settings robocopy=FAILED');
   end;
   { راستی‌آزمایی پشتیبان با خود EXE جدید (پیلود استقراریافته در پوشهٔ موقت) }
@@ -1151,6 +1396,19 @@ begin
     LogStep('وضعیت نصب: ' + InstallKind + ' (نسخهٔ نصب‌شده: ' + PrevVersion + ')')
   else
     LogStep('وضعیت نصب: ' + InstallKind + ' (بدون نصب قبلی)');
+  { (۳.۱) انتخاب صریح کاربر از صفحهٔ نگهداری }
+  if ForceRepair then begin
+    if InstallKind = 'upgrade' then begin
+      InstallKind := 'repair';
+      LogStep('صفحهٔ نگهداری: «تعمیر» — فایل‌های برنامه بازنصب می‌شوند؛ داده‌ها دست نمی‌خورند');
+    end else
+      LogStep('صفحهٔ نگهداری: «تعمیر» انتخاب شد');
+  end;
+  { (۳.۱) مارکر نصب فعلی پیش از هر تغییری خوانده شود — در ارتقای هم‌مسیرِ
+    حالت همه-کاربران باید همان مارکر مطلق قبلی بازگردانده شود }
+  PrevMarkerBody := '';
+  if FileExists(ExpandConstant('{app}\VISTORA\install.marker')) then
+    LoadStringFromFile(ExpandConstant('{app}\VISTORA\install.marker'), PrevMarkerBody);
 
   { ---------- الحاقیه B: توقف ایمنِ همهٔ پردازش‌های این نصب ---------- }
   DetectServiceState();
@@ -1209,9 +1467,7 @@ begin
   end;
 
   LegacyRoot := DetectLegacyRoot();
-  PrevVistoraRoot := '';
-  if RegQueryStringValue(HKCU, VistoraUninstallKey, 'InstallLocation', PrevVistoraRoot) then
-    PrevVistoraRoot := RemoveBackslash(PrevVistoraRoot);
+  PrevVistoraRoot := PrevRootLoc;
   if (PrevVistoraRoot <> '') and DirExists(PrevVistoraRoot) and
      (Lowercase(PrevVistoraRoot) <> Lowercase(RemoveBackslash(ExpandConstant('{app}')))) then begin
     { (2.1.2 PHASE 3) تناقض مسیر: تأیید صریح کاربر پیش از هر جابه‌جایی.
@@ -1229,7 +1485,9 @@ begin
     { (2.1.2 PHASE 3) توقف سرویسِ نصب قدیم پیش از جابه‌جایی — همان توقف
       ۹-گامی؛ Helper Elevated با Data مسیر قدیم (اعتبارسنجی مالکیت درستی) }
     if OldSvcOurs and OldSvcWasRunning then begin
-      if not StopServiceGracefully(PrevVistoraRoot + '\Data') then begin
+      SvcStopExpectedExe := PrevVistoraRoot + '\VISTORA\VISTORA.exe';
+      if not FileExists(SvcStopExpectedExe) then SvcStopExpectedExe := '';
+      if not StopServiceGracefully(DataDirOf(PrevVistoraRoot)) then begin
         if not ServiceStateIs('STOPPED') then begin
           Result := 'سرویس نصب قبلی (مسیر قدیم) متوقف نشد.' + #13#10 +
             'برای حفاظت از داده‌ها، نصب شروع نمی‌شود و هیچ فایلی تغییر نکرده است.' + #13#10 +
@@ -1241,7 +1499,8 @@ begin
       end;
     end;
     // تغییر مسیر نصب VISTORA: Data قبلی منتقل می‌شود (§۱۴)
-    StopEngineOn(PrevVistoraRoot + '\VISTORA\VISTORA.exe', PrevVistoraRoot + '\Data');
+    StopEngineOn(PrevVistoraRoot + '\VISTORA\VISTORA.exe', DataDirOf(PrevVistoraRoot));
+    SvcStopExpectedExe := '';
   end
   else
     PrevVistoraRoot := '';
@@ -1298,7 +1557,7 @@ begin
   end;
 
   if (PrevVistoraRoot <> '') and HasRealData(PrevVistoraRoot) and (not HasRealData(ExpandConstant('{app}'))) then begin
-    prevData := AddBackslash(PrevVistoraRoot) + 'Data';
+    prevData := DataDirOf(PrevVistoraRoot);
     if not RobocopyTree(prevData, appData) then begin
       Result := 'کپی داده‌ها از مسیر نصب قبلی VISTORA ناموفق بود.' + #13#10 +
         'نصب متوقف شد؛ داده‌های شما در مسیر قبلی دست‌نخورده است.' + #13#10 +
@@ -1334,7 +1593,7 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 var
-  rc: Integer;
+  rc, fwPort: Integer;
   exe, appData, r: String;
   restartOK, valOK: Boolean;
 begin
@@ -1507,6 +1766,23 @@ begin
   InstallSucceeded := True;
   LogStep('نصب کامل و COMMIT شد [UPG-COMMITTED]');
 
+  { (۳.۱) پورت انتخابی نصب: در نصب تازه، تنظیم اولیهٔ سرور با همین پورت
+    نوشته می‌شود (نبود فایل = موتور 47700 می‌گیرد). در ارتقا دست نمی‌زنیم —
+    پورت فعلی از تنظیمات خوانده می‌شود. }
+  if not FileExists(AddBackslash(appData) + 'settings\server.json') then begin
+    if ForceDirectories(AddBackslash(appData) + 'settings') then begin
+      if SaveStringToFile(AddBackslash(appData) + 'settings\server.json',
+        '{' + #13#10 + '  "enabled": false,' + #13#10 + '  "listen": "127.0.0.1",' + #13#10 +
+        '  "port": ' + IntToStr(SetupPort) + ',' + #13#10 +
+        '  "sessionIdleMinutes": 240,' + #13#10 + '  "sessionMaxHours": 168' + #13#10 + '}',
+        False) then
+        LogStep('تنظیم اولیهٔ سرور با پورت ' + IntToStr(SetupPort) + ' نوشته شد')
+      else
+        LogStep('هشدار: نوشتن تنظیم اولیهٔ پورت ناموفق (پیش‌فرض 47700 استفاده می‌شود)');
+    end;
+  end else
+    LogStep('تنظیم سرور موجود بود — پورت دست‌نخورده (تغییر از داخل برنامه)');
+
   { (۳.۰ Server-Only) نصب Windows Service از خود نصاب — یک UAC، سپس شروع سرویس.
     لغو UAC = نصب برنامه کامل می‌ماند؛ سرویس بعداً از Wizard گام «راه‌اندازی»
     یا پنل مدیریت قابل نصب است (رفع بده‌بستان، نه شکست نصب). }
@@ -1528,12 +1804,14 @@ begin
   else if WizardIsTaskSelected('installservice') then
     LogStep('سرویس از قبل موجود بود — نصب مجدد نشد [SVC-EXISTS]');
 
-  { (۳.۰) قاعدهٔ فایروال پورت پیش‌فرض ۴۷۷۰۰ (شبکهٔ خصوصی) — Wizard در صورت
-    تغییر پورت، قاعدهٔ نهایی را می‌سازد؛ این کار فقط شروع امن است. }
+  { (۳.۰/۳.۱) قاعدهٔ فایروال روی پورتِ انتخابی نصب یا پورت فعلی تنظیمات
+    (شبکهٔ خصوصی) — Wizard در صورت تغییر پورت، قاعدهٔ نهایی را می‌سازد. }
   if WizardIsTaskSelected('firewallrule') then begin
-    r := RunElevatedFirewallOp('add', 47700);
+    fwPort := ServerPortOf(appData);
+    if fwPort = 0 then fwPort := SetupPort;
+    r := RunElevatedFirewallOp('add', fwPort);
     if r = '' then
-      LogStep('قاعدهٔ فایروال پورت 47700 ساخته شد [FW-ADD]')
+      LogStep('قاعدهٔ فایروال پورت ' + IntToStr(fwPort) + ' ساخته شد [FW-ADD]')
     else if r = 'UAC_CANCELLED' then
       LogStep('قاعدهٔ فایروال رد شد (UAC لغو شد) [FW-SKIPPED]')
     else
@@ -1568,12 +1846,115 @@ end;
 
 { ---------- InitializeSetup: بلوکهٔ Downgrade (الحاقیه A §۴) ---------- }
 
+
+{ ---------- (۳.۱) صفحات ویزارد: نگهداری (ارتقا/تعمیر/حذف) + پورت نصب ---------- }
+
+procedure InitializeWizard();
+begin
+  if SetupPort = 0 then SetupPort := 47700;
+  if SetupIsSilent() then Exit; { صفحات سفارشی در Silent خودکار رد می‌شوند }
+
+  { صفحهٔ نگهداری — فقط وقتی نصب قبلی معتبر هست }
+  if PrevDetected then begin
+    ActionPage := CreateInputOptionPage(wpWelcome,
+      'نصب VISTORA', 'چه کاری انجام شود؟',
+      'نسخهٔ ' + PrevVersion + ' روی این رایانه نصب است (مسیر: ' + PrevRootLoc + ').' + #13#10 +
+      'داده‌ها (محصولات، تصاویر و کاربران) در هر دو حالت ارتقا و تعمیر حفظ می‌شوند.',
+      False, True);
+    ActionPage.Add('ارتقا به نسخهٔ {#VistoraVer} (توصیه‌شده)');
+    ActionPage.Add('تعمیر نصب — بازنصب فایل‌های برنامه (داده‌ها حفظ می‌شود)');
+    ActionPage.Add('حذف کامل VISTORA (اجرای حذف‌کنندهٔ ویندوز)');
+    if InstallKind = 'upgrade' then
+      ActionPage.Values[0] := True
+    else
+      ActionPage.Values[1] := True;
+  end;
+
+  { صفحهٔ پورت — فقط نصب تازه؛ در ارتقا، پورت از تنظیمات فعلی خوانده می‌شود
+    و بعداً هم از داخل برنامه قابل تغییر است (مدیریت ← سرور و شبکه). }
+  if not PrevDetected then begin
+    PortPage := CreateInputQueryPage(wpSelectDir,
+      'پورت سرور', 'ویستورا روی کدام پورت سرو شود؟',
+      'شمارهٔ پورت بین ۱۰۲۴ و ۶۵۵۳۵ (پیش‌فرض: 47700).' + #13#10 +
+      'این پورت در فایروال باز می‌شود و بعداً هم از داخل برنامه قابل تغییر است.');
+    PortPage.Add('شمارهٔ پورت:', False);
+    PortPage.Values[0] := '47700';
+  end;
+end;
+
+{ PortInUse — آیا کسی روی این پورت TCP گوش می‌دهد؟ (netstat) }
+function PortInUse(port: Integer): Boolean;
+var
+  outp: String;
+begin
+  Result := False;
+  if ExecCapture('netstat', '-an -p tcp', outp) then
+    if Pos(':' + IntToStr(port) + ' ', outp) > 0 then Result := True;
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  p, rc: Integer;
+  unins: String;
+begin
+  Result := True;
+
+  { صفحهٔ نگهداری }
+  if (ActionPage <> nil) and (CurPageID = ActionPage.ID) then begin
+    if ActionPage.Values[1] then
+      ForceRepair := True;
+    if ActionPage.Values[2] then begin
+      unins := AddBackslash(PrevRootLoc) + 'unins000.exe';
+      if not FileExists(unins) then begin
+        MsgBox('حذف‌کنندهٔ نصب فعلی پیدا نشد:' + #13#10 + unins + #13#10 +
+          'از «افزودن یا حذف برنامه‌ها» در ویندوز استفاده کنید.', mbError, MB_OK);
+        Result := False;
+        Exit;
+      end;
+      UninstallChosen := True;
+      LogStep('صفحهٔ نگهداری: حذف کامل — اجرای حذف‌کننده: ' + unins);
+      Log('VISTORA: --- خروج از نصاب برای اجرای حذف‌کنندهٔ نصب قبلی ---');
+      if Exec(unins, '', PrevRootLoc, SW_SHOW, ewNoWait, rc) then begin
+        { حذف‌کننده اجرا شد — خروج فوری تمیز بدون پنجرهٔ «خروج از نصب؟» }
+        ExitProcess(0);
+      end
+      else begin
+        UninstallChosen := False;
+        MsgBox('اجرای حذف‌کننده ناموفق بود (' + IntToStr(rc) + ').' + #13#10 +
+          'از «افزودن یا حذف برنامه‌ها» در ویندوز استفاده کنید.', mbError, MB_OK);
+        Result := False;
+        Exit;
+      end;
+    end;
+  end;
+
+  { صفحهٔ پورت — اعتبارسنجی عددی + اشغال‌نبودن }
+  if (PortPage <> nil) and (CurPageID = PortPage.ID) then begin
+    p := StrToIntDef(Trim(PortPage.Values[0]), 0);
+    if (p < 1024) or (p > 65535) then begin
+      MsgBox('شمارهٔ پورت باید عددی بین ۱۰۲۴ و ۶۵۵۳۵ باشد (پیش‌فرض: 47700).',
+        mbError, MB_OK);
+      Result := False;
+      Exit;
+    end;
+    if PortInUse(p) then begin
+      MsgBox('به نظر می‌رسد پورت ' + IntToStr(p) + ' روی این رایانه اشغال است.' + #13#10 +
+        'شمارهٔ پورت دیگری انتخاب کنید، یا پردازشی که آن را گرفته است را ببندید.', mbError, MB_OK);
+      Result := False;
+      Exit;
+    end;
+    SetupPort := p;
+    LogStep('پورت انتخابی سرور: ' + IntToStr(SetupPort));
+  end;
+end;
+
 function InitializeSetup(): Boolean;
 var
   allow: Boolean;
   mtx: Longint;
 begin
   Result := True;
+  SetupPort := 47700;
   { (2.1.2 PHASE 2) قفل تک‌نصاب: دو Installer هم‌زمان ممنوع — mutex ویندوز
     (مرگ فرایند قفل را آزاد می‌کند؛ هیچ قفلِ یتیم نمی‌ماند) }
   mtx := CreateMutexW(0, False, 'Local\\VISTORA-Setup-2A3F5E21-9C47-4B6A-8E2D-1F0A5C93B7D4');
@@ -1618,7 +1999,7 @@ end;
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   appData, exe: String;
-  rc: Integer;
+  rc, fwPort: Integer;
   wantDelete: Boolean;
 begin
   // ۱) پیش از حذف فایل‌ها: سرویس و موتور در حال اجرا باید تمیز خاموش شوند
@@ -1674,9 +2055,11 @@ begin
       end;
     end;
     if (not UninstallSilent()) then begin
-      if MsgBox('قاعدهٔ فایروال VISTORA (پورت 47700) هم حذف شود؟',
+      fwPort := ServerPortOf(appData);
+      if fwPort = 0 then fwPort := 47700;
+      if MsgBox('قاعدهٔ فایروال VISTORA (پورت ' + IntToStr(fwPort) + ') هم حذف شود؟',
           mbConfirmation, MB_YESNO or MB_DEFBUTTON1) = IDYES then begin
-        if RunElevatedFirewallOp('remove', 47700) = '' then
+        if RunElevatedFirewallOp('remove', fwPort) = '' then
           Log('Uninstall: قاعدهٔ فایروال حذف شد')
         else
           Log('Uninstall: حذف قاعدهٔ فایروال ناموفق (از فایروال ویندوز دستی حذف کنید)');
