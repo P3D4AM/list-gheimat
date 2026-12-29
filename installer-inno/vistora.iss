@@ -964,9 +964,9 @@ begin
   if Pos(Lowercase(RemoveBackslash(loc)) + '\', Lowercase(img) + '\') > 0 then
     SvcOurs := True
   else begin
-    { (۳.۰.۱) نصب ۳.۰.۰ ImagePath را به Helper موقت ({tmp}\VISTORA.exe) ثبت
-      کرده بود. اگر --data سرویس با Data همین نصب یکی است، سرویس قطعاً مال
-      همین نصب است — فقط مسیر EXE اشتباه است و باید بازثبت شود. }
+    // (۳.۰.۱) نصب ۳.۰.۰ ImagePath را به Helper موقت (tmp\VISTORA.exe) ثبت
+    // کرده بود. اگر --data سرویس با Data همین نصب یکی است، سرویس قطعاً مال
+    // همین نصب است — فقط مسیر EXE اشتباه است و باید بازثبت شود.
     if Pos(Lowercase('--data "' + RemoveBackslash(ExpandConstant('{app}\Data')) + '"'),
            Lowercase(img)) > 0 then begin
       SvcOurs := True;
