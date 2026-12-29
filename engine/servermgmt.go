@@ -469,6 +469,17 @@ func (a *App) handleAdminServiceOpResult(w http.ResponseWriter, r *http.Request)
 اجرا و مرورگر خودکار باز می‌شود؛ سپس سرور تمیز خاموش می‌شود. داده‌ها همان Data
 مشترک‌اند — هیچ کپی/دیتابیس دومی ساخته نمی‌شود.
 */
+/* ---------- (2.1.4 §۱.۴) گارد عملیات تغییر حالت — فقط یک چرخه در هر عمر فرایند ---------- */
+
+/* markModeSwitchRequested — true یعنی «اولین درخواست»؛ false یعنی از قبل در جریان است. */
+func (a *App) markModeSwitchRequested() bool {
+        return atomic.CompareAndSwapInt32(&a.modeSwitchRequested, 0, 1)
+}
+
+func (a *App) clearModeSwitchRequested() {
+        atomic.StoreInt32(&a.modeSwitchRequested, 0)
+}
+
 func (a *App) handleAdminSwitchLocal(w http.ResponseWriter, r *http.Request) {
         if r.Method != http.MethodPost {
                 http.Error(w, "method", http.StatusMethodNotAllowed)
@@ -480,10 +491,21 @@ func (a *App) handleAdminSwitchLocal(w http.ResponseWriter, r *http.Request) {
                                 "ابتدا سرویس را متوقف کنید و برنامه را مستقیم اجرا کنید.")
                         return
                 }
+                /* (2.1.4 §۱.۴) ضد درخواست تکراری: دومین POST → 409 (بدون spawn دوم) */
+                if !a.markModeSwitchRequested() {
+                        ip, _ := clientMeta(r)
+                        a.Store.audit(u.ID, u.Username, "server.switch-local", "server", "", ip, "denied",
+                                "عملیات تغییر حالت از قبل در جریان است")
+                        writeErr(w, http.StatusConflict, "عملیات تغییر حالت از قبل در جریان است؛ چند لحظه صبر کنید.")
+                        return
+                }
                 ip, _ := clientMeta(r)
-                /* نمونهٔ جدید: همان EXE با حالت عادی؛ فرزند تا آزادشدن قفل Data صبر می‌کند */
+                /* نمونهٔ جدید: همان EXE با حالت عادی (ناظر Local)؛ ناظرِ جدید ابتدا مرگ کامل
+                   والد را صبر می‌کند (2.1.4 — رفع باگ reuse سرورِ در حال خروج) و بعد موتور
+                   Local را روی پورت پایدار اجرا می‌کند. */
                 args := []string{"--data", a.Root, "--wait-parent", fmt.Sprintf("%d", os.Getpid())}
                 if err := reexecServerSelf(args); err != nil {
+                        a.clearModeSwitchRequested()
                         a.Store.audit(u.ID, u.Username, "server.switch-local", "server", "", ip, "failed", err.Error())
                         writeErr(w, 500, "اجرای نمونهٔ جدید تک‌کاربره ناموفق:\n"+err.Error())
                         return

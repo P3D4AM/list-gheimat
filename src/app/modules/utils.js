@@ -169,6 +169,40 @@
 
   function hex(n) { return String(n).replace('#', ''); }
 
+  /* ---------- (2.1.4 §۱.۵) تفکیک خطاهای HTTP → پیام فارسی ----------
+   * e = خطای fetch با e.status (پس از نگاشت در storage/api helper) یا
+   * e.body = پاسخ JSON سرور ({error:...}) — متن سرور همیشه اولویت دارد.
+   * خروجی برای toast/dlg است؛ هرگز 404 را «خطای شبکه» جلوه نمی‌دهد. */
+  function httpErrText(e) {
+    if (!e) return 'خطای نامشخص';
+    /* متن خطای JSON سرور (مثلاً 409 تعارض تغییر حالت) معتبرترین توضیح است */
+    if (e.body && typeof e.body.error === 'string' && e.body.error) {
+      return e.body.error;
+    }
+    if (typeof e.message === 'string' && e.message && e.status === undefined) {
+      /* TypeError: Failed to fetch — موتور/شبکه در دسترس نیست */
+      return 'ارتباط با موتور برقرار نیست؛ اتصال را بررسی کنید. داده‌ها سالم‌اند.';
+    }
+    switch (e.status) {
+      case 401: return 'نشست شما منقضی شده است؛ دوباره وارد شوید.';
+      case 403: return 'شما مجوز انجام این عمل را ندارید.';
+      case 404: return 'این عمل در حالت جاری در دسترس نیست (مسیر روی موتور فعال وجود ندارد).';
+      case 409: return 'این عملیات با وضعیت جاری برنامه تعارض دارد؛ وضعیت را تازه کنید.';
+      case 400: return 'درخواست نامعتبر است.';
+      case 500: case 502: case 503: case 504:
+        return 'خطای داخلی موتور؛ دوباره تلاش کنید.';
+    }
+    if (e.status) return 'خطا (HTTP ' + e.status + ')';
+    var m = String(e.message || e);
+    /* پیام خام 'HTTP xxx' از helperهای قدیمی — بازتفکیک */
+    if (m.indexOf('HTTP 401') === 0) return 'نشست شما منقضی شده است؛ دوباره وارد شوید.';
+    if (m.indexOf('HTTP 403') === 0) return 'شما مجوز انجام این عمل را ندارید.';
+    if (m.indexOf('HTTP 404') === 0) return 'این عمل در حالت جاری در دسترس نیست (مسیر روی موتور فعال وجود ندارد).';
+    if (m.indexOf('HTTP 409') === 0) return 'این عملیات با وضعیت جاری برنامه تعارض دارد؛ وضعیت را تازه کنید.';
+    if (m.indexOf('HTTP 5') === 0) return 'خطای داخلی موتور؛ دوباره تلاش کنید.';
+    return m;
+  }
+
   g.PriceUtils = {
     toJalaali: toJalaali, jalaliShort: jalaliShort, jalaliLong: jalaliLong, jalaliYear: jalaliYear,
     jalaliSeason: jalaliSeason, seasonalTemplateId: seasonalTemplateId,
@@ -176,6 +210,6 @@
     J_MONTHS: J_MONTHS, faDigits: faDigits, enDigits: enDigits,
     CURRENCIES: CURRENCIES, fmtPrice: fmtPrice, fmtPriceShort: fmtPriceShort,
     pageWindowState: pageWindowState, PAGENAV_MAX: PAGENAV_MAX,
-    hex: hex,
+    hex: hex, httpErrText: httpErrText,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

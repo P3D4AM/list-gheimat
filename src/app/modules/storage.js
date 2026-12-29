@@ -26,6 +26,7 @@ var LGStore = (function (g) {
     mode: 'local',              /* بعد از detect: 'local' | 'engine' */
     ready: false,               /* detect تمام شده؟ */
     engineInfo: null,           /* پاسخ /api/health در حالت engine */
+    serverMode: false,          /* (2.1.4 §۱.۲) آخرین حالت واقعی موتور از health — در هر نبض تازه می‌شود */
     STORE_KEY: LG_STORE_KEY,
     DARK_KEY: LG_DARK_KEY,
     MIGRATED_KEY: LG_MIGRATED_KEY,
@@ -206,9 +207,18 @@ var LGStore = (function (g) {
    * مصرف‌کننده (نوار قطع موتور + پایشگر دادهٔ مشترک) وجود دارد؛ پیاده‌سازی
    * قبلی فقط یک فراخوان را نگه می‌داشت و گذار وضعیت به شنوندهٔ دیگر نمی‌رسید —
    * یعنی نوار قطعی گاهی هرگز نمایش داده نمی‌شد و ذخیرهٔ معلق (flushPendingSave)
-   * با برگشت موتور ادامه پیدا نمی‌کرد. */
-  st.engineStatus = 'connected';
+   * با برگشت موتور ادامه پیدا نمی‌کرد.
+   * (2.1.4 §۱.۲) — serverMode در هر نبض از health تازه می‌شود (نه فقط detect اولیه)؛
+   * تغییر واقعی حالت Local↔Server به شنوندهٔ watchMode اعلام می‌شود تا UI بتواند
+   * Bootstrap مجدد کند. engineStatus اولیه «connecting» است تا اولین پاسخ. */
+  st.engineStatus = 'connecting';
   var engineListeners = [];
+  var modeListeners = [];
+  st.watchMode = function (cb) {
+    if (st.mode !== 'engine') return;
+    modeListeners.push(cb);
+  };
+  st.engineModeNow = function () { return !!st.serverMode; };
   /* (2.1.3 §۶) watchPoll — شنوندهٔ «هر نتیجهٔ نبض» (نه فقط گذار وضعیت).
      همگام‌سازی خودکار لایهٔ اشتراکی و بنر دادهٔ مشترک به نسخه‌های داخل
      /api/health نگاه می‌کنند؛ با گذار-تنها، در اتصال پایدار هرگز صدا زده
@@ -230,15 +240,27 @@ var LGStore = (function (g) {
     var fails = 0;
     var report = function (status, info) {
       if (st.engineStatus === status) return;
+      var prev = st.engineStatus;
       st.engineStatus = status;
       engineListeners.forEach(function (cb) {
-        try { cb(status, info || null); } catch (e) { }
+        try { cb(status, info || null, prev); } catch (e) { }
       });
+    };
+    var applyModeFromInfo = function (info) {
+      var modeNow = !!(info && info.mode === 'server');
+      var prevMode = !!st.serverMode;
+      st.serverMode = modeNow;
+      if (prevMode !== modeNow) {
+        modeListeners.forEach(function (cb) {
+          try { cb(modeNow); } catch (e) { }
+        });
+      }
     };
     var poll = function () {
       api('GET', 'api/health').then(function (info) {
         fails = 0;
         st.engineInfo = info || st.engineInfo;
+        applyModeFromInfo(info || st.engineInfo);
         report('connected', info);
         pollListeners.forEach(function (cb) {
           try { cb(info || null); } catch (e) { }

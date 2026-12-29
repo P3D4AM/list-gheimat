@@ -99,6 +99,9 @@ python3 tests/server/test_local_activation.py || FAIL=1
 step '۱۲.۱۰) (2.1.3 §۱۱) تست پذیرش معماری متمرکز: لایهٔ اشتراکی اندازه + چندکاربره + امنیت'
 python3 tests/server/test_theme_shared_e2e.py || FAIL=1
 
+step '۱۲.۱۱) (2.1.4 §۴) تست پذیرش چرخهٔ تغییر حالت Local↔Server + ماتریس وضعیت UI'
+python3 tests/server/test_mode_switch_e2e.py || FAIL=1
+
 echo
 if [ "$FAIL" = "0" ]; then
   echo '✅ همهٔ تست‌های محصول اصلی و موتور پرتابل سبز است.'

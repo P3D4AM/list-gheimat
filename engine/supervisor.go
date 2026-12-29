@@ -34,6 +34,9 @@ type supervisorFlags struct {
         NoBrowser   bool
         Autostarted bool
         IdleTimeout int
+        /* (2.1.4) بازاجرای سرور→Local: ناظری که موتورش را سرورِ در حال خروج
+           جایگزین می‌کند؛ باید اول مرگ کامل والد را صبر کند. */
+        WaitParent int
 }
 
 /* backoff راه‌اندازی مجدد (بخش ۲ — «Supervisor ریکاوری») */
@@ -43,9 +46,57 @@ var supervisorBackoffs = []time.Duration{
 
 const supervisorStableWindow = 2 * time.Minute
 
+/* (2.1.4) حداکثر انتظار ناظرِ فرزند برای مرگ کامل موتور والد (سرور) */
+const waitParentDeadline = 30 * time.Second
+
+/* (2.1.4) مهلت تازگی نیت تغییر حالت — نیتِ مانده از یک فعال‌سازی ناتمام،
+   بعد از این مدت بی‌اثر می‌شود تا «خروج ترِی» روز بعد، غافلگیرانه سرور اجرا نکند. */
+const localRestartIntentTTL = 5 * time.Minute
+
+/*
+waitForRootEngineExit — (2.1.4 §۱.۴) انتظار تا «هیچ موتوری روی این Data نباشد».
+
+دو شرط باید هم‌زمان برقرار شود:
+  ۱) سلامت پورتِ فایل قفل پاسخ ندهد (موتور واقعاً از دسترس خارج شده)
+  ۲) قفل انحصاری Data آزاد باشد — چون ترتیب خاموشی سرور «بستن DB ← حذف lock
+     ← آزادسازی guard» است؛ نبودِ lock به‌تنهایی به معنی آزاد بودن guard نیست.
+پس از برقراری هر دو، جریان عادی ناظر (spawn موتور Local) ادامه می‌یابد.
+*/
+func waitForRootEngineExit(root string, lg *log.Logger, timeout time.Duration) bool {
+        deadline := time.Now().Add(timeout)
+        for {
+                _, alive := reuseRunningEngineOnlyHealth(root)
+                guardFree := false
+                if g, err := acquireDataGuard(root); err == nil {
+                        releaseDataGuard(g)
+                        guardFree = true
+                }
+                if !alive && guardFree {
+                        return true
+                }
+                if time.Now().After(deadline) {
+                        if alive {
+                                if lg != nil {
+                                        lg.Printf("هشدار: موتور والد پس از %v هنوز زنده است — ادامهٔ جریان عادی (reuse)", timeout)
+                                }
+                        }
+                        return false
+                }
+                time.Sleep(200 * time.Millisecond)
+        }
+}
+
 func runSupervisor(app *App, root string, fl supervisorFlags) int {
         lg := app.logg
         app.Logf("ناظر شروع شد (pid=%d) — نسخهٔ %s", os.Getpid(), EngineVersion)
+
+        /* (2.1.4 §۱.۴) ناظرِ بازاجراشده از سرور: والد (سرور در حال خاموشی) ممکن است
+           هنوز به سلامت پاسخ بدهد؛ reuse زودهنگام یعنی «هیچ موتور Local بالا نمی‌آید».
+           اول مرگ کامل او را صبر کن، بعد تک‌نمونه‌بندی عادی. */
+        if fl.WaitParent > 0 {
+                app.Logf("بازاجرای سرور→Local: انتظار برای پایان موتور والد (pid=%d)", fl.WaitParent)
+                waitForRootEngineExit(root, lg, waitParentDeadline)
+        }
 
         /* تک‌نمونه: موتور زنده → فقط مرورگر و خارج (بخش ۲ — بازکردن دوباره EXE دوتایی نمی‌سازد) */
         if url, ok := reuseRunningEngine(root, lg); ok {
@@ -182,17 +233,16 @@ func runSupervisor(app *App, root string, fl supervisorFlags) int {
                                         drainBriefly(readyCh)
                                         /* فاز ۳ VISTORA: قصد تغییر حالت از UI (مثلاً فعال‌سازی سرور).
                                            ناظر — خارج از Job Object — نمونهٔ جدید را اجرا می‌کند؛
-                                           فرایندِ spawn از خود موتور، عضو Job کشته می‌شد. */
-                                        if mode, ok := takeLocalRestartIntent(root); ok && mode == "server-gui" {
-                                                args := []string{"--server-gui", "--data", root}
-                                                if err := spawnDetachedProcess(exe, args...); err != nil {
-                                                        app.Logf("== اجرای نمونهٔ جدید با حالت سرور ناموفق: %v", err)
-                                                        writeStartupError(root,
-                                                                "اجرای دوبارهٔ برنامه با حالت سرور ناموفق بود:\n"+err.Error()+
-                                                                        "\nبرنامه را دوباره باز کنید.")
-                                                } else {
-                                                        app.Logf("نمونهٔ جدید با حالت سرور اجرا شد")
+                                           فرایندِ spawn از خود موتور، عضو Job کشته می‌شد.
+                                           (2.1.4 §۱.۴) شکست spawn = نیت مصرف شده ولی سرور بالا نیامده →
+                                           موتور Local دوباره اجرا می‌شود تا برنامه بی‌موتور نماند. */
+                                        if spawned, hadIntent := applyLocalRestartIntent(root, lg, exe); hadIntent {
+                                                if spawned {
+                                                        return 0
                                                 }
+                                                app.Logf("نیت فعال‌سازی سرور ناموفق ماند — موتور Local دوباره اجرا می‌شود")
+                                                respawn = true
+                                                break childSelect
                                         }
                                         return 0
                                 }
@@ -206,11 +256,7 @@ func runSupervisor(app *App, root string, fl supervisorFlags) int {
                                 }
                                 /* کرش واقعی (سیگنال/پنیک/خطای سرور) — ریکاوری خودکار (بخش ۲) */
                                 restarts++
-                                if time.Since(started) >= supervisorStableWindow {
-                                        bi = 0
-                                } else {
-                                        bi++
-                                }
+                                bi = crashBackoffIndex(bi, time.Since(started) >= supervisorStableWindow)
                                 if bi > len(supervisorBackoffs) {
                                         msg := fmt.Sprintf(
                                                 "موتور پس از %d راه‌اندازی مجدد متوالی روشن نشد (آخرین کد: %d).\n"+
@@ -256,6 +302,56 @@ func runSupervisor(app *App, root string, fl supervisorFlags) int {
                 }
                 first = false
         }
+}
+
+/*
+crashBackoffIndex — (2.1.4) اندیس backoff پس از کرش موتور.
+
+رفع BUG-2: مسیر قدیمی در حالت «پایدار» bi را صفر می‌کرد و خط بعدی
+supervisorBackoffs[bi-1] یعنی اندیس -1 → پانیک ناظر در اولین کرشِ واقعی پس از
+۲ دقیقه پایداری (تست‌های قدیمی همیشه زیر پنجرهٔ پایداری کرش می‌کردند و این
+مسیر پنهان مانده بود). اکنون: پایدار = شروع دوباره از کوتاه‌ترین (۱ ثانیه).
+*/
+func crashBackoffIndex(bi int, stable bool) int {
+        if stable {
+                return 1
+        }
+        if bi < 0 {
+                return 1
+        }
+        return bi + 1
+}
+
+/*
+applyLocalRestartIntent — (2.1.4) مصرف نیت تغییر حالت پس از خروج تمیز موتور.
+
+بازگشت: (spawned, hadIntent)
+  hadIntent=false → نیتی نبود؛ ناظر عادی خارج می‌شود.
+  hadIntent=true, spawned=true → نمونهٔ سرور با موفقیت اجرا شد؛ ناظر تمیز تمام می‌شود.
+  hadIntent=true, spawned=false → نیت بود ولی spawn شکست خورد؛ فراخواننده باید
+      موتور Local را دوباره بالا بیاورد (برنامه بی‌موتور نماند) — STARTUP-ERROR
+      هم برای کاربر نوشته می‌شود.
+*/
+var spawnDetachedForRestart = spawnDetachedProcess /* تزریق در تست */
+
+func applyLocalRestartIntent(root string, lg *log.Logger, exe string) (spawned, hadIntent bool) {
+        mode, ok := takeLocalRestartIntent(root)
+        if !ok || mode != "server-gui" {
+                return false, false
+        }
+        if err := spawnDetachedForRestart(exe, "--server-gui", "--data", root); err != nil {
+                if lg != nil {
+                        lg.Printf("== اجرای نمونهٔ جدید با حالت سرور ناموفق: %v", err)
+                }
+                writeStartupError(root,
+                        "اجرای دوبارهٔ برنامه با حالت سرور ناموفق بود:\n"+err.Error()+
+                                "\nبرنامه با همان حالت تک‌کاربره ادامه می‌دهد؛ دوباره تلاش کنید.")
+                return false, true
+        }
+        if lg != nil {
+                lg.Printf("نمونهٔ جدید با حالت سرور اجرا شد")
+        }
+        return true, true
 }
 
 /* خاموشی تمیز فرزند: سیگنال در لینوکس، درخواست API در ویندوز؛ در نهایت kill */

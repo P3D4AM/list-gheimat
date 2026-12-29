@@ -26,7 +26,15 @@ var LG_ADMIN = (function () {
   }
   function icon(name, size) { try { return window.icon ? window.icon(name, size || 14) : ''; } catch (e) { return ''; } }
   function okToast(msg) { if (window.toast) window.toast(msg, 'ok', 4000); }
-  function errToast(msg) { if (window.toast) window.toast(msg, 'err', 6000); }
+  /* (2.1.4 §۱.۵) خطاها با تفکیک علت نمایش داده می‌شوند — 404 دیگر «خطای شبکه»
+   * جلوه داده نمی‌شود؛ متن JSON سرور (مثلاً 409 تعارض تغییر حالت) اولویت دارد. */
+  function errToast(errOrMsg) {
+    if (!window.toast) return;
+    var txt = (errOrMsg instanceof Error || (errOrMsg && typeof errOrMsg === 'object'))
+      ? ((window.U && U.httpErrText) ? U.httpErrText(errOrMsg) : String(errOrMsg.message || errOrMsg))
+      : String(errOrMsg);
+    window.toast(txt, 'err', 6000);
+  }
 
   /* ---------- حالت انجام‌شدن عملیات: دکمه غیرفعال + نشانهٔ چرخش ---------- */
   function busy(btn, on, busyText) {
@@ -506,7 +514,7 @@ var LG_ADMIN = (function () {
       api('POST', 'api/admin/network/test').then(function (rj) {
         busy(testBtn, false);
         renderNetTest(out, rj);
-      }).catch(function (e) { busy(testBtn, false); out.innerHTML = ''; errToast(e.message); });
+      }).catch(function (e) { busy(testBtn, false); out.innerHTML = ''; errToast(e); });
     });
 
     /* چرخهٔ حیات */
@@ -529,7 +537,7 @@ var LG_ADMIN = (function () {
             document.body.innerHTML = '<div dir="rtl" style="font-family:Vazirmatn,Tahoma,sans-serif;max-width:520px;margin:80px auto;padding:26px;border:1px solid #fcd34d;border-radius:14px;background:#fffbeb;color:#78350f;line-height:2.2;font-size:14px;text-align:center">' +
               '<h2 style="font-size:17px;margin:0 0 10px">سرور متوقف شد</h2>' +
               '<p style="margin:0">برای روشن‌کردن دوباره، فایل اجرایی VISTORA را روی رایانهٔ سرور باز کنید یا سرویس ویندوز را شروع کنید.</p></div>';
-          }).catch(function (e) { errToast(e.message); });
+          }).catch(function (e) { errToast(e); });
         });
     });
 
@@ -546,7 +554,7 @@ var LG_ADMIN = (function () {
             document.body.innerHTML = '<div dir="rtl" style="font-family:Vazirmatn,Tahoma,sans-serif;max-width:520px;margin:80px auto;padding:26px;border:1px solid #bfdbfe;border-radius:14px;background:#eff6ff;color:#1e3a8a;line-height:2.2;font-size:14px;text-align:center">' +
               '<h2 style="font-size:17px;margin:0 0 10px">در حال بازگشت به حالت تک‌کاربره…</h2>' +
               '<p style="margin:0">سرور در حال خاموشی تمیز است؛ برنامه با حالت Local دوباره اجرا و مرورگر خودکار باز می‌شود.</p></div>';
-          }).catch(function (e) { errToast(e.message); });
+          }).catch(function (e) { errToast(e); });
         });
     });
 
@@ -556,7 +564,7 @@ var LG_ADMIN = (function () {
       api('PUT', 'api/admin/server/autostart', { enabled: autoChk.checked }).then(function (rj) {
         okToast(autoChk.checked ? 'اجرای خودکار با ورود به ویندوز فعال شد.' : 'اجرای خودکار غیرفعال شد.');
         refreshServerBox();
-      }).catch(function (e) { errToast(e.message); });
+      }).catch(function (e) { errToast(e); });
     });
 
     /* سرویس ویندوز — دکمه‌های عملیات (شامل set-startup از فیلد نوع شروع؛ 2.1.0 فاز ۲) */
@@ -594,7 +602,7 @@ var LG_ADMIN = (function () {
         });
         if (tries > 40) { clearInterval(timer); location.reload(); }
       }, 1500);
-    }).catch(function (e) { errToast(e.message); });
+    }).catch(function (e) { errToast(e); });
   }
 
   function serviceAction(action, btn) {
@@ -603,6 +611,8 @@ var LG_ADMIN = (function () {
       start: 'شروع سرویس', stop: 'توقف سرویس', repair: 'بازیابی سرویس',
       'set-startup': 'تغییر نوع شروع سرویس'
     };
+    /* (2.1.4 §۲.۱) عملیات هم‌زمان دوم رد می‌شود — بدون فرایند/UAC دومی */
+    if (elevBusy) { errToast('یک عملیات مدیریتی دیگر در جریان است؛ تا پایان آن صبر کنید.'); return; }
     var body = { action: action };
     if (action === 'set-startup') {
       var sel = document.getElementById('snSvcStartup');
@@ -624,7 +634,7 @@ var LG_ADMIN = (function () {
           pollElevOp(rj && rj.requestId, labels[action] || action, out);
         }).catch(function (e) {
           out.innerHTML = '';
-          errToast(e.message);
+          errToast(e);
         });
       });
   }
@@ -632,12 +642,15 @@ var LG_ADMIN = (function () {
   /* (2.1.0 فاز ۱) دنبال‌کردن عملیات Elevated با شناسهٔ درخواست یکتا و نمایش
      ماشین حالت کامل: pending → uac-requested → running → نتیجهٔ نهایی.
      هیچ نتیجهٔ کهنه‌ای به درخواست جدید نسبت داده نمی‌شود (رفع F1/F2) و
-     پنجرهٔ زمانی ۱۶۰ ثانیه است — هم‌اندازهٔ مهلت سرور ۱۵۰ ثانیه (رفع F7). */
+     پنجرهٔ زمانی ۱۶۰ ثانیه است — هم‌اندازهٔ مهلت سرور ۱۵۰ ثانیه (رفع F7).
+     (2.1.4 §۲.۱) elevBusy — فقط یک عملیات Elevated هم‌زمان: کلیک دوم تا پایان
+     عملیات جاری رد می‌شود (بدون فرایند/UAC دومی). */
   var elevStateMsg = {
     pending: 'درخواست ثبت شد — در آستانهٔ نمایش پنجرهٔ تأیید مدیر…',
     'uac-requested': 'پنجرهٔ تأیید مدیر ویندوز (UAC) باز شده — منتظر پاسخ شما…',
     running: 'عملیات در حال اجراست…'
   };
+  var elevBusy = 0;
 
   function elevStateHTML(st, rj, label) {
     if (st === 'success') {
@@ -663,12 +676,19 @@ var LG_ADMIN = (function () {
       errToast('شناسهٔ درخواست دریافت نشد.');
       return;
     }
+    if (elevBusy) {
+      out.innerHTML = '';
+      errToast('یک عملیات مدیریتی دیگر در جریان است؛ تا پایان آن صبر کنید.');
+      return;
+    }
+    elevBusy = 1;
     svcOpActive++;
     var tries = 0;
     var done = false;
     var finish = function () {
       if (done) return;
       done = true;
+      elevBusy = 0;
       clearInterval(timer);
       svcOpActive--;
     };
@@ -691,6 +711,8 @@ var LG_ADMIN = (function () {
 
   /* ---------- (فاز ۳ VISTORA §۸) افزودن/حذف قاعدهٔ فایروال ویندوز ---------- */
   function firewallAction(action) {
+    /* (2.1.4 §۲.۱) عملیات هم‌زمان دوم رد می‌شود */
+    if (elevBusy) { errToast('یک عملیات مدیریتی دیگر در جریان است؛ تا پایان آن صبر کنید.'); return; }
     confirmDlg(action === 'add' ? 'افزودن قاعدهٔ فایروال' : 'حذف قاعدهٔ فایروال',
       action === 'add'
         ? 'قاعدهٔ ورودی TCP برای پورت سرور اضافه می‌شود — فقط برای محدودهٔ شبکهٔ محلی (IPهای خصوصی یا CIDRهای تنظیم‌شده).<br>' +
@@ -705,7 +727,7 @@ var LG_ADMIN = (function () {
           pollElevOp(rj && rj.requestId, action === 'add' ? 'افزودن قاعدهٔ فایروال' : 'حذف قاعدهٔ فایروال', out);
         }).catch(function (e) {
           out.innerHTML = '';
-          errToast(e.message);
+          errToast(e);
         });
       });
   }
@@ -1060,7 +1082,7 @@ var LG_ADMIN = (function () {
     busy(btn, true, 'در حال اعمال…');
     api('PATCH', 'api/admin/server', { enabled: on, listen: on ? (WZ.server && WZ.server.listen !== '127.0.0.1' ? WZ.server.listen : '0.0.0.0') : '127.0.0.1' })
       .then(function () { busy(btn, false); renderStep(7); })
-      .catch(function (e) { busy(btn, false); errToast(e.message); });
+      .catch(function (e) { busy(btn, false); errToast(e); });
   }
 
   /* گام ۷: بررسی فایروال و اتصال */

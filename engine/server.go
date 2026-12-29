@@ -89,6 +89,11 @@ func (a *App) buildServerHandler() http.Handler {
         authed.HandleFunc("/api/shutdown", a.handleShutdown)
         authed.HandleFunc("/api/heartbeat", a.handleHeartbeat)
         authed.HandleFunc("/files/", a.handleServeFile)
+        /* (2.1.4 §۱.۵) مسیرهای حالت Local روی سرور هم پاسخ «تفکیک‌شده» می‌دهند:
+           UI کهنه/دو پنجره/درخواست تکراری به‌جای 404 خام، 409/وضعیت صادقانه می‌گیرد.
+           Middleware احراز هویت دست‌نخورده (بی‌نشست 401). */
+        authed.HandleFunc("/api/local/activate-server", a.handleLocalActivateServerOnServer)
+        authed.HandleFunc("/api/local/server-mode", a.handleLocalServerModeOnServer)
         /* پنل مدیریت (بخش ۶) — تغییردهنده‌ها زیر Maintenance Lock (مأموریت ۷.۵) */
         authed.HandleFunc("/api/admin/users", a.adminMutationGate(a.handleAdminUsers))
         authed.HandleFunc("/api/admin/users/", a.adminMutationGate(a.handleAdminUserItem))

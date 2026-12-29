@@ -48,8 +48,8 @@ import (
 )
 
 const (
-        EngineVersion = "2.1.3"
-        AppVersion    = "2.1.3"
+        EngineVersion = "2.1.4"
+        AppVersion    = "2.1.4"
         APIVersion    = 1
         LockName      = "engine.lock"
         // v1.5.0: پیش‌فرض «بدون خروج خودکار» — موتور تا خروج صریح کاربر روشن می‌ماند.
@@ -138,6 +138,10 @@ type App struct {
         shutdown        chan struct{}
         shutdownReqFlag int32     // 1 = درخواست خاموشی صریح (API/ترِی) → کد خروج ExitCodeRequested
         exitOnce        sync.Once // (مأموریت ۸.۱) بستن امن shutdown فقط یک‌بار
+
+        /* (2.1.4 §۱.۴) عملیات تغییر حالت Local↔Server فقط یک‌بار در هر عمر فرایند
+           پذیرفته می‌شود؛ درخواست تکراری → 409 (بدون spawn دوم) */
+        modeSwitchRequested int32
 
         /* (مأموریت ۷.۵) Maintenance Lock: بازیابی پشتیبان قفل انحصاری می‌گیرد؛
            درخواست‌های تغییردهندهٔ دیگر قفل خواندنی با timeout — در زمان
@@ -427,6 +431,10 @@ func main() {
                 NoBrowser:   *noBrowser,
                 Autostarted: *autostarted,
                 IdleTimeout: *idleFlag,
+                /* (2.1.4) بازاجرای سرور→Local: ناظرِ جدید باید اول مرگ موتورِ والد
+                   (سرورِ در حال خاموشی) را صبر کند — بدون این، reuseRunningEngine همان
+                   سرورِ زنده را «در اختیار» می‌گیرد و هیچ موتور Local بالا نمی‌آید. */
+                WaitParent: *waitParentFlg,
         }))
 }
 

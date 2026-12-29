@@ -1510,6 +1510,40 @@ body.dark .notice.err{background:#3b1519;color:#fca5a5;border-color:#5b2026}
 
   function hex(n) { return String(n).replace('#', ''); }
 
+  /* ---------- (2.1.4 §۱.۵) تفکیک خطاهای HTTP → پیام فارسی ----------
+   * e = خطای fetch با e.status (پس از نگاشت در storage/api helper) یا
+   * e.body = پاسخ JSON سرور ({error:...}) — متن سرور همیشه اولویت دارد.
+   * خروجی برای toast/dlg است؛ هرگز 404 را «خطای شبکه» جلوه نمی‌دهد. */
+  function httpErrText(e) {
+    if (!e) return 'خطای نامشخص';
+    /* متن خطای JSON سرور (مثلاً 409 تعارض تغییر حالت) معتبرترین توضیح است */
+    if (e.body && typeof e.body.error === 'string' && e.body.error) {
+      return e.body.error;
+    }
+    if (typeof e.message === 'string' && e.message && e.status === undefined) {
+      /* TypeError: Failed to fetch — موتور/شبکه در دسترس نیست */
+      return 'ارتباط با موتور برقرار نیست؛ اتصال را بررسی کنید. داده‌ها سالم‌اند.';
+    }
+    switch (e.status) {
+      case 401: return 'نشست شما منقضی شده است؛ دوباره وارد شوید.';
+      case 403: return 'شما مجوز انجام این عمل را ندارید.';
+      case 404: return 'این عمل در حالت جاری در دسترس نیست (مسیر روی موتور فعال وجود ندارد).';
+      case 409: return 'این عملیات با وضعیت جاری برنامه تعارض دارد؛ وضعیت را تازه کنید.';
+      case 400: return 'درخواست نامعتبر است.';
+      case 500: case 502: case 503: case 504:
+        return 'خطای داخلی موتور؛ دوباره تلاش کنید.';
+    }
+    if (e.status) return 'خطا (HTTP ' + e.status + ')';
+    var m = String(e.message || e);
+    /* پیام خام 'HTTP xxx' از helperهای قدیمی — بازتفکیک */
+    if (m.indexOf('HTTP 401') === 0) return 'نشست شما منقضی شده است؛ دوباره وارد شوید.';
+    if (m.indexOf('HTTP 403') === 0) return 'شما مجوز انجام این عمل را ندارید.';
+    if (m.indexOf('HTTP 404') === 0) return 'این عمل در حالت جاری در دسترس نیست (مسیر روی موتور فعال وجود ندارد).';
+    if (m.indexOf('HTTP 409') === 0) return 'این عملیات با وضعیت جاری برنامه تعارض دارد؛ وضعیت را تازه کنید.';
+    if (m.indexOf('HTTP 5') === 0) return 'خطای داخلی موتور؛ دوباره تلاش کنید.';
+    return m;
+  }
+
   g.PriceUtils = {
     toJalaali: toJalaali, jalaliShort: jalaliShort, jalaliLong: jalaliLong, jalaliYear: jalaliYear,
     jalaliSeason: jalaliSeason, seasonalTemplateId: seasonalTemplateId,
@@ -1517,7 +1551,7 @@ body.dark .notice.err{background:#3b1519;color:#fca5a5;border-color:#5b2026}
     J_MONTHS: J_MONTHS, faDigits: faDigits, enDigits: enDigits,
     CURRENCIES: CURRENCIES, fmtPrice: fmtPrice, fmtPriceShort: fmtPriceShort,
     pageWindowState: pageWindowState, PAGENAV_MAX: PAGENAV_MAX,
-    hex: hex,
+    hex: hex, httpErrText: httpErrText,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
 
@@ -3074,6 +3108,7 @@ var LGStore = (function (g) {
     mode: 'local',              /* بعد از detect: 'local' | 'engine' */
     ready: false,               /* detect تمام شده؟ */
     engineInfo: null,           /* پاسخ /api/health در حالت engine */
+    serverMode: false,          /* (2.1.4 §۱.۲) آخرین حالت واقعی موتور از health — در هر نبض تازه می‌شود */
     STORE_KEY: LG_STORE_KEY,
     DARK_KEY: LG_DARK_KEY,
     MIGRATED_KEY: LG_MIGRATED_KEY,
@@ -3254,9 +3289,18 @@ var LGStore = (function (g) {
    * مصرف‌کننده (نوار قطع موتور + پایشگر دادهٔ مشترک) وجود دارد؛ پیاده‌سازی
    * قبلی فقط یک فراخوان را نگه می‌داشت و گذار وضعیت به شنوندهٔ دیگر نمی‌رسید —
    * یعنی نوار قطعی گاهی هرگز نمایش داده نمی‌شد و ذخیرهٔ معلق (flushPendingSave)
-   * با برگشت موتور ادامه پیدا نمی‌کرد. */
-  st.engineStatus = 'connected';
+   * با برگشت موتور ادامه پیدا نمی‌کرد.
+   * (2.1.4 §۱.۲) — serverMode در هر نبض از health تازه می‌شود (نه فقط detect اولیه)؛
+   * تغییر واقعی حالت Local↔Server به شنوندهٔ watchMode اعلام می‌شود تا UI بتواند
+   * Bootstrap مجدد کند. engineStatus اولیه «connecting» است تا اولین پاسخ. */
+  st.engineStatus = 'connecting';
   var engineListeners = [];
+  var modeListeners = [];
+  st.watchMode = function (cb) {
+    if (st.mode !== 'engine') return;
+    modeListeners.push(cb);
+  };
+  st.engineModeNow = function () { return !!st.serverMode; };
   /* (2.1.3 §۶) watchPoll — شنوندهٔ «هر نتیجهٔ نبض» (نه فقط گذار وضعیت).
      همگام‌سازی خودکار لایهٔ اشتراکی و بنر دادهٔ مشترک به نسخه‌های داخل
      /api/health نگاه می‌کنند؛ با گذار-تنها، در اتصال پایدار هرگز صدا زده
@@ -3278,15 +3322,27 @@ var LGStore = (function (g) {
     var fails = 0;
     var report = function (status, info) {
       if (st.engineStatus === status) return;
+      var prev = st.engineStatus;
       st.engineStatus = status;
       engineListeners.forEach(function (cb) {
-        try { cb(status, info || null); } catch (e) { }
+        try { cb(status, info || null, prev); } catch (e) { }
       });
+    };
+    var applyModeFromInfo = function (info) {
+      var modeNow = !!(info && info.mode === 'server');
+      var prevMode = !!st.serverMode;
+      st.serverMode = modeNow;
+      if (prevMode !== modeNow) {
+        modeListeners.forEach(function (cb) {
+          try { cb(modeNow); } catch (e) { }
+        });
+      }
     };
     var poll = function () {
       api('GET', 'api/health').then(function (info) {
         fails = 0;
         st.engineInfo = info || st.engineInfo;
+        applyModeFromInfo(info || st.engineInfo);
         report('connected', info);
         pollListeners.forEach(function (cb) {
           try { cb(info || null); } catch (e) { }
@@ -6088,7 +6144,15 @@ var LG_ADMIN = (function () {
   }
   function icon(name, size) { try { return window.icon ? window.icon(name, size || 14) : ''; } catch (e) { return ''; } }
   function okToast(msg) { if (window.toast) window.toast(msg, 'ok', 4000); }
-  function errToast(msg) { if (window.toast) window.toast(msg, 'err', 6000); }
+  /* (2.1.4 §۱.۵) خطاها با تفکیک علت نمایش داده می‌شوند — 404 دیگر «خطای شبکه»
+   * جلوه داده نمی‌شود؛ متن JSON سرور (مثلاً 409 تعارض تغییر حالت) اولویت دارد. */
+  function errToast(errOrMsg) {
+    if (!window.toast) return;
+    var txt = (errOrMsg instanceof Error || (errOrMsg && typeof errOrMsg === 'object'))
+      ? ((window.U && U.httpErrText) ? U.httpErrText(errOrMsg) : String(errOrMsg.message || errOrMsg))
+      : String(errOrMsg);
+    window.toast(txt, 'err', 6000);
+  }
 
   /* ---------- حالت انجام‌شدن عملیات: دکمه غیرفعال + نشانهٔ چرخش ---------- */
   function busy(btn, on, busyText) {
@@ -6568,7 +6632,7 @@ var LG_ADMIN = (function () {
       api('POST', 'api/admin/network/test').then(function (rj) {
         busy(testBtn, false);
         renderNetTest(out, rj);
-      }).catch(function (e) { busy(testBtn, false); out.innerHTML = ''; errToast(e.message); });
+      }).catch(function (e) { busy(testBtn, false); out.innerHTML = ''; errToast(e); });
     });
 
     /* چرخهٔ حیات */
@@ -6591,7 +6655,7 @@ var LG_ADMIN = (function () {
             document.body.innerHTML = '<div dir="rtl" style="font-family:Vazirmatn,Tahoma,sans-serif;max-width:520px;margin:80px auto;padding:26px;border:1px solid #fcd34d;border-radius:14px;background:#fffbeb;color:#78350f;line-height:2.2;font-size:14px;text-align:center">' +
               '<h2 style="font-size:17px;margin:0 0 10px">سرور متوقف شد</h2>' +
               '<p style="margin:0">برای روشن‌کردن دوباره، فایل اجرایی VISTORA را روی رایانهٔ سرور باز کنید یا سرویس ویندوز را شروع کنید.</p></div>';
-          }).catch(function (e) { errToast(e.message); });
+          }).catch(function (e) { errToast(e); });
         });
     });
 
@@ -6608,7 +6672,7 @@ var LG_ADMIN = (function () {
             document.body.innerHTML = '<div dir="rtl" style="font-family:Vazirmatn,Tahoma,sans-serif;max-width:520px;margin:80px auto;padding:26px;border:1px solid #bfdbfe;border-radius:14px;background:#eff6ff;color:#1e3a8a;line-height:2.2;font-size:14px;text-align:center">' +
               '<h2 style="font-size:17px;margin:0 0 10px">در حال بازگشت به حالت تک‌کاربره…</h2>' +
               '<p style="margin:0">سرور در حال خاموشی تمیز است؛ برنامه با حالت Local دوباره اجرا و مرورگر خودکار باز می‌شود.</p></div>';
-          }).catch(function (e) { errToast(e.message); });
+          }).catch(function (e) { errToast(e); });
         });
     });
 
@@ -6618,7 +6682,7 @@ var LG_ADMIN = (function () {
       api('PUT', 'api/admin/server/autostart', { enabled: autoChk.checked }).then(function (rj) {
         okToast(autoChk.checked ? 'اجرای خودکار با ورود به ویندوز فعال شد.' : 'اجرای خودکار غیرفعال شد.');
         refreshServerBox();
-      }).catch(function (e) { errToast(e.message); });
+      }).catch(function (e) { errToast(e); });
     });
 
     /* سرویس ویندوز — دکمه‌های عملیات (شامل set-startup از فیلد نوع شروع؛ 2.1.0 فاز ۲) */
@@ -6656,7 +6720,7 @@ var LG_ADMIN = (function () {
         });
         if (tries > 40) { clearInterval(timer); location.reload(); }
       }, 1500);
-    }).catch(function (e) { errToast(e.message); });
+    }).catch(function (e) { errToast(e); });
   }
 
   function serviceAction(action, btn) {
@@ -6665,6 +6729,8 @@ var LG_ADMIN = (function () {
       start: 'شروع سرویس', stop: 'توقف سرویس', repair: 'بازیابی سرویس',
       'set-startup': 'تغییر نوع شروع سرویس'
     };
+    /* (2.1.4 §۲.۱) عملیات هم‌زمان دوم رد می‌شود — بدون فرایند/UAC دومی */
+    if (elevBusy) { errToast('یک عملیات مدیریتی دیگر در جریان است؛ تا پایان آن صبر کنید.'); return; }
     var body = { action: action };
     if (action === 'set-startup') {
       var sel = document.getElementById('snSvcStartup');
@@ -6686,7 +6752,7 @@ var LG_ADMIN = (function () {
           pollElevOp(rj && rj.requestId, labels[action] || action, out);
         }).catch(function (e) {
           out.innerHTML = '';
-          errToast(e.message);
+          errToast(e);
         });
       });
   }
@@ -6694,12 +6760,15 @@ var LG_ADMIN = (function () {
   /* (2.1.0 فاز ۱) دنبال‌کردن عملیات Elevated با شناسهٔ درخواست یکتا و نمایش
      ماشین حالت کامل: pending → uac-requested → running → نتیجهٔ نهایی.
      هیچ نتیجهٔ کهنه‌ای به درخواست جدید نسبت داده نمی‌شود (رفع F1/F2) و
-     پنجرهٔ زمانی ۱۶۰ ثانیه است — هم‌اندازهٔ مهلت سرور ۱۵۰ ثانیه (رفع F7). */
+     پنجرهٔ زمانی ۱۶۰ ثانیه است — هم‌اندازهٔ مهلت سرور ۱۵۰ ثانیه (رفع F7).
+     (2.1.4 §۲.۱) elevBusy — فقط یک عملیات Elevated هم‌زمان: کلیک دوم تا پایان
+     عملیات جاری رد می‌شود (بدون فرایند/UAC دومی). */
   var elevStateMsg = {
     pending: 'درخواست ثبت شد — در آستانهٔ نمایش پنجرهٔ تأیید مدیر…',
     'uac-requested': 'پنجرهٔ تأیید مدیر ویندوز (UAC) باز شده — منتظر پاسخ شما…',
     running: 'عملیات در حال اجراست…'
   };
+  var elevBusy = 0;
 
   function elevStateHTML(st, rj, label) {
     if (st === 'success') {
@@ -6725,12 +6794,19 @@ var LG_ADMIN = (function () {
       errToast('شناسهٔ درخواست دریافت نشد.');
       return;
     }
+    if (elevBusy) {
+      out.innerHTML = '';
+      errToast('یک عملیات مدیریتی دیگر در جریان است؛ تا پایان آن صبر کنید.');
+      return;
+    }
+    elevBusy = 1;
     svcOpActive++;
     var tries = 0;
     var done = false;
     var finish = function () {
       if (done) return;
       done = true;
+      elevBusy = 0;
       clearInterval(timer);
       svcOpActive--;
     };
@@ -6753,6 +6829,8 @@ var LG_ADMIN = (function () {
 
   /* ---------- (فاز ۳ VISTORA §۸) افزودن/حذف قاعدهٔ فایروال ویندوز ---------- */
   function firewallAction(action) {
+    /* (2.1.4 §۲.۱) عملیات هم‌زمان دوم رد می‌شود */
+    if (elevBusy) { errToast('یک عملیات مدیریتی دیگر در جریان است؛ تا پایان آن صبر کنید.'); return; }
     confirmDlg(action === 'add' ? 'افزودن قاعدهٔ فایروال' : 'حذف قاعدهٔ فایروال',
       action === 'add'
         ? 'قاعدهٔ ورودی TCP برای پورت سرور اضافه می‌شود — فقط برای محدودهٔ شبکهٔ محلی (IPهای خصوصی یا CIDRهای تنظیم‌شده).<br>' +
@@ -6767,7 +6845,7 @@ var LG_ADMIN = (function () {
           pollElevOp(rj && rj.requestId, action === 'add' ? 'افزودن قاعدهٔ فایروال' : 'حذف قاعدهٔ فایروال', out);
         }).catch(function (e) {
           out.innerHTML = '';
-          errToast(e.message);
+          errToast(e);
         });
       });
   }
@@ -7122,7 +7200,7 @@ var LG_ADMIN = (function () {
     busy(btn, true, 'در حال اعمال…');
     api('PATCH', 'api/admin/server', { enabled: on, listen: on ? (WZ.server && WZ.server.listen !== '127.0.0.1' ? WZ.server.listen : '0.0.0.0') : '127.0.0.1' })
       .then(function () { busy(btn, false); renderStep(7); })
-      .catch(function (e) { busy(btn, false); errToast(e.message); });
+      .catch(function (e) { busy(btn, false); errToast(e); });
   }
 
   /* گام ۷: بررسی فایروال و اتصال */
@@ -10442,45 +10520,97 @@ function initLocalServerCard() {
 
 function doActivateServer() {
   var btn = document.getElementById('btnActivateServer');
-  if (btn) { btn.disabled = true; btn.textContent = 'در حال فعال‌سازی…'; }
-  fetch('api/local/activate-server', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json; charset=utf-8' },
-    body: '{}'
-  }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-    .then(function (rj) {
-      var back = document.createElement('div');
-      back.className = 'backdrop open';
-      back.innerHTML = '<div class="modal" style="width:470px">' +
-        '<div class="modal-head"><h3 class="m-title">در حال راه‌اندازی سرور…</h3></div>' +
-        '<div class="modal-body"><p class="m-msg" style="font-size:13px;line-height:2.1;color:#374151">' +
-        (rj && rj.note ? String(rj.note) : '') + '</p>' +
-        '<p class="m-msg" style="font-size:12px;color:#6b7280">این پنجره را نبندید؛ چند ثانیه بعد پنجرهٔ جدید سرور خودکار باز می‌شود.</p></div></div>';
-      document.body.appendChild(back);
-      /* موتور در حالت Local خاموش می‌شود؛ نوار «اتصال مجدد» زیر همین پنجره می‌آید — طبیعی است */
-    })
+  if (btn) { btn.disabled = true; btn.textContent = 'در حال بررسی وضعیت…'; }
+  /* (2.1.4 §۱.۵) Pre-flight — قبل از ارسال، وضعیت واقعی موتور بررسی شود:
+   * ۱) موتور قطع است → درخواست بی‌معناست؛ پیام روشن (بدون موفقیت/خطای کاذب).
+   * ۲) موتور از آخرین نبض در حالت سرور است → کارت باید مخفی بماند؛ درخواست نده. */
+  if (Store.engineStatus === 'disconnected') {
+    if (btn) { btn.disabled = false; btn.textContent = 'فعال‌سازی حالت سرور…'; }
+    toast('ارتباط با موتور برقرار نیست؛ تا بازگشت آن فعال‌سازی ممکن نیست. داده‌ها سالم‌اند.', 'err', 6000);
+    return;
+  }
+  if (Store.serverMode) {
+    if (btn) { btn.disabled = false; btn.textContent = 'فعال‌سازی حالت سرور…'; }
+    initLocalServerCard();
+    toast('برنامه هم‌اکنون در حالت سرور چندکاربره اجرا می‌شود؛ فعال‌سازی دوباره لازم نیست.', 'err', 6000);
+    return;
+  }
+  /* ۳) سلامت تازه (خواندن لحظه‌ای، نه حدس) */
+  fetch('api/health', { cache: 'no-store' }).then(function (r) {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }).then(function (info) {
+    if (info && info.mode === 'server') {
+      throw { status: 409, body: { error: 'برنامه هم‌اکنون در حالت سرور چندکاربره اجرا می‌شود؛ فعال‌سازی دوباره لازم نیست.' } };
+    }
+    if (btn) { btn.textContent = 'در حال فعال‌سازی…'; }
+    return fetch('api/local/activate-server', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      body: '{}'
+    }).then(function (r) {
+      if (!r.ok) return r.text().then(function (t) {
+        var parsed = null;
+        try { parsed = t ? JSON.parse(t) : null; } catch (e) { }
+        var err = new Error('HTTP ' + r.status);
+        err.status = r.status; err.body = parsed;
+        throw err;
+      });
+      return r.json();
+    });
+  }).then(function (rj) {
+    var link = (rj && rj.serverUrl)
+      ? '<div style="margin-top:10px"><a href="' + String(rj.serverUrl) + '" style="color:#1d4ed8">' +
+        String(rj.serverUrl) + '</a></div>' : '';
+    var back = document.createElement('div');
+    back.className = 'backdrop open';
+    back.innerHTML = '<div class="modal" style="width:470px">' +
+      '<div class="modal-head"><h3 class="m-title">در حال راه‌اندازی سرور…</h3></div>' +
+      '<div class="modal-body"><p class="m-msg" style="font-size:13px;line-height:2.1;color:#374151">' +
+      (rj && rj.note ? String(rj.note) : '') + '</p>' + link +
+      '<p class="m-msg" style="font-size:12px;color:#6b7280">این پنجره را نبندید؛ چند ثانیه بعد پنجرهٔ جدید سرور خودکار باز می‌شود.' +
+      (link ? ' اگر باز نشد، نشانی بالا را دستی باز کنید.' : '') + '</p></div></div>';
+    document.body.appendChild(back);
+    /* موتور در حالت Local خاموش می‌شود؛ نوار «اتصال مجدد» زیر همین پنجره می‌آید — طبیعی است */
+  })
     .catch(function (e) {
       if (btn) { btn.disabled = false; btn.textContent = 'فعال‌سازی حالت سرور…'; }
-      toast('فعال‌سازی ناموفق بود: ' + (e && e.message ? e.message : 'خطای نامشخص'), 'err', 5000);
+      toast('فعال‌سازی ناموفق بود: ' + (U.httpErrText ? U.httpErrText(e) : (e && e.message ? e.message : 'خطای نامشخص')), 'err', 6000);
     });
 }
 
 /* ---------- v1.5.0 (بخش ۲ و ۴): وضعیت زندهٔ موتور + اتصال مجدد خودکار ---------- */
 function initEngineStatusUI() {
-  updateEngineChip('connected');
-  Store.watchEngine(function (status, info) {
+  updateEngineChip('connecting');
+  Store.watchEngine(function (status, info, prevStatus) {
     updateEngineChip(status, info);
     var banner = document.getElementById('engineBanner');
     if (status === 'disconnected') {
       if (banner) banner.hidden = false;
     } else {
       if (banner) banner.hidden = true;
-      toast('اتصال موتور دوباره برقرار شد.', 'ok', 2600);
+      /* «اتصال مجدد» فقط وقتی معنا دارد که قبلاً قطع بوده — نه وصل‌شدن اولیه */
+      if (prevStatus === 'disconnected') {
+        toast('اتصال موتور دوباره برقرار شد.', 'ok', 2600);
+      }
       refreshPortableStatus();
       flushPendingSave();
       /* (2.1.3 §۶) لایهٔ اشتراکی هم ذخیرهٔ معلق دارد — ارسال idempotent با version */
       if (typeof LGThemeShared !== 'undefined') LGThemeShared.flushPending();
     }
+  });
+  /* (2.1.4 §۱.۲) تغییر واقعی حالت موتور (Local↔Server) → Bootstrap مجدد با یک reload.
+   * گارد ضدحلقه: حداکثر یک reload ناشی از تغییر حالت در هر ۱۰ ثانیه؛ اگر صفحه
+   * از قبل با همین حالت بوت شده، تغییری رخ نمی‌دهد (فقط گذار واقعی اعلام می‌شود). */
+  Store.watchMode(function (isServer) {
+    var last = 0;
+    try { last = parseInt(sessionStorage.getItem('lg_mode_reload_ts') || '0', 10) || 0; } catch (e) { }
+    var now = Date.now();
+    if (now - last < 10000) return; /* گارد حلقه */
+    try { sessionStorage.setItem('lg_mode_reload_ts', String(now)); } catch (e) { }
+    toast(isServer ? 'موتور به حالت سرور رفت — بارگذاری مجدد برای ورود چندکاربره…'
+      : 'موتور به حالت تک‌کاربره بازگشت — بارگذاری مجدد…', 'ok', 3000);
+    setTimeout(function () { location.reload(); }, 350);
   });
 }
 
@@ -10488,7 +10618,11 @@ function updateEngineChip(status, info) {
   var badge = document.getElementById('modeBadge');
   if (!badge) return;
   info = info || Store.engineInfo || {};
-  if (status === 'disconnected') {
+  if (status === 'connecting') {
+    badge.textContent = '· پرتابل — در حال اتصال…';
+    badge.classList.remove('engine-down');
+    badge.title = 'در حال برقراری ارتباط با موتور محلی…';
+  } else if (status === 'disconnected') {
     badge.textContent = '· پرتابل — موتور قطع';
     badge.classList.add('engine-down');
     badge.title = 'موتور محلی موقتاً در دسترس نیست؛ پایشگر خودکار دوباره وصل می‌شود.';
