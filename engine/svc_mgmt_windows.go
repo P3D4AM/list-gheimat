@@ -652,12 +652,22 @@ func serviceRemove(m *mgr.Mgr) error {
                         /* حتی اگر نتوانست بایستد، حذف با توقف بعداً توسط SCM انجام می‌شود */
                         _ = err
                 }
-                deadline := time.Now().Add(10 * time.Second)
+                /* (۳.۰.۱) مهلت توقف باید از مهلت Graceful هسته (۱۵s) بلندتر باشد؛
+                   در ۳.۰.۰ فقط ۱۰ ثانیه صبر می‌کردیم و سرویسِ در حال توقف را
+                   «برای حذف» علامت می‌زدیم — سرویس تا پایان توقف در SCM می‌ماند
+                   و حذف نصب/تست آن را «یتیم» می‌دید. اکنون تا ۲۵ ثانیه صبر
+                   می‌کنیم و اگر متوقف نشد، سرویسِ در حال اجرا را حذف نمی‌کنیم. */
+                deadline := time.Now().Add(25 * time.Second)
+                stopped := false
                 for time.Now().Before(deadline) {
                         if q, err := s.Query(); err == nil && q.State == svc.Stopped {
+                                stopped = true
                                 break
                         }
                         time.Sleep(300 * time.Millisecond)
+                }
+                if !stopped {
+                        return fmt.Errorf("سرویس در مهلت ۲۵ ثانیه متوقف نشد — برای حذف، ابتدا آن را از services.msc متوقف کنید")
                 }
         }
         return s.Delete()
@@ -681,14 +691,14 @@ func serviceStop(m *mgr.Mgr) error {
         if _, err := s.Control(svc.Stop); err != nil {
                 return err
         }
-        deadline := time.Now().Add(15 * time.Second)
+        deadline := time.Now().Add(25 * time.Second)
         for time.Now().Before(deadline) {
                 if q, err := s.Query(); err == nil && q.State == svc.Stopped {
                         return nil
                 }
                 time.Sleep(300 * time.Millisecond)
         }
-        return fmt.Errorf("سرویس در مهلت ۱۵ ثانیه متوقف نشد")
+        return fmt.Errorf("سرویس در مهلت ۲۵ ثانیه متوقف نشد")
 }
 
 /* scheduleServiceRestart / scheduleServiceStop — از داخل خود سرویس (زمینهٔ Elevated: SYSTEM) */

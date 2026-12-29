@@ -657,9 +657,15 @@ jobs:
           # H.4: پاک‌سازی — حذف سرویس با helper + حذف بی‌صدا (سرویس نباید یتیم بماند)
           $vs = Join-Path $dir 'VISTORA\VISTORA.exe'
           $r = Start-Process -FilePath $vs -ArgumentList '--service-op','remove','--data',"`"$(Join-Path $dir 'Data')`"" -Wait -PassThru -NoNewWindow
-          Start-Sleep -Seconds 2
-          sc.exe query VISTORA 2>&1 | Out-Null
-          if ($LASTEXITCODE -eq 0) { throw 'H.4: service still exists after remove' }
+          if ($r.ExitCode -ne 0) { throw "H.4: service remove exited $($r.ExitCode)" }
+          # حذف سرویس در SCM ناهمگام است: تا پایان توقف/آزادشدن همهٔ هندل‌ها طول می‌کشد
+          $gone = $false
+          foreach ($i in 1..60) {
+            sc.exe query VISTORA 2>&1 | Out-Null
+            if ($LASTEXITCODE -ne 0) { $gone = $true; break }
+            Start-Sleep -Milliseconds 500
+          }
+          if (-not $gone) { throw 'H.4: service still exists after remove' }
           Write-Host 'PASS H.4 service removed cleanly before uninstall'
           Start-Process -FilePath (Join-Path $dir 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
           Write-Host 'PASS H.5 uninstall after service removal is clean'
