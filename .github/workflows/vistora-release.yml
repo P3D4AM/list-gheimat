@@ -189,8 +189,17 @@ jobs:
             'نصب استاندارد ویندوز (per-user، بدون Administrator؛ Installer خودش نصب قبلی را تشخیص می‌دهد و ارتقا می‌دهد).' + $nl + $nl +
             $notes + $nl +
             'SHA-256 در فایل CHECKSUMS-SHA256.txt.'
+          # (2.1.4) عنوان انتشار نیز از RELEASE-NOTES.md استخراج می‌شود — هیچ متن
+          # نسخه‌ای در Workflow هاردکد نمی‌شود (درس 2.1.3: عنوان ۲.۱.۲ هاردکد مانده بود)
+          $titleLine = ($rawNotes -split $nl) | Where-Object { $_.StartsWith($marker) } | Select-Object -First 1
+          if (-not $titleLine) { throw "release title line for $ver not found" }
+          $pi = $titleLine.IndexOf('(')
+          $pii = $titleLine.LastIndexOf(')')
+          $title = if ($pi -ge 0 -and $pii -gt $pi) {
+            "VISTORA $ver — " + $titleLine.Substring($pi + 1, $pii - $pi - 1)
+          } else { "VISTORA $ver" }
           gh release create "$env:TAG" "$setup" "$sums" `
-            --title "VISTORA $env:APPVER — معماری متمرکز: تنظیمات اشتراکی تم بر اساس اندازهٔ خروجی و همگام‌سازی خودکار" `
+            --title "$title" `
             --notes "$body" --target develop/professional-foundation
           if ($LASTEXITCODE -ne 0) { throw 'gh release create failed' }
           $assets = gh release view "$env:TAG" --json assets --jq '.assets[].name'
