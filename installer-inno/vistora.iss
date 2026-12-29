@@ -287,7 +287,7 @@ begin
     while (k >= 2) and (Ch(Result, k) <> '\') do
       k := k - 1;
     if (k < 2) or (Ch(Result, k) <> '\') then break; { بالاتر از ریشه — همین بس }
-    Delete(Result, k, i - k + 3);
+    Result := Copy(Result, 1, k - 1) + Copy(Result, i + 3, Length(Result));
   end;
 end;
 
@@ -342,10 +342,10 @@ begin
   Result := AddBackslash(root) + 'Data';
 end;
 
-{ AppDataRoot — مسیر Data همین نصب ({app}):
-  ۱) مارکر نصب‌شده (همان مرجع موتور)؛
-  ۲) در نبودش، حالت نصب تصمیم می‌دهد: همه-کاربران → ProgramData،
-     per-user → کنار برنامه (چیدمان ۲.x/۳.۰). }
+// AppDataRoot — مسیر Data همین نصب ({app}):
+//   ۱) مارکر نصب‌شده (همان مرجع موتور)؛
+//   ۲) در نبودش، حالت نصب تصمیم می‌دهد: همه-کاربران → ProgramData،
+//      per-user → کنار برنامه (چیدمان ۲.x/۳.۰).
 function AppDataRoot(): String;
 var
   exeDir, dd, pfLower, appLower: String;
@@ -371,7 +371,7 @@ begin
     Result := ExpandConstant('{app}\Data');
 end;
 
-{ GetDataRoot — پاسخ {code:GetDataRoot} در میان‌برها و [Run] }
+// GetDataRoot — پاسخ {code:GetDataRoot} در میان‌برها و [Run]
 function GetDataRoot(Param: String): String;
 begin
   Result := AppDataRoot();
