@@ -230,6 +230,27 @@ begin
   if LogLines <> nil then LogLines.Add(msg);
 end;
 
+{ ReadFileText — خواندن فایل متنی به رشتهٔ اسکریپت. در Inno 6.2+ امضای
+  LoadStringFromFile به var AnsiString تغییر کرده و متغیر String معمولی
+  «Type mismatch» می‌دهد؛ همین کمکیِ یک‌خطی مشکل را برای همیشه حل می‌کند. }
+function ReadFileText(const path: String): String;
+var
+  a: AnsiString;
+begin
+  Result := '';
+  if LoadStringFromFile(path, a) then Result := a;
+end;
+
+{ WriteFileText — نوشتن رشتهٔ اسکریپت در فایل متنی (تبدیل صریح به AnsiString؛
+  در Inno جدید SaveStringToFile هم AnsiString گرفته و تغییر ضمنی تضمین نیست) }
+function WriteFileText(const path: String; const text: String): Boolean;
+var
+  a: AnsiString;
+begin
+  a := text;
+  Result := SaveStringToFile(path, a, False);
+end;
+
 { PosFrom — Pos با نقطهٔ شروع (پاسکالِ Inno PosEx ندارد) }
 function PosFrom(sub, s: String; fromPos: Integer): Integer;
 var
@@ -279,7 +300,8 @@ var
   p, i: Integer;
 begin
   Result := '';
-  if not LoadStringFromFile(AddBackslash(exeDir) + 'install.marker', b) then Exit;
+  b := ReadFileText(AddBackslash(exeDir) + 'install.marker');
+  if b = '' then Exit;
   p := Pos('"dataDir"', b);
   if p = 0 then Exit;
   p := PosFrom('"', b, p + 9);
@@ -366,7 +388,7 @@ begin
   body := dataRoot;
   StringChangeEx(body, '\', '/', True);
   body := '{' + #13#10 + '  "schema": 1,' + #13#10 + '  "dataDir": "' + body + '"' + #13#10 + '}';
-  if SaveStringToFile(AddBackslash(exeDir) + 'install.marker', body, False) then
+  if WriteFileText(AddBackslash(exeDir) + 'install.marker', body) then
     LogStep('مارکر نصب روی مسیر دادهٔ مطلق تنظیم شد: ' + dataRoot)
   else
     LogStep('هشدار: بازنویسی install.marker ناموفق بود');
@@ -382,7 +404,7 @@ begin
   if (InstallKind = 'fresh') or (PrevVistoraRoot <> '') then
     WriteMarkerDataDir(ExpandConstant('{commonappdata}\VISTORA'))
   else if PrevMarkerBody <> '' then begin
-    if SaveStringToFile(ExpandConstant('{app}\VISTORA\install.marker'), PrevMarkerBody, False) then
+    if WriteFileText(ExpandConstant('{app}\VISTORA\install.marker'), PrevMarkerBody) then
       LogStep('مارکر نصب قبلی در ارتقای هم‌مسیر حفظ شد')
     else
       LogStep('هشدار: بازگردانی مارکر قبلی ناموفق بود');
@@ -415,7 +437,8 @@ var
   p, i, v: Integer;
 begin
   Result := 0;
-  if not LoadStringFromFile(AddBackslash(dataRoot) + 'settings\server.json', b) then Exit;
+  b := ReadFileText(AddBackslash(dataRoot) + 'settings\server.json');
+  if b = '' then Exit;
   p := Pos('"port"', b);
   if p = 0 then Exit;
   p := PosFrom(':', b, p);
@@ -1408,7 +1431,7 @@ begin
     حالت همه-کاربران باید همان مارکر مطلق قبلی بازگردانده شود }
   PrevMarkerBody := '';
   if FileExists(ExpandConstant('{app}\VISTORA\install.marker')) then
-    LoadStringFromFile(ExpandConstant('{app}\VISTORA\install.marker'), PrevMarkerBody);
+    PrevMarkerBody := ReadFileText(ExpandConstant('{app}\VISTORA\install.marker'));
 
   { ---------- الحاقیه B: توقف ایمنِ همهٔ پردازش‌های این نصب ---------- }
   DetectServiceState();
@@ -1771,11 +1794,10 @@ begin
     پورت فعلی از تنظیمات خوانده می‌شود. }
   if not FileExists(AddBackslash(appData) + 'settings\server.json') then begin
     if ForceDirectories(AddBackslash(appData) + 'settings') then begin
-      if SaveStringToFile(AddBackslash(appData) + 'settings\server.json',
+      if WriteFileText(AddBackslash(appData) + 'settings\server.json',
         '{' + #13#10 + '  "enabled": false,' + #13#10 + '  "listen": "127.0.0.1",' + #13#10 +
         '  "port": ' + IntToStr(SetupPort) + ',' + #13#10 +
-        '  "sessionIdleMinutes": 240,' + #13#10 + '  "sessionMaxHours": 168' + #13#10 + '}',
-        False) then
+        '  "sessionIdleMinutes": 240,' + #13#10 + '  "sessionMaxHours": 168' + #13#10 + '}') then
         LogStep('تنظیم اولیهٔ سرور با پورت ' + IntToStr(SetupPort) + ' نوشته شد')
       else
         LogStep('هشدار: نوشتن تنظیم اولیهٔ پورت ناموفق (پیش‌فرض 47700 استفاده می‌شود)');
