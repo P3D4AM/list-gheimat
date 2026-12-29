@@ -741,7 +741,8 @@ jobs:
           if (($acl | Out-String) -notmatch 'Users:\(OI\)\(CI\)\(M\)') { throw "I.7: Users modify ACL missing: $acl" }
           Write-Host 'PASS I.7 ProgramData writable by Users'
           # I.8: پاک‌سازی — حذف سرویس با EXE نصب‌شده (RunAs) و سپس حذف
-          $r = Start-Process -FilePath $app -ArgumentList '--service-op','remove','--data','"C:\ProgramData\VISTORA"','--service-exe','"' + $app + '"' -Verb RunAs -WindowStyle Hidden -Wait -PassThru
+          $removeArgs = @('--service-op','remove','--data','"C:\ProgramData\VISTORA"','--service-exe',('"' + $app + '"'))
+          $r = Start-Process -FilePath $app -ArgumentList $removeArgs -Verb RunAs -WindowStyle Hidden -Wait -PassThru
           if ($r.ExitCode -ne 0) { throw "I.8: service remove exited $($r.ExitCode)" }
           $gone = $false
           foreach ($i in 1..60) {
