@@ -241,8 +241,7 @@ var LG_ADMIN = (function () {
 
   function modeLabel(m) {
     if (m === 'service') return 'سرویس ویندوز';
-    if (m === 'server-gui') return 'سرور گرافیکی';
-    return 'سرور';
+    return 'سرور کنسولی';
   }
 
   function srvCell(label, val) {

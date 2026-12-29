@@ -175,7 +175,9 @@ func TestSetupNetworkApplyValidation(t *testing.T) {
 /* اشغال پورت واقعی: پورتِ بسته توسط listener موقت → 409 */
 func TestSetupNetworkPortOccupied(t *testing.T) {
         _, srv := setupSrv(t)
-        ln, err := net.Listen("tcp", "127.0.0.1:0")
+        /* روی ویندوز، bind روی 0.0.0.0 با شنود 127.0.0.1 هم‌زمان ممکن است؛
+           برای هم‌ارزی بین‌پلتفرمی، listener تست هم روی 0.0.0.0 می‌بندد. */
+        ln, err := net.Listen("tcp", "0.0.0.0:0")
         if err != nil {
                 t.Skip("نتوانستیم پورت آزاد بگیریم برای تست اشغال")
         }

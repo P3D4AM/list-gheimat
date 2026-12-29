@@ -616,6 +616,8 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: engine/go.mod
+      - name: Install Pillow (UI build)
+        run: pip install Pillow
       - name: Build embedded UI + engine
         shell: bash
         run: |

@@ -1472,7 +1472,7 @@ begin
   { (۳.۰ Server-Only) نصب Windows Service از خود نصاب — یک UAC، سپس شروع سرویس.
     لغو UAC = نصب برنامه کامل می‌ماند؛ سرویس بعداً از Wizard گام «راه‌اندازی»
     یا پنل مدیریت قابل نصب است (رفع بده‌بستان، نه شکست نصب). }
-  if WizardIsTaskChecked('installservice') and (not ServiceExistsAny()) then begin
+  if WizardIsTaskSelected('installservice') and (not ServiceExistsAny()) then begin
     r := RunElevatedServiceOp('install', appData, '');
     if r = '' then begin
       LogStep('سرویس VISTORA نصب شد [SVC-INSTALL]');
@@ -1487,12 +1487,12 @@ begin
     else
       LogStep('هشدار: نصب سرویس ناموفق: ' + r + ' [SVC-INSTALL-FAILED]');
   end
-  else if WizardIsTaskChecked('installservice') then
+  else if WizardIsTaskSelected('installservice') then
     LogStep('سرویس از قبل موجود بود — نصب مجدد نشد [SVC-EXISTS]');
 
   { (۳.۰) قاعدهٔ فایروال پورت پیش‌فرض ۴۷۷۰۰ (شبکهٔ خصوصی) — Wizard در صورت
     تغییر پورت، قاعدهٔ نهایی را می‌سازد؛ این کار فقط شروع امن است. }
-  if WizardIsTaskChecked('firewallrule') then begin
+  if WizardIsTaskSelected('firewallrule') then begin
     r := RunElevatedFirewallOp('add', 47700);
     if r = '' then
       LogStep('قاعدهٔ فایروال پورت 47700 ساخته شد [FW-ADD]')
