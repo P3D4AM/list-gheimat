@@ -8,7 +8,7 @@
 
 ## نصب
 
-1. `VISTORA-Setup-win64-v3.0.0.exe` را روی **رایانهٔ سرور** اجرا کنید.
+1. `VISTORA-Setup-win64-v3.0.1.exe` را روی **رایانهٔ سرور** اجرا کنید.
 2. مسیر نصب را انتخاب کنید (پیش‌فرض `%LOCALAPPDATA%\VISTORA`).
 3. تسک‌ها (پیش‌فرض روشن):
    - میان‌بر دسکتاپ و منوی استارت (بازکردن ویستورا در مرورگر)
@@ -27,7 +27,7 @@
 ## نصب Silent (اتوماسیون)
 
 ```
-VISTORA-Setup-win64-v3.0.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+VISTORA-Setup-win64-v3.0.1.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
 ```
 - بدون تسک سرویس: `... /TASKS=desktopicon,startmenuicon`
 - فقط سرویس: `... /TASKS=installservice`

@@ -181,6 +181,10 @@ var
   // (2.1.1 الحاقیه B) چرخهٔ حیات سرویس
   SvcOurs: Boolean;          // سرویس VISTORAِ همین نصب وجود دارد
   SvcWasRunning: Boolean;    // قبل از نصب فعال بود؟
+  // (۳.۰.۱) نصب ۳.۰.۰ ImagePath سرویس را به Helper موقت ({tmp}) اشاره داده بود؛
+  // این سرویس مال همین نصب است (–data یکی است) ولی EXE بیرون از ریشهٔ نصب است
+  // و Helperهای توقف/راه‌اندازی مالکیت را رد می‌کنند → باید بازثبت شود.
+  SvcBrokenPath: Boolean;
   // (2.1.2 PHASE 1) وضعیت سرویس + UAC
   SvcStartTypeSaved: String;   // نوع شروع سرویس پیش از نصب — هرگز تغییر نمی‌کنیم؛ فقط ثبت
   SvcStopUacCancelled: Boolean; // کاربر پنجرهٔ UACِ توقف سرویس را لغو کرد
@@ -512,9 +516,14 @@ var
 begin
   Result := '';
   { EXE Helper: در نصاب، پیلود نسخهٔ جدید در پوشهٔ موقت؛ در
-    حذف‌کننده، EXE نصب‌شده (استخراج موقت در حالت حذف معنا ندارد) }
+    حذف‌کننده، EXE نصب‌شده (استخراج موقت در حالت حذف معنا ندارد).
+    (۳.۰.۱) برای «نصب سرویس» که پس از کپی فایل‌ها اجرا می‌شود، Helper همان
+    EXE نصب‌شده است: مسیر پایدار برای ImagePath سرویس و پنجرهٔ UAC. }
   if SvcHelperExeOverride <> '' then
     exe := SvcHelperExeOverride
+  else if (action = 'install') and
+          FileExists(ExpandConstant('{app}\VISTORA\VISTORA.exe')) then
+    exe := ExpandConstant('{app}\VISTORA\VISTORA.exe')
   else begin
     exe := ExpandConstant('{tmp}\VISTORA.exe');
     try
@@ -945,6 +954,7 @@ var
 begin
   SvcOurs := False;
   SvcWasRunning := False;
+  SvcBrokenPath := False;
   img := '';
   if not RegQueryStringValue(HKLM, SvcRegKey, 'ImagePath', img) then
     Exit; // سرویس نصب نیست
@@ -953,8 +963,18 @@ begin
   LogStep('سرویس VISTORA در رجیستری یافت شد: ' + img);
   if Pos(Lowercase(RemoveBackslash(loc)) + '\', Lowercase(img) + '\') > 0 then
     SvcOurs := True
-  else
-    LogStep('سرویس VISTORA به این نصب تعلق ندارد (ImagePath بیرون از مسیر نصب) — دست نمی‌خورد');
+  else begin
+    { (۳.۰.۱) نصب ۳.۰.۰ ImagePath را به Helper موقت ({tmp}\VISTORA.exe) ثبت
+      کرده بود. اگر --data سرویس با Data همین نصب یکی است، سرویس قطعاً مال
+      همین نصب است — فقط مسیر EXE اشتباه است و باید بازثبت شود. }
+    if Pos(Lowercase('--data "' + RemoveBackslash(ExpandConstant('{app}\Data')) + '"'),
+           Lowercase(img)) > 0 then begin
+      SvcOurs := True;
+      SvcBrokenPath := True;
+      LogStep('سرویس VISTORA با ImagePath موقت (نصب ۳.۰.۰) — متعلق به همین نصب؛ بازثبت می‌شود [SVC-BROKEN-PATH]');
+    end else
+      LogStep('سرویس VISTORA به این نصب تعلق ندارد (ImagePath بیرون از مسیر نصب) — دست نمی‌خورد');
+  end;
   if not SvcOurs then Exit;
   SvcWasRunning := ServiceStateIs('RUNNING') or ServiceStateIs('STOP_PENDING');
   if SvcWasRunning then LogStep('سرویس: WasRunning=1') else LogStep('سرویس: WasRunning=0');
@@ -1094,7 +1114,7 @@ end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
-  appData, legacyData, prevData, exe: String;
+  appData, legacyData, prevData, exe, r: String;
 begin
   Result := '';
   appData := AppDataRoot();
@@ -1145,6 +1165,24 @@ begin
     ثبت‌شده است؛ پس از PRECHECK تمام گذارها اتمیک نوشته می‌شوند) }
   if InstallKind <> 'fresh' then
     UpgradeStateWrite('PRECHECK');
+  { (۳.۰.۱) سرویسِ با ImagePath موقت (نصب ۳.۰.۰) را پیش از توقف بازثبت کن:
+    Helperهای توقف/راه‌اندازی مالکیت را از مسیر EXE می‌سنجند و با مسیر
+    موقت رد می‌کردند؛ پس از بازثبت، مسیر EXE داخل ریشهٔ نصب و پایدار است. }
+  if SvcBrokenPath then begin
+    LogStep('بازثبت سرویس VISTORA از مسیر موقت به مسیر نصب [SVC-REPAIR-START]');
+    r := RunElevatedServiceOp('repair', appData, '');
+    if r = '' then begin
+      SvcBrokenPath := False;
+      LogStep('سرویس به مسیر پایدار بازثبت شد [SVC-REPAIRED]');
+    end else begin
+      Result := 'بازثبت سرویس VISTORA (مسیر موقت نصب ۳.۰.۰) ناموفق بود.' + #13#10 +
+        'هیچ فایلی تغییر نکرده است. دوباره تلاش کنید و پنجرهٔ تأیید مدیر را بپذیرید.' + #13#10 +
+        'جزئیات: ' + r;
+      LogStep('خطا: بازثبت سرویس ناموفق: ' + r + ' [SVC-REPAIR-FAILED]');
+      UpgradeAbortAndRestore();
+      Exit;
+    end;
+  end;
   if SvcOurs and SvcWasRunning then begin
     if not StopServiceGracefully(AppDataRoot()) then begin
       if ServiceStateIs('STOPPED') then

@@ -37,8 +37,8 @@ import (
 )
 
 const (
-        EngineVersion = "3.0.0"
-        AppVersion    = "3.0.0"
+        EngineVersion = "3.0.1"
+        AppVersion    = "3.0.1"
         APIVersion    = 1
         LockName      = "engine.lock"
         // نام برنامه در کلید Run قدیمی (۲.x) — در ۳.۰ سرویس ویندوز جایگزین آن است؛
@@ -274,10 +274,28 @@ func main() {
         if *openUiFlg {
                 url, err := serverUIURL(root)
                 if err != nil {
-                        fmt.Fprintln(os.Stderr, "تعیین نشانی سرور ناموفق:", err)
-                        os.Exit(1)
+                        fatalStartup(fmt.Errorf("تعیین نشانی سرور: %w", err))
                 }
                 fmt.Println(url)
+                /* (۳.۰.۱) انتظار برای آماده‌شدن سرور + راه‌اندازی جایگزین:
+                   میان‌بر/نصاب ممکن است بلافاصله پس از Start سرویس اجرا شود؛
+                   بدون این انتظار مرورگر صفحهٔ «اتصال برقرار نشد» را نشان می‌دهد.
+                   اگر سرویس نصب نشده باشد (مثلاً UAC لغو شده)، نمونهٔ کاربری
+                   جایگزین بالا می‌آید تا محصول بدون سرویس هم اجرا شود. */
+                if !waitServerHealthy(url, 20*time.Second) {
+                        app.Logf("--open-ui: سرور پاسخ نداد — راه‌اندازی نمونهٔ کاربری جایگزین")
+                        if serr := startFallbackServer(root); serr != nil {
+                                app.Logf("--open-ui: راه‌اندازی جایگزین ناموفق: %v", serr)
+                        } else if !waitServerHealthy(url, 30*time.Second) {
+                                app.Logf("--open-ui: نمونهٔ جایگزین هم پاسخ نداد")
+                        }
+                }
+                if !serverHealthy(url) {
+                        msg := openUIFailureMessage(root)
+                        showStartupMessage("VISTORA — اجرا نشد", msg)
+                        writeStartupError(root, msg)
+                        os.Exit(3)
+                }
                 openBrowser(url, app.logg)
                 return
         }
@@ -572,6 +590,78 @@ func openBrowser(url string, lg *log.Logger) {
                 }
                 fmt.Fprintln(os.Stderr, "نشانی را در مرورگر باز کنید:", url)
         }
+}
+
+/* ---------- (۳.۰.۱) راه‌اندازی مطمئن برای --open-ui ---------- */
+
+/* serverHealthy — آیا سرور روی این نشانی پاسخ سلامت می‌دهد؟ */
+func serverHealthy(url string) bool {
+        client := &http.Client{Timeout: 1500 * time.Millisecond}
+        resp, err := client.Get(strings.TrimRight(url, "/") + "/api/health")
+        if err != nil {
+                return false
+        }
+        defer resp.Body.Close()
+        return resp.StatusCode == http.StatusOK
+}
+
+/* waitServerHealthy — تا مهلت برای آماده‌شدن Listener صبر می‌کند.
+   سرویس ویندوز پس از Start چند لحظه لازم دارد؛ مرورگر باید بعد از آن باز شود. */
+func waitServerHealthy(url string, timeout time.Duration) bool {
+        deadline := time.Now().Add(timeout)
+        for time.Now().Before(deadline) {
+                if serverHealthy(url) {
+                        return true
+                }
+                time.Sleep(300 * time.Millisecond)
+        }
+        return serverHealthy(url)
+}
+
+/* startFallbackServer — وقتی سرویس ویندوز نصب/اجرا نیست، یک نمونهٔ کاربری
+   (همان باینری با --server) مستقل از والد بالا می‌آید. این نمونه با خروج
+   کاربر جمع می‌شود؛ شکل استاندارد و دائمی همچنان Windows Service است. */
+func startFallbackServer(root string) error {
+        exe, err := os.Executable()
+        if err != nil {
+                return err
+        }
+        return spawnDetachedProcess(exe, "--server", "--data", root)
+}
+
+/* readRecentStartupError — آخرین خطای راه‌اندازی (اگر تازه باشد) برای پیام کاربر */
+func readRecentStartupError(root string) string {
+        paths := []string{filepath.Join(root, "STARTUP-ERROR.txt")}
+        if exe, err := os.Executable(); err == nil {
+                paths = append(paths, filepath.Join(filepath.Dir(exe), "STARTUP-ERROR.txt"))
+        }
+        for _, p := range paths {
+                st, err := os.Stat(p)
+                if err != nil || time.Since(st.ModTime()) > 10*time.Minute {
+                        continue
+                }
+                b, err := os.ReadFile(p)
+                if err == nil && len(strings.TrimSpace(string(b))) > 0 {
+                        return string(b)
+                }
+        }
+        return ""
+}
+
+/* openUIFailureMessage — پیام فارسی روشن برای حالتی که neither سرویس neither
+   نمونهٔ جایگزین پاسخ نداد (بیلد windowsgui کنسول ندارد → MessageBox). */
+func openUIFailureMessage(root string) string {
+        detail := readRecentStartupError(root)
+        if detail == "" {
+                detail = "سرور روی نشانی مورد انتظار پاسخ نداد (اتصال برقرار نشد)."
+        }
+        return "ویستورا اجرا نشد.\n\n" +
+                "سرور ویستورا در حال اجرا نیست و راه‌اندازی خودکار آن هم ممکن نشد.\n\n" +
+                "راه‌حل:\n" +
+                "۱) نصاب VISTORA را با راست‌کلیک و «Run as administrator» دوباره اجرا کنید.\n" +
+                "۲) در صفحهٔ گزینه‌ها، «نصب Windows Service» را روشن بگذارید.\n\n" +
+                "اگر سرویس نصب شده است، از services.msc سرویس «VISTORA Server» را اجرا کنید.\n\n" +
+                "جزئیات فنی:\n" + detail
 }
 
 /* خطای راه‌اندازی: هم در لاگ/کنسول و هم به‌صورت فایل قابل‌خواندن کنار فایل اجرایی */

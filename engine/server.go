@@ -42,6 +42,11 @@ func (a *App) buildServerHandler() http.Handler {
         mux.HandleFunc("/api/auth/sessions", a.handleAuthSessions)
         mux.HandleFunc("/api/auth/logout-all", a.handleAuthLogoutAll)
         mux.HandleFunc("/api/setup", a.handleSetupCreate)
+        /* خاموشی تمیز از بیرون (--exit / نصاب): این مسیر عمداً عمومی است و
+           خودش توکن فایل قفل را می‌سنجد؛ اگر زیر authz می‌بود، فراخوانی
+           --exit (بدون نشست مرورگر) هرگز ممکن نبود و توقف موتور standalone
+           شکست می‌خورد. توکن هرگز به UI سرو نمی‌شود. */
+        mux.HandleFunc("/api/shutdown", a.handleShutdown)
 
         /* محافظت‌شده — همهٔ داده‌ها و مدیریت (بخش ۸.۱) */
         authed := http.NewServeMux()
@@ -54,7 +59,6 @@ func (a *App) buildServerHandler() http.Handler {
         authed.HandleFunc("/api/restore", a.permGate("backup.restore", a.handleRestore))
         authed.HandleFunc("/api/files/orphans", a.permGate("products.view", a.handleOrphans))
         authed.HandleFunc("/api/files/prune", a.permGate("products.images", a.handlePrune))
-        authed.HandleFunc("/api/shutdown", a.handleShutdown)
         authed.HandleFunc("/files/", a.handleServeFile)
         /* پنل مدیریت (بخش ۶) — تغییردهنده‌ها زیر Maintenance Lock (مأموریت ۷.۵) */
         authed.HandleFunc("/api/admin/users", a.adminMutationGate(a.handleAdminUsers))
