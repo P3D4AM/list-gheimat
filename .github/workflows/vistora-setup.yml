@@ -657,7 +657,14 @@ jobs:
           # H.4: پاک‌سازی — حذف سرویس با helper + حذف بی‌صدا (سرویس نباید یتیم بماند)
           $vs = Join-Path $dir 'VISTORA\VISTORA.exe'
           $r = Start-Process -FilePath $vs -ArgumentList '--service-op','remove','--data',"`"$(Join-Path $dir 'Data')`"" -Wait -PassThru -NoNewWindow
-          if ($r.ExitCode -ne 0) { throw "H.4: service remove exited $($r.ExitCode)" }
+          if ($r.ExitCode -ne 0) {
+            Write-Host '--- H.4 diagnostics: sc queryex/qc ---'
+            sc.exe queryex VISTORA 2>&1 | Write-Host
+            sc.exe qc VISTORA 2>&1 | Write-Host
+            $elog = Join-Path $dir 'Data\logs\engine.log'
+            if (Test-Path $elog) { Write-Host '--- engine.log tail ---'; Get-Content $elog -Tail 60 | Write-Host }
+            throw "H.4: service remove exited $($r.ExitCode)"
+          }
           # حذف سرویس در SCM ناهمگام است: تا پایان توقف/آزادشدن همهٔ هندل‌ها طول می‌کشد
           $gone = $false
           foreach ($i in 1..60) {
