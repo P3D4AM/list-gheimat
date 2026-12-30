@@ -35,6 +35,7 @@ func (a *App) buildServerHandler() http.Handler {
         mux.HandleFunc("/login", a.handleLoginPage)   /* صفحهٔ ورود */
         mux.HandleFunc("/setup", a.handleSetupPage)   /* راه‌اندازی اولیه (توکن‌دار) */
         mux.HandleFunc("/api/health", a.handleHealth) /* بدون دادهٔ حساس */
+	mux.HandleFunc("/api/restore/status", a.handleRestoreStatus) /* شناسهٔ غیرقابل‌حدس؛ مستقل از نشست */
         mux.HandleFunc("/api/auth/login", a.handleAuthLogin)
         mux.HandleFunc("/api/auth/logout", a.handleAuthLogout)
         mux.HandleFunc("/api/auth/me", a.handleAuthMe)

@@ -1268,9 +1268,57 @@ function bindMisc() {
 }
 
 /* ---------- کارت داده‌های سرور: بکاپ کامل ZIP / بازیابی / وضعیت ---------- */
+var RESTORE_STORAGE_KEY = 'vistora.restore.id';
+function restorePhaseLabel(phase) {
+  var labels = {
+    validating: 'اعتبارسنجی فایل', preparing: 'آماده‌سازی', stopping_service: 'توقف سرویس',
+    waiting_for_shutdown: 'آزادسازی فایل‌های داده', creating_pre_restore_backup: 'ساخت پشتیبان پیش از بازیابی',
+    swapping_data: 'تعویض داده‌ها', verifying_database: 'بررسی دیتابیس', starting_service: 'راه‌اندازی سرویس',
+    waiting_for_health: 'بررسی آماده‌بودن سرور', rolling_back: 'بازگرداندن نسخهٔ قبلی'
+  };
+  return labels[phase] || 'در حال انجام';
+}
+function clearPendingRestore() {
+  try { sessionStorage.removeItem(RESTORE_STORAGE_KEY); } catch (e) { }
+}
+function pollRestoreStatus(id) {
+  if (!id) return;
+  Store.restoreStatus(id).then(function (r) {
+    if (r.state === 'completed') {
+      clearPendingRestore();
+      showOverlay('بازیابی کامل شد و سرور آماده است. همهٔ نشست‌ها باطل شده‌اند؛ به صفحهٔ ورود منتقل می‌شوید…');
+      setTimeout(function () { location.href = 'login'; }, 1800);
+      return;
+    }
+    if (r.state === 'failed' || r.state === 'recovery_required') {
+      clearPendingRestore();
+      hideOverlay();
+      var msg = 'بازیابی ناموفق — مرحله: ' + restorePhaseLabel(r.state) + '.';
+      if (r.error) msg += '\n' + r.error;
+      if (r.rollbackStatus === 'completed') msg += '\nنسخهٔ قبلی واقعاً بازگردانده و صحت‌سنجی شد.';
+      if (r.rollbackStatus === 'failed' || r.state === 'recovery_required') {
+        msg += '\nنیاز به بازیابی اضطراری است؛ هیچ نسخهٔ سالمی حذف نشده است.';
+        if (r.oldDataPath) msg += '\nنسخهٔ سالم: ' + r.oldDataPath;
+        if (r.preRestore) msg += '\nپشتیبان: ' + r.preRestore;
+      } else if (r.rollbackStatus === 'not_needed') {
+        msg += '\nداده‌ها پیش از تعویض متوقف شدند.';
+      }
+      if (r.rollbackError) msg += '\nجزئیات Rollback: ' + r.rollbackError;
+      toast(msg, 'err', 14000);
+      return;
+    }
+    showOverlay('بازیابی در حال انجام است: ' + restorePhaseLabel(r.state) + '…\nسرور موقتاً در دسترس نیست؛ این پنجره وضعیت را دنبال می‌کند.');
+    setTimeout(function () { pollRestoreStatus(id); }, 1600);
+  }).catch(function () {
+    showOverlay('سرور در حال توقف/راه‌اندازی مجدد است؛ اتصال و وضعیت بازیابی دوباره بررسی می‌شود…');
+    setTimeout(function () { pollRestoreStatus(id); }, 2500);
+  });
+}
+
 function bindPortableCard() {
   var zb = $('zipBackup'), zr = $('zipRestoreBtn'), zf = $('zipRestoreFile'), lw = $('legacyWipe');
   if (!zb) return;
+  try { var pendingRestore = sessionStorage.getItem(RESTORE_STORAGE_KEY); if (pendingRestore) pollRestoreStatus(pendingRestore); } catch (e) { }
   zb.addEventListener('click', async function () {
     if (!state.products.length) { toast('ابتدا حداقل یک محصول اضافه کنید.', 'err'); return; }
     showOverlay('در حال ساخت پشتیبان کامل…');
@@ -1295,12 +1343,13 @@ function bindPortableCard() {
         showOverlay('در حال اعتبارسنجی و بازیابی…');
         try {
           var r = await Store.restoreZip(f);
-          state = await loadState();
-          renderAll();
-          toast('بازیابی کامل شد: ' + U.faDigits(r.products) + ' محصول و ' + U.faDigits(r.images) + ' عکس — نسخهٔ قبل در Data/backups هست', 'ok', 7000);
-          refreshDataStatus();
+          if (!r.restoreId) throw new Error('شناسهٔ عملیات بازیابی دریافت نشد');
+          try { sessionStorage.setItem(RESTORE_STORAGE_KEY, r.restoreId); } catch (e) { }
+          showOverlay('بازیابی در حال انجام است؛ سرور موقتاً متوقف می‌شود…');
+          pollRestoreStatus(r.restoreId);
+          return;
         } catch (e) {
-          toast('بازیابی ناموفق: ' + (e && e.message ? e.message : 'خطا') + ' — اطلاعات فعلی دست‌نخورده است.', 'err', 8000);
+          toast('بازیابی ناموفق: ' + (e && e.message ? e.message : 'خطا'), 'err', 8000);
         }
         hideOverlay();
       });

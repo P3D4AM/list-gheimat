@@ -752,7 +752,7 @@ func TestBackupRestoreRoundTrip(t *testing.T) {
                 t.Fatal("عکس‌ها بعد از بازیابی گم شدند")
         }
         /* pre-restore ساخته شده؟ */
-        if !strings.HasPrefix(res.PreRestore, "listgheimat-backup-") {
+        if !strings.HasPrefix(res.PreRestore, "pre-restore-") {
                 t.Fatalf("پشتیبان پیش از بازیابی ثبت نشد: %q", res.PreRestore)
         }
 }
@@ -1525,25 +1525,40 @@ func TestRestoreRollbackOnPartialCopy(t *testing.T) {
         zipBytes, _ := os.ReadFile(filepath.Join(root, "backups", name))
 
         before, _ := s.LoadState()
+	plan, err := prepareRestore(root, zipBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer plan.cleanup()
+	if err := os.Chmod(filepath.Join(plan.stage, "images"), 0o000); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(filepath.Join(plan.stage, "images"), 0o755)
+
 
         /* تزریق شکست وسط کپی: اجازهٔ خواندن دایرکتوری استیج‌شدهٔ images را
            می‌بندیم — copyTree در وسط کار (پس از جابه‌جایی database) شکست می‌خورد
            و commit باید «کل» درخت قبلی را واقعاً برگرداند (مأموریت ۷.۳). */
-        plan, err := prepareRestore(root, zipBytes)
-        if err != nil {
-                t.Fatal(err)
-        }
-        defer plan.cleanup()
-        if err := os.Chmod(filepath.Join(plan.stage, "images"), 0o000); err != nil {
-                t.Fatal(err)
-        }
-        defer os.Chmod(filepath.Join(plan.stage, "images"), 0o755)
-        _, cerr := plan.commit(false)
-        if cerr == nil {
-                t.Fatal("باید شکست بخورد")
-        }
-
-        /* وضعیت قبلی باید کامل برقرار باشد */
+		if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	guard, err := acquireDataGuard(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	j := newRestoreJournal(root, newID(), "cli", hashBytes(zipBytes), "")
+	if err := writeRestoreJournal(root, j); err != nil {
+		t.Fatal(err)
+	}
+	_, cerr := commitRestoreJournal(root, j, plan, false)
+	releaseDataGuard(guard)
+	if cerr == nil {
+		t.Fatal("باید شکست بخورد")
+	}
+	if j.RollbackStatus != restoreRollbackCompleted || j.State != restoreStateFailed {
+		t.Fatalf("Rollback باید واقعا و صادقانه ثبت شود: state=%s rollback=%s err=%v", j.State, j.RollbackStatus, cerr)
+	}
+/* وضعیت قبلی باید کامل برقرار باشد */
         after, aerr := openStore(root, testLogger)
         if aerr != nil {
                 t.Fatalf("بعد از rollback دیتابیس باز نمی‌شود: %v", aerr)
@@ -1563,10 +1578,7 @@ func TestRestoreRollbackOnPartialCopy(t *testing.T) {
                 }
         }
         after.Close()
-        /* پوشهٔ قدیمی نباید جا مانده باشد */
-        if _, derr := os.Stat(filepath.Join(root, ".restore-old")); !os.IsNotExist(derr) {
-                t.Fatal("oldDir پس از rollback پاک نشده است")
-        }
+
 }
 
 /* rollbackTrees واحد: مقصدِ نیم‌کاره نباید بازگشت را بشکند (باگ v1.6.0-rc.1) */
@@ -1585,7 +1597,7 @@ func TestRestoreRollbackTreesUnit(t *testing.T) {
                 t.Fatal(err)
         }
         p := &restorePlan{root: root}
-        p.rollbackTrees([]movedTree{{name: "images", existed: true}}, oldDir, root)
+        p.rollbackTrees([]movedTree{{Name: "images", Existed: true}}, oldDir, root)
         data, err := os.ReadFile(filepath.Join(root, "images", "old", "keep.png"))
         if err != nil || string(data) != "old" {
                 t.Fatalf("بازگشت درخت با مقصد موجود شکست خورد: %v", err)
@@ -1595,7 +1607,7 @@ func TestRestoreRollbackTreesUnit(t *testing.T) {
         }
         /* درختی که از اول نبود → در rollback فقط حذف می‌شود */
         os.MkdirAll(filepath.Join(root, "templates", "fresh"), 0o755)
-        p.rollbackTrees([]movedTree{{name: "templates", existed: false}}, oldDir, root)
+        p.rollbackTrees([]movedTree{{Name: "templates", Existed: false}}, oldDir, root)
         if _, serr := os.Stat(filepath.Join(root, "templates")); !os.IsNotExist(serr) {
                 t.Fatal("درخت غیرموجودِ پیشین باید حذف شود نه بازگشت داده")
         }

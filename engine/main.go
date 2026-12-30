@@ -38,8 +38,8 @@ import (
 )
 
 const (
-        EngineVersion = "3.1.2"
-        AppVersion    = "3.1.2"
+        EngineVersion = "3.1.4"
+        AppVersion    = "3.1.4"
         APIVersion    = 1
         LockName      = "engine.lock"
         // نام برنامه در کلید Run قدیمی (۲.x) — در ۳.۰ سرویس ویندوز جایگزین آن است؛
@@ -105,7 +105,9 @@ type App struct {
         exitOnce        sync.Once // بستن امن shutdown فقط یک‌بار
 
         /* Maintenance Lock: بازیابی پشتیبان قفل انحصاری می‌گیرد */
-        maintMu sync.RWMutex
+        maintMu           sync.RWMutex
+	restoreSubmitMu   sync.Mutex
+	restoreInProgress int32
 }
 
 func (a *App) shutdownRequested() bool { return atomic.LoadInt32(&a.shutdownReqFlag) == 1 }
@@ -148,6 +150,7 @@ func main() {
                 showVer      = flag.Bool("version", false, "نمایش نسخه و خروج")
                 openUiFlg    = flag.Bool("open-ui", false, "بازکردن مرورگر روی نشانی سرور و خروج")
                 restoreFlg   = flag.String("restore", "", "بازیابی فایل ZIP به پوشهٔ Data و خروج (بدون UI)")
+			restoreWorkerFlg = flag.String("restore-worker", "", "درونی: اجرای/ازسرگیری Restore Worker با شناسهٔ Journal")
                 importFlg    = flag.String("import-data", "", "درون‌ریزی امنِ پوشهٔ Data از نصب قبلی به Data خالی همین برنامه و خروج")
                 purgeFlg     = flag.Bool("purge-data", false, "همراه --exit: حذف کامل پوشهٔ Data پس از خاموشی (خطرناک — همراه با هشدار در لاگ)")
                 exitFlg      = flag.Bool("exit", false, "خاموشی تمیز نمونهٔ در حال اجرا (سرور کنسولی)")
@@ -187,7 +190,26 @@ func main() {
         if err != nil {
                 fatalStartup(err)
         }
-        if err := ensureDataDirs(root); err != nil {
+		if *restoreWorkerFlg != "" {
+		if !validRestoreID(strings.TrimSpace(*restoreWorkerFlg)) {
+			fmt.Fprintln(os.Stderr, "شناسهٔ Restore Worker نامعتبر است")
+			os.Exit(2)
+		}
+		workerApp := &App{Root: root}
+		if err := os.MkdirAll(filepath.Join(root, "logs"), 0o755); err != nil {
+			fmt.Fprintln(os.Stderr, "ساخت پوشهٔ لاگ Worker ناموفق:", err)
+			os.Exit(1)
+		}
+		if err := workerApp.setupLog(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		os.Exit(runRestoreWorker(root, strings.TrimSpace(*restoreWorkerFlg), workerApp.logg))
+	}
+	if guardInterruptedRestoreAtStartup(root) {
+		os.Exit(3)
+	}
+if err := ensureDataDirs(root); err != nil {
                 fatalStartup(fmt.Errorf("ساخت پوشه‌های Data ناموفق: %w\n(پوشهٔ داده‌ها باید قابل‌نوشتن باشد)", err))
         }
 

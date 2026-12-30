@@ -279,6 +279,13 @@ func (s *Store) countActiveSuperAdmins() (int, error) {
 
 /* ---------- Audit Log (بخش ۹) ---------- */
 
+func (s *Store) auditWithError(userID, username, action, entity, entityID, ip, result, details string) error {
+	_, err := s.db.Exec(`INSERT INTO audit_logs(user_id,username,action,entity,entity_id,at,ip,result,details)
+		VALUES(?,?,?,?,?,?,?,?,?)`, userID, username, action, entity, entityID,
+		time.Now().UTC().Format(time.RFC3339), ip, result, details)
+	return err
+}
+
 func (s *Store) audit(userID, username, action, entity, entityID, ip, result, details string) {
         _, _ = s.db.Exec(`INSERT INTO audit_logs(user_id,username,action,entity,entity_id,at,ip,result,details)
                 VALUES(?,?,?,?,?,?,?,?,?)`,

@@ -125,6 +125,10 @@ var LGStore = (function (g) {
     return fetch('api/restore', { method: 'POST', body: file })
       .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status); return j; }); });
   };
+  st.restoreStatus = function (id) {
+    return fetch('api/restore/status?id=' + encodeURIComponent(id))
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status); return j; }); });
+  };
   /* بکاپ JSON کامل (عکس‌های درون‌سازی‌شده) — سرور می‌سازد */
   st.exportStateJson = function () {
     return fetch('api/export/json').then(function (r) {

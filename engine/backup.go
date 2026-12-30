@@ -34,6 +34,7 @@ import (
         "path/filepath"
         "sort"
         "strings"
+        "sync/atomic"
         "time"
 )
 
@@ -310,48 +311,122 @@ RestoreBackup — اصل: «هیچ‌چیز تا موفقیت کامل اعتب�
 دیتابیس تازه باز می‌شود.
 */
 func (s *Store) RestoreBackup(zipBytes []byte) (*RestoreResult, error) {
-        plan, err := prepareRestore(s.root, zipBytes)
-        if err != nil {
-                return nil, err
-        }
-        defer plan.cleanup()
-        preName, _, preErr := s.CreateBackup()
-        if preErr != nil {
-                return nil, fmt.Errorf("ساخت پشتیبان پیش از بازیابی ناموفق (عملیات متوقف شد): %w", preErr)
-        }
-        s.Close() /* ویندوز: فایل باز قابل جابه‌جایی نیست — قبل از تعویض بسته می‌شود */
-        res, cerr := plan.commit(false)
-        if cerr == nil && res != nil {
-                /* پشتیبان پیش از بازیابی → نامش نقشش را مشخص کند */
-                _ = os.Rename(filepath.Join(s.root, "backups", preName),
-                        filepath.Join(s.root, "backups", "pre-restore-"+preName))
-                res.PreRestore = preName
-        }
-        if rerr := s.reopen(); rerr != nil {
-                /* (مأموریت ۷.۵) reopen شکست خورد → سرور نباید با وضعیت ظاهراً سالم ادامه دهد */
-                return nil, fmt.Errorf("بازگشایی دیتابیس پس از بازیابی ناموفق (سرور باید متوقف و بررسی شود): %w", rerr)
-        }
-        /* (مأموریت ۷.۲) نشست‌های بازیابی‌شده از پشتیبان همه باطل — توکن‌های قدیمی معتبر نیستند */
-        if _, err := s.db.Exec("UPDATE sessions SET revoked_at=? WHERE revoked_at IS NULL",
-                time.Now().UTC().Format(time.RFC3339)); err != nil {
-                return nil, fmt.Errorf("باطل‌کردن نشست‌ها پس از بازیابی: %w", err)
-        }
-        return res, cerr
+	id := newID()
+	plan, err := prepareRestoreStage(s.root, zipBytes, restoreStageDir(s.root, id))
+	if err != nil {
+		return nil, err
+	}
+	defer plan.cleanup()
+	preName, _, preErr := s.CreateBackup()
+	if preErr != nil {
+		return nil, fmt.Errorf("ساخت پشتیبان پیش از بازیابی ناموفق (عملیات متوقف شد): %w", preErr)
+	}
+	preRestore := "pre-restore-" + preName
+	if err := os.Rename(filepath.Join(s.root, "backups", preName), filepath.Join(s.root, "backups", preRestore)); err != nil {
+		return nil, fmt.Errorf("ثبت نام پشتیبان پیش از بازیابی: %w", err)
+	}
+	if err := validateBackupBytes(filepath.Join(s.root, "backups", preRestore)); err != nil {
+		return nil, fmt.Errorf("پشتیبان پیش از بازیابی معتبر نیست (تعویض انجام نشد): %w", err)
+	}
+	if err := s.Close(); err != nil {
+		return nil, fmt.Errorf("بستن دیتابیس پیش از تعویض: %w", err)
+	}
+	guard, err := acquireDataGuardWait(s.root, 5*time.Second)
+	if err != nil {
+		_ = s.reopen()
+		return nil, fmt.Errorf("قفل Data پیش از بازیابی: %w", err)
+	}
+	defer releaseDataGuard(guard)
+
+	j := newRestoreJournal(s.root, id, "cli", hashBytes(zipBytes), filepath.Join(s.root, "backups", preRestore))
+	if err := writeRestoreJournal(s.root, j); err != nil {
+		_ = s.reopen()
+		return nil, err
+	}
+	res, commitErr := commitRestoreJournal(s.root, j, plan, false)
+	if commitErr != nil {
+		_ = s.reopen()
+		return nil, commitErr
+	}
+	j.Result = res
+	if err := prepareRestoredDatabaseForStart(s.root, j); err != nil {
+		if rbErr := rollbackChangedData(s.root, j); rbErr != nil {
+			j.RollbackError = rbErr.Error()
+			j.RollbackStatus = restoreRollbackFailed
+			_ = setRestoreState(s.root, j, restoreStateRecoveryRequired)
+			return nil, fmt.Errorf("%v؛ Rollback ناقص: %v", err, rbErr)
+		}
+		_ = setRestoreState(s.root, j, restoreStateFailed)
+		_ = s.reopen()
+		return nil, fmt.Errorf("%v؛ نسخهٔ قبلی بازگردانده شد", err)
+	}
+	if err := s.reopen(); err != nil {
+		_ = s.Close()
+		if rbErr := rollbackChangedData(s.root, j); rbErr != nil {
+			j.RollbackError = rbErr.Error()
+			j.RollbackStatus = restoreRollbackFailed
+			_ = setRestoreState(s.root, j, restoreStateRecoveryRequired)
+			return nil, fmt.Errorf("بازگشایی دیتابیس جدید و Rollback ناموفق: %v (Rollback: %v)", err, rbErr)
+		}
+		_ = setRestoreState(s.root, j, restoreStateFailed)
+		_ = s.reopen()
+		return nil, fmt.Errorf("بازگشایی دیتابیس جدید ناموفق؛ نسخهٔ قبلی بازگردانده شد: %w", err)
+	}
+	j.HealthVerified = false /* حالت CLI سرویس ندارد؛ Verify دیتابیس انجام شده است */
+	if err := setRestoreState(s.root, j, restoreStateCompleted); err != nil {
+		return nil, err
+	}
+	res.PreRestore = preRestore
+	return res, nil
 }
 
-/*
-RestoreRescue — بازیابی نجات وقتی دیتابیس فعلی خراب/غیرقابل‌بازکردن است.
+func validateBackupBytes(path string) error {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	checkDir := filepath.Join(filepath.Dir(path), ".backup-validation")
+	if err := os.MkdirAll(checkDir, 0o700); err != nil {
+		return err
+	}
+	defer os.RemoveAll(checkDir)
+	plan, err := prepareRestoreStage(filepath.Dir(filepath.Dir(path)), b, checkDir)
+	if err != nil {
+		return err
+	}
+	_ = plan
+	return nil
+}
 
-پشتیبانِ «پیش از بازیابی» ممکن نیست (دیتابیس خراب است)؛ در عوض، درخت دادهٔ
-قبلی به backups/pre-restore-rescue-… منتقل می‌شود تا هیچ‌چیز حذف نشود.
-*/
+/* RestoreRescue — درخت قبلی حذف نمی‌شود و عملیات بدون Guard آزاد انجام نمی‌شود. */
 func RestoreRescue(root string, zipBytes []byte) (*RestoreResult, error) {
-        plan, err := prepareRestore(root, zipBytes)
-        if err != nil {
-                return nil, err
-        }
-        defer plan.cleanup()
-        return plan.commit(true)
+	guard, err := acquireDataGuardWait(root, 5*time.Second)
+	if err != nil {
+		return nil, fmt.Errorf("قفل Data برای بازیابی نجات: %w", err)
+	}
+	defer releaseDataGuard(guard)
+	id := newID()
+	plan, err := prepareRestoreStage(root, zipBytes, restoreStageDir(root, id))
+	if err != nil {
+		return nil, err
+	}
+	defer plan.cleanup()
+	j := newRestoreJournal(root, id, "cli-rescue", hashBytes(zipBytes), "")
+	if err := writeRestoreJournal(root, j); err != nil {
+		return nil, err
+	}
+	res, err := commitRestoreJournal(root, j, plan, true)
+	if err != nil {
+		return nil, err
+	}
+	j.Result = res
+	if err := prepareRestoredDatabaseForStart(root, j); err != nil {
+		return nil, err
+	}
+	if err := setRestoreState(root, j, restoreStateCompleted); err != nil {
+		return nil, err
+	}
+	return res, nil
 }
 
 /* restorePlan — نتیجهٔ مرحلهٔ اعتبارسنجی: همهٔ اعضای ZIP سالم و استیج شده‌اند. */
@@ -374,17 +449,18 @@ prepareRestore — استخراج جریانی به استیجینگ + راست�
   - سلامت دیتابیس: quick_check + foreign_key_check + جدول مهاجرت
 */
 func prepareRestore(root string, zipBytes []byte) (*restorePlan, error) {
-        zr, mf, err := parseBackupManifest(zipBytes)
-        if err != nil {
-                return nil, err
-        }
+	return prepareRestoreStage(root, zipBytes, filepath.Join(root, ".restore-staging"))
+}
 
-        stage := filepath.Join(root, ".restore-staging")
-        _ = os.RemoveAll(stage)
-        if err := os.MkdirAll(stage, 0o755); err != nil {
-                return nil, err
-        }
-        plan := &restorePlan{
+func prepareRestoreStage(root string, zipBytes []byte, stage string) (*restorePlan, error) {
+	zr, mf, err := parseBackupManifest(zipBytes)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(stage, 0o700); err != nil {
+		return nil, err
+	}
+plan := &restorePlan{
                 root: root, mf: mf, stage: stage,
                 treeFiles: map[string][]string{},
         }
@@ -393,7 +469,10 @@ func prepareRestore(root string, zipBytes []byte) (*restorePlan, error) {
         want := map[string]*ManifestFile{}
         for i := range mf.Files {
                 f := &mf.Files[i]
-                if _, dup := want[f.Path]; dup {
+				if !backupPathSafe(f.Path) || f.Size < 0 || len(f.SHA256) != 64 {
+			return nil, fmt.Errorf("مسیر/اندازه/هش نامعتبر در manifest: %s", f.Path)
+		}
+if _, dup := want[f.Path]; dup {
                         return nil, fmt.Errorf("مسیر تکراری در manifest: %s", f.Path)
                 }
                 want[f.Path] = f
@@ -530,121 +609,50 @@ commit — تعویض اتمیک درخت‌ها با Rollback واقعی (مأ�
     بازگرداندن نسخهٔ قدیمی از oldDir (وجود مقصد دیگر شکست نمی‌خورد).
   - درختی که قبلً وجود نداشت و در بازیابی ساخته شد → در Rollback حذف می‌شود.
 */
-func (p *restorePlan) commit(rescue bool) (*RestoreResult, error) {
-        root := p.root
-        oldDir := filepath.Join(root, ".restore-old")
-        _ = os.RemoveAll(oldDir)
-
-        /* گام ۱: جابه‌جایی درخت‌های فعلی به oldDir — با ثبت اینکه کدام وجود داشت */
-        var movedTrees []movedTree
-        for _, tree := range backupTrees {
-                src := filepath.Join(root, tree)
-                existed := false
-                if _, err := os.Stat(src); err == nil {
-                        existed = true
-                }
-                if existed {
-                        dst := filepath.Join(oldDir, tree)
-                        if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-                                p.rollbackTrees(movedTrees, oldDir, root)
-                                return nil, fmt.Errorf("تعویض ناموفق (وضعیت قبلی حفظ شد): %w", err)
-                        }
-                        if err := os.Rename(src, dst); err != nil {
-                                p.rollbackTrees(movedTrees, oldDir, root)
-                                return nil, fmt.Errorf("تعویض ناموفق (وضعیت قبلی حفظ شد): %w", err)
-                        }
-                }
-                movedTrees = append(movedTrees, movedTree{name: tree, existed: existed})
-        }
-
-        /* گام ۲: استیج → مقصد (کپی درخت‌ها؛ دیتابیس جابه‌جایی مستقیم) */
-        copyIn := func() error {
-                for _, tree := range backupTrees {
-                        src := filepath.Join(p.stage, tree)
-                        if _, err := os.Stat(src); err != nil {
-                                continue
-                        }
-                        dst := filepath.Join(root, tree)
-                        if err := copyTree(src, dst); err != nil {
-                                return fmt.Errorf("بازیابی %s: %w", tree, err)
-                        }
-                }
-                return nil
-        }
-        if err := copyIn(); err != nil {
-                p.rollbackTrees(movedTrees, oldDir, root)
-                return nil, fmt.Errorf("تعویض ناموفق (وضعیت قبلی حفظ شد): %w", err)
-        }
-
-        /* گام ۳: بازگشایی دیتابیس تازه + راستی‌آزمایی شمارش‌ها */
-        st2, oerr := openStore(root, nil)
-        if oerr != nil {
-                /* بازگشت کامل وضعیت قبلی (مأموریت ۷.۳) */
-                p.rollbackTrees(movedTrees, oldDir, root)
-                if rescue {
-                        return nil, fmt.Errorf("دیتابیس بازیابی‌شده باز نمی‌شود؛ درخت قبلی برگردانده شد: %v", oerr)
-                }
-                return nil, fmt.Errorf("دیتابیس بازیابی‌شده باز نمی‌شود؛ وضعیت قبلی برگردانده شد (%v). پشتیبان پیش از بازیابی در Data/backups هست", oerr)
-        }
-        newCounts, err := st2.Counts()
-        if err != nil {
-                st2.Close()
-                p.rollbackTrees(movedTrees, oldDir, root)
-                return nil, err
-        }
-        res := &RestoreResult{
-                Products: newCounts.Products, Categories: newCounts.Categories,
-                Images: len(p.mf.Files), Files: len(p.mf.Files),
-                PreRestore: "—",
-        }
-        if newCounts.Products != p.mf.Counts.Products || newCounts.Categories != p.mf.Counts.Categories {
-                res.Notes = append(res.Notes, fmt.Sprintf("هشدار: شمارش رکوردها با manifest فرق دارد (منیفست %d/%d، واقعی: %d/%d)",
-                        p.mf.Counts.Products, p.mf.Counts.Categories, newCounts.Products, newCounts.Categories))
-        }
-        _ = st2.SetMeta("last_restore_at", time.Now().UTC().Format(time.RFC3339))
-        st2.Close()
-
-        /* گام ۴: جمع‌کردن درخت قدیمی */
-        if rescue {
-                rescueDir := filepath.Join(root, "backups", "pre-restore-rescue-"+time.Now().Format("20060102-150405"))
-                if err := os.Rename(oldDir, rescueDir); err == nil {
-                        res.PreRestore = "backups/" + filepath.Base(rescueDir)
-                        res.Notes = append(res.Notes, "درخت دادهٔ قبلی (خراب) به‌جای حذف نگه‌داری شد")
-                } else {
-                        _ = os.RemoveAll(oldDir)
-                }
-        } else {
-                _ = os.RemoveAll(oldDir)
-        }
-        return res, nil
-}
-
 /* movedTree — درختی که به oldDir منتقل شده (با ثبت وجودِ پیشین) */
 type movedTree struct {
-        name    string
-        existed bool
+	Name    string `json:"name"`
+	Existed bool   `json:"existed"`
 }
 
 /* rollbackTrees — بازگرداندن واقعی درخت‌های قبلی (مأموریت ۷.۳):
 هر مقصد نیم‌کاره اول کامل حذف می‌شود تا Rename بازگشتی به دلیل وجود
 مقصد جدید شکست نخورد؛ درخت‌هایی که از اول وجود نداشتند حذف می‌شوند. */
-func (p *restorePlan) rollbackTrees(moved []movedTree, oldDir, root string) {
-        allOK := true
-        for i := len(moved) - 1; i >= 0; i-- {
-                m := moved[i]
-                dst := filepath.Join(root, m.name)
-                _ = os.RemoveAll(dst) /* حذف نسخهٔ نیم‌کاره/جدید */
-                if m.existed {
-                        if err := os.Rename(filepath.Join(oldDir, m.name), dst); err != nil {
-                                allOK = false /* آخرین نسخهٔ سالم در oldDir می‌ماند */
-                        }
-                }
-        }
-        /* همهٔ درخت‌ها برگشتند → پوستهٔ خالی oldDir پاک می‌شود؛ اگر بازگشتی
-           شکست خورد، oldDir به‌عنوان آخرین نسخهٔ سالم نگه داشته می‌شود. */
-        if allOK {
-                _ = os.RemoveAll(oldDir)
-        }
+func (p *restorePlan) rollbackTrees(moved []movedTree, oldDir, root string) error {
+	var firstErr error
+	record := func(err error) {
+		if firstErr == nil {
+			firstErr = err
+		}
+	}
+	for i := len(moved) - 1; i >= 0; i-- {
+		m := moved[i]
+		dst := filepath.Join(root, m.Name)
+		oldPath := filepath.Join(oldDir, m.Name)
+		if m.Existed {
+			if _, err := os.Lstat(oldPath); err != nil {
+				record(fmt.Errorf("نسخهٔ سالم %s در دسترس نیست؛ مقصد حذف نشد: %w", oldPath, err))
+				continue
+			}
+			if err := os.RemoveAll(dst); err != nil && !os.IsNotExist(err) {
+				record(fmt.Errorf("حذف نسخهٔ نیمه‌کارهٔ %s: %w", dst, err))
+				continue
+			}
+			if err := os.Rename(oldPath, dst); err != nil {
+				record(fmt.Errorf("بازگرداندن %s از %s: %w", dst, oldPath, err))
+				continue
+			}
+		} else if err := os.RemoveAll(dst); err != nil && !os.IsNotExist(err) {
+			record(fmt.Errorf("حذف درخت جدید %s: %w", dst, err))
+		}
+	}
+	if firstErr == nil {
+		entries, err := os.ReadDir(oldDir)
+		if err == nil && len(entries) == 0 {
+			_ = os.Remove(oldDir)
+		}
+	}
+	return firstErr
 }
 
 /* reopen — اتصال دیتابیس دوباره (پس از تعویض فایل) */
@@ -701,10 +709,10 @@ func parseBackupManifest(zipBytes []byte) (*zip.Reader, *Manifest, error) {
         if err := json.Unmarshal(manifestRaw, &mf); err != nil {
                 return nil, nil, fmt.Errorf("manifest خراب است: %w", err)
         }
-        if mf.Format == 0 || mf.Format > BackupFormatVersion {
+        if mf.Format < BackupMinFormat || mf.Format > BackupFormatVersion {
                 return nil, nil, fmt.Errorf("نسخهٔ فرمت پشتیبان %d پشتیبانی نمی‌شود (حداکثر مجاز: %d)", mf.Format, BackupFormatVersion)
         }
-        if mf.DB.Path == "" || mf.SchemaVersion == 0 {
+        if mf.DB.Path != "database/"+DBFileName || mf.SchemaVersion <= 0 || mf.DB.Size < 0 || len(mf.DB.SHA256) != 64 {
                 return nil, nil, fmt.Errorf("manifest ناقص است (db یا schemaVersion ندارد)")
         }
         return zr, &mf, nil
@@ -715,11 +723,19 @@ func backupPathSafe(name string) bool {
         if name == "" || len(name) > 300 || strings.HasPrefix(name, "/") || strings.Contains(name, "\\") {
                 return false
         }
-        for _, seg := range strings.Split(name, "/") {
-                if seg == "" || seg == "." || seg == ".." {
-                        return false
-                }
-        }
+			if strings.ContainsRune(name, 0) || strings.ContainsAny(name, "<>:\"|?*") {
+		return false
+	}
+for _, seg := range strings.Split(name, "/") {
+		base := strings.ToUpper(strings.SplitN(seg, ".", 2)[0])
+		if seg == "" || seg == "." || seg == ".." || strings.HasSuffix(seg, ".") || strings.HasSuffix(seg, " ") {
+			return false
+		}
+		switch base {
+		case "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9":
+			return false
+		}
+	}
         if backupPathSensitive(name) {
                 return false
         }
@@ -920,45 +936,132 @@ func backupNameSafe(name string) bool {
 }
 
 func (a *App) handleRestore(w http.ResponseWriter, r *http.Request) {
-        if r.Method != http.MethodPost {
-                http.Error(w, "method", http.StatusMethodNotAllowed)
-                return
-        }
-        body, err := io.ReadAll(io.LimitReader(r.Body, 200*1024*1024))
-        if err != nil {
-                writeErr(w, 400, "خواندن فایل ناموفق")
-                return
-        }
-        if len(body) < 22 { /* حداقل یک ZIP خالی */
-                writeErr(w, 400, "فایل خالی است")
-                return
-        }
-        /* (مأموریت ۷.۵) Maintenance Lock انحصاری: در زمان بازیابی هیچ درخواست
-           تغییردهندهٔ دیگری روی دیتابیس/فایل‌ها اجرا نمی‌شود؛ درخواست‌های جدیدِ
-           تغییردهنده 503 روشن می‌گیرند. */
-        a.maintMu.Lock()
-        defer a.maintMu.Unlock()
-        res, err := a.Store.RestoreBackup(body)
-        if err != nil {
-                a.Logf("بازیابی ناموفق: %v", err)
-                /* اگر دیتابیس پس از بازیابی بازنشده، سرور در وضعیت ظاهراً سالم ادامه نمی‌دهد */
-                if strings.Contains(err.Error(), "بازگشایی دیتابیس") {
-                        a.Logf("== توقف سرور به‌دلیل خرابی بازگشایی دیتابیس پس از بازیابی")
-                        go func() { time.Sleep(400 * time.Millisecond); a.requestExit() }()
-                }
-                writeErr(w, 422, err.Error())
-                return
-        }
-        a.Logf("بازیابی موفق: %+v", res)
-        if a.ServerMode {
-                if u := userFrom(r); u != nil {
-                        ip, _ := clientMeta(r)
-                        a.Store.audit(u.ID, u.Username, "backup.restore", "backup", res.PreRestore, ip, "ok",
-                                fmt.Sprintf("products=%d", res.Products))
-                }
-                res.Notes = append(res.Notes, "همهٔ نشست‌ها باطل شدند؛ لطفاً دوباره وارد شوید.")
-        }
-        writeJSON(w, 200, res)
+	if r.Method != http.MethodPost {
+		http.Error(w, "method", http.StatusMethodNotAllowed)
+		return
+	}
+	a.restoreSubmitMu.Lock()
+	defer a.restoreSubmitMu.Unlock()
+	if active, err := findActiveRestoreJournal(a.Root); err != nil {
+		writeErr(w, 500, "بررسی Journal بازیابی ناموفق: "+err.Error())
+		return
+	} else if active != nil {
+		writeErr(w, http.StatusConflict, "یک عملیات بازیابی دیگر در حال انجام است؛ تا پایان آن عملیات جدیدی پذیرفته نمی‌شود.")
+		return
+	}
+
+	id := newID()
+	var journal *RestoreJournal
+	accepted := false
+	var opErr error
+	defer func() {
+		if accepted {
+			return
+		}
+		atomic.StoreInt32(&a.restoreInProgress, 0)
+		if journal != nil && !restoreTerminal(journal.State) {
+			journal.Error = restoreErrorMessage(opErr)
+			if err := setRestoreState(a.Root, journal, restoreStateFailed); err != nil {
+				a.Logf("ثبت خطای Restore %s ناموفق: %v", id, err)
+			}
+		}
+	}()
+	atomic.StoreInt32(&a.restoreInProgress, 1)
+	sourceHash, opErr := readRestoreUpload(restoreSourcePath(a.Root, id), r.Body)
+	if opErr != nil {
+		writeErr(w, 400, opErr.Error())
+		return
+	}
+	journal = newRestoreJournal(a.Root, id, a.runMode(), sourceHash, "")
+	if u := userFrom(r); u != nil {
+		journal.RequestUserID, journal.RequestedBy = u.ID, u.Username
+		journal.RequestIP, _ = clientMeta(r)
+	}
+	if opErr = writeRestoreJournal(a.Root, journal); opErr != nil {
+		writeErr(w, 500, "ثبت Journal بازیابی ناموفق: "+opErr.Error())
+		return
+	}
+	if opErr = setRestoreState(a.Root, journal, restoreStatePreparing); opErr != nil {
+		writeErr(w, 500, opErr.Error())
+		return
+	}
+	zipBytes, opErr := os.ReadFile(restoreSourcePath(a.Root, id))
+	if opErr != nil {
+		writeErr(w, 400, opErr.Error())
+		return
+	}
+	plan, opErr := prepareRestoreStage(a.Root, zipBytes, filepath.Join(restoreOpDir(a.Root, id), "request-validation"))
+	if opErr != nil {
+		writeErr(w, 422, "اعتبارسنجی ZIP/Manifest/دیتابیس پیش از توقف سرویس ناموفق: "+opErr.Error())
+		return
+	}
+	plan.cleanup()
+
+	if opErr = setRestoreState(a.Root, journal, restoreStateCreatingBackup); opErr != nil {
+		writeErr(w, 500, opErr.Error())
+		return
+	}
+	preName, _, opErr := a.Store.CreateBackup()
+	if opErr != nil {
+		opErr = fmt.Errorf("ساخت پشتیبان پیش از Restore ناموفق (عملیات متوقف شد): %w", opErr)
+		writeErr(w, 500, opErr.Error())
+		return
+	}
+	preRestore := "pre-restore-" + preName
+	if opErr = os.Rename(filepath.Join(a.Root, "backups", preName), filepath.Join(a.Root, "backups", preRestore)); opErr != nil {
+		writeErr(w, 500, "ثبت پشتیبان پیش از Restore ناموفق: "+opErr.Error())
+		return
+	}
+	journal.PreRestore = filepath.Join(a.Root, "backups", preRestore)
+	if opErr = writeRestoreJournal(a.Root, journal); opErr != nil {
+		writeErr(w, 500, opErr.Error())
+		return
+	}
+	if opErr = validateBackupBytes(filepath.Join(a.Root, "backups", preRestore)); opErr != nil {
+		opErr = fmt.Errorf("پشتیبان پیش از Restore قابل اعتبارسنجی نیست (تعویض انجام نشد): %w", opErr)
+		writeErr(w, 500, opErr.Error())
+		return
+	}
+	if opErr = setRestoreState(a.Root, journal, restoreStatePreparing); opErr != nil {
+		writeErr(w, 500, opErr.Error())
+		return
+	}
+	if opErr = a.Store.auditWithError(journal.RequestUserID, journal.RequestedBy,
+		"backup.restore.request", "backup", id, journal.RequestIP, "ok", "worker handoff"); opErr != nil {
+		a.Logf("ثبات Audit درخواست Restore ناموفق: %v", opErr)
+		opErr = nil
+	}
+	if opErr = spawnRestoreWorkerProcess(a.Root, id); opErr != nil {
+		opErr = fmt.Errorf("اجرای Restore Worker مستقل ناموفق: %w", opErr)
+		writeErr(w, 500, opErr.Error())
+		return
+	}
+	accepted = true
+	a.Logf("Restore %s به Worker مستقل تحویل شد؛ وضعیت با /api/restore/status قابل پیگیری است", id)
+	writeJSON(w, http.StatusAccepted, map[string]interface{}{
+		"ok": true, "restoreId": id, "status": journal.State,
+		"message": "بازیابی در حال انجام است؛ سرور موقتاً متوقف و مجدداً راه‌اندازی می‌شود.",
+	})
+}
+
+/* GET عمومی فقط با شناسهٔ ۱۲۸ بیتی غیرقابل‌حدس؛ پس از ابطال نشست‌ها هم UI
+می‌تواند نتیجه نهایی را بخواند. هیچ توکن/کلیدی در Journal یا پاسخ نیست. */
+func (a *App) handleRestoreStatus(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method", http.StatusMethodNotAllowed)
+		return
+	}
+	id := strings.TrimSpace(r.URL.Query().Get("id"))
+	j, err := readRestoreJournal(a.Root, id)
+	if err != nil {
+		if os.IsNotExist(err) {
+			writeErr(w, http.StatusNotFound, "عملیات بازیابی یافت نشد.")
+			return
+		}
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, j.publicStatus(a.Root))
 }
 
 /* ---------- بازیابی از خط فرمان (بدون UI) ---------- */

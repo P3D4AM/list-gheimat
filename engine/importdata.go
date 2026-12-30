@@ -33,7 +33,9 @@ import (
 var importSkip = map[string]bool{
         "logs":               true,
         LockName:             true,
-        "engine.guard":       true,
+        "data.guard.lock":    true,
+	".restore-ops":       true,
+	"engine.guard":       true,
         "STARTUP-ERROR.txt":  true,
         "RESTORE-RESULT.txt": true,
         "IMPORT-RESULT.txt":   true,

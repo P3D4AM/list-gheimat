@@ -238,3 +238,94 @@ jobs:
           if ($LASTEXITCODE -eq 0) { throw 'service still exists after remove' }
           Write-Host 'PASS service stopped and removed'
           exit 0
+
+  windows-service-restore:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Pillow
+        run: pip install Pillow
+      - name: Build VISTORA.exe
+        shell: bash
+        run: |
+          set -e
+          python tools/build_app.py --mode engine engine/ui_embed/app.html
+          go build -C engine -tags embed_ui -trimpath -ldflags "-s -w -H=windowsgui -X main.EngineVersion=3.1.4" -o ../dist/VISTORA.exe .
+      - name: 'Restore E2E: active SCM service, real stop, independent worker, health and rollback artifacts'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $data = Join-Path $env:RUNNER_TEMP 'vistora-restore-data'
+          New-Item -ItemType Directory -Force $data | Out-Null
+          $exe = "$PWD\dist\VISTORA.exe"
+          $base = 'http://127.0.0.1:47700'
+          $origin = @{ Origin = $base }
+          Start-Process -FilePath $exe -ArgumentList "--service-op","install","--data","$data" -Wait
+          Start-Process -FilePath $exe -ArgumentList "--service-op","start","--data","$data" -Wait
+          $ready = $false
+          foreach ($i in 1..30) {
+            try { $h = Invoke-RestMethod "$base/api/health" -TimeoutSec 2; if ($h.ok) { $ready = $true; break } } catch { Start-Sleep -Seconds 1 }
+          }
+          if (-not $ready) { throw 'service did not become healthy before restore test' }
+
+          # کاربر آزمایشی از طریق قرارداد واقعی Setup (دیتای موقت و ایزوله)
+          $tokenOutput = Join-Path $env:RUNNER_TEMP 'restore-setup-token.txt'
+          Start-Process -FilePath $exe -ArgumentList "--setup-server","--data","$data" -Wait -RedirectStandardOutput $tokenOutput
+          $token = (Get-Content (Join-Path $data 'settings\setup-token.txt') -Encoding UTF8)[1].Trim()
+          if (-not $token) { throw 'setup token missing' }
+          $setupBody = @{ token=$token; username='restoreadmin'; displayName='Restore Admin'; password='Restore-Test-12345' } | ConvertTo-Json
+          Invoke-RestMethod "$base/api/setup" -Method Post -Headers $origin -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($setupBody)) | Out-Null
+
+          $web = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+          $login = @{ username='restoreadmin'; password='Restore-Test-12345' } | ConvertTo-Json
+          Invoke-RestMethod "$base/api/auth/login" -Method Post -Headers $origin -ContentType 'application/json' -Body $login -WebSession $web | Out-Null
+          $initial = @{ v=2; company=@{name='Before Backup'}; settings=@{currency='toman';layout='a4p'}; categories=@(@{id='c1';name='Category'}); products=@(@{id='p1';name='Backup Product';unit='pc';price=1000}) } | ConvertTo-Json -Depth 12
+          $stateBody = @{ state = ($initial | ConvertFrom-Json) } | ConvertTo-Json -Depth 20
+          $saved = Invoke-RestMethod "$base/api/state" -Method Put -Headers $origin -ContentType 'application/json' -Body ([Text.Encoding]::UTF8.GetBytes($stateBody)) -WebSession $web
+          $backup = Invoke-RestMethod "$base/api/backup" -Method Post -Headers $origin -WebSession $web
+          $zip = Join-Path $data ('backups\' + $backup.name)
+          if (-not (Test-Path $zip)) { throw 'backup was not persisted' }
+
+          # تغییر Data پس از بکاپ؛ Restore باید نسخهٔ یک‌محصولی را برگرداند.
+          $changed = $initial | ConvertFrom-Json
+          $changed.products = @($changed.products[0], @{id='p2';name='Changed After Backup';unit='pc';price=2000})
+          $changedBody = @{ state=$changed; revision=$saved.revision } | ConvertTo-Json -Depth 20
+          $changedResult = Invoke-RestMethod "$base/api/state" -Method Put -Headers $origin -ContentType 'application/json' -Body ([Text.Encoding]::UTF8.GetBytes($changedBody)) -WebSession $web
+          $accepted = Invoke-RestMethod "$base/api/restore" -Method Post -Headers $origin -ContentType 'application/zip' -InFile $zip -WebSession $web
+          if (-not $accepted.restoreId) { throw 'restore was not handed to independent worker' }
+          Write-Host "PASS restore accepted: $($accepted.restoreId)"
+
+          $final = $null
+          foreach ($i in 1..90) {
+            try {
+              $final = Invoke-RestMethod "$base/api/restore/status?id=$($accepted.restoreId)" -TimeoutSec 2
+              if ($final.state -eq 'completed' -or $final.state -eq 'failed' -or $final.state -eq 'recovery_required') { break }
+            } catch { }
+            Start-Sleep -Seconds 1
+          }
+          if (-not $final) { throw 'restore status was not visible after service restart' }
+          if ($final.state -ne 'completed' -or -not $final.healthVerified) {
+            throw "restore failed: state=$($final.state) error=$($final.error) rollback=$($final.rollbackStatus) $($final.rollbackError)"
+          }
+          if (-not (Test-Path $final.preRestore)) { throw 'pre-restore backup was not retained' }
+          if ((Get-ChildItem (Join-Path $data '.restore-ops') -Filter journal.json -Recurse | Measure-Object).Count -lt 1) { throw 'persistent journal missing' }
+          $health = Invoke-RestMethod "$base/api/health" -TimeoutSec 5
+          if (-not $health.ok -or $health.mode -ne 'server') { throw 'health after restore is not server-ready' }
+          $service = Start-Process -FilePath $exe -ArgumentList "--service-op","start","--data","$data" -Wait -PassThru
+          if ($service.ExitCode -ne 0) { throw 'SCM start verification failed' }
+          $oldResponse = Invoke-WebRequest "$base/api/state" -WebSession $web -TimeoutSec 5 -SkipHttpErrorCheck
+          if ($oldResponse.StatusCode -ne 401) { throw "old session was not revoked (status $($oldResponse.StatusCode))" }
+          $web2 = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+          Invoke-RestMethod "$base/api/auth/login" -Method Post -Headers $origin -ContentType 'application/json' -Body $login -WebSession $web2 | Out-Null
+          $restored = Invoke-RestMethod "$base/api/state" -WebSession $web2
+          if (@($restored.state.products).Count -ne 1) { throw "restored product count is wrong: $(@($restored.state.products).Count)" }
+          Write-Host 'PASS real SCM restore: stopped before rename, worker survived, data restored, health ready, sessions revoked'
+          Start-Process -FilePath $exe -ArgumentList "--service-op","stop","--data","$data" -Wait
+          Start-Process -FilePath $exe -ArgumentList "--service-op","remove","--data","$data" -Wait
+          exit 0

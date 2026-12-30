@@ -259,6 +259,16 @@ Listener (و نوشتن فایل قفل) روی ready سیگنال می‌دهد
 باز شود؛ فرایند --open-ui سپس تا خاموشی سرور زنده می‌ماند.
 */
 func runServerCoreReady(app *App, root string, portFlag int, extraStop <-chan struct{}, ready chan<- struct{}) int {
+	activeRestore, err := findActiveRestoreJournal(root)
+	if err != nil {
+		writeStartupError(root, "Journal بازیابی نیمه‌تمام قابل خواندن نیست:\n"+err.Error())
+		return 3
+	}
+	if activeRestore != nil && activeRestore.State != restoreStateStartingService && activeRestore.State != restoreStateWaitingHealth {
+		writeStartupError(root, "عملیات بازیابی نیمه‌تمام شناسایی شد. موتور تا پایان بازیابی ایمن روی این Data شروع نشد.\nJournal: "+restoreJournalPath(root, activeRestore.ID))
+		return 3
+	}
+
         cfg, err := loadServerConfig(root)
         if err != nil {
                 fatalStartup(err)

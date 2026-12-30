@@ -13,8 +13,17 @@ import (
 	"time"
 )
 
+func dataGuardPath(root string) string {
+	/* بیرون از درخت‌های قابل‌تعویض؛ فایل کهنهٔ database/engine.guard
+	صرفاً نادیده گرفته می‌شود و هرگونه قفل/بن‌بست ایجاد نمی‌کند. */
+	return filepath.Join(root, "data.guard.lock")
+}
+
 func acquireDataGuard(root string) (*os.File, error) {
-	p := filepath.Join(root, "database", "engine.guard")
+	return acquireFileLock(dataGuardPath(root))
+}
+
+func acquireFileLock(p string) (*os.File, error) {
 	f, err := os.OpenFile(p, os.O_CREATE|os.O_RDWR, 0o644)
 	if err != nil {
 		return nil, err
@@ -33,8 +42,11 @@ func releaseDataGuard(f *os.File) {
 	}
 }
 
-/* acquireDataGuardWait — (مأموریت GUI) تلاش دوره‌ای برای قفل تا آزادشدن آن
-(فرزند بازاجرای سرور). شکست = انقضای مهلت با آخرین خطا. */
+/*
+	acquireDataGuardWait — (مأموریت GUI) تلاش دوره‌ای برای قفل تا آزادشدن آن
+
+(فرزند بازاجرای سرور). شکست = انقضای مهلت با آخرین خطا.
+*/
 func acquireDataGuardWait(root string, timeout time.Duration) (*os.File, error) {
 	deadline := time.Now().Add(timeout)
 	var lastErr error
