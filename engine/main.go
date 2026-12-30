@@ -38,8 +38,8 @@ import (
 )
 
 const (
-        EngineVersion = "3.1.1"
-        AppVersion    = "3.1.1"
+        EngineVersion = "3.1.2"
+        AppVersion    = "3.1.2"
         APIVersion    = 1
         LockName      = "engine.lock"
         // نام برنامه در کلید Run قدیمی (۲.x) — در ۳.۰ سرویس ویندوز جایگزین آن است؛

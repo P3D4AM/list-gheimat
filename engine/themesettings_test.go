@@ -40,6 +40,9 @@ func TestCleanSharedLayerWhitelistAndClamp(t *testing.T) {
                 "fonts": map[string]interface{}{
                         "family": "shabnam", "lh": 99.0, "title": -1.0,
                         "colorText": "#112233", "align": "center", "evil": 1,
+                        /* (3.1.2) فونت/تراز مستقل سرصفحه/پاصفحه */
+                        "familyTitle": "sahel", "familyCo": "comic-sans", "familyFoot": "",
+                        "alignTitle": "right", "alignCo": "diagonal", "alignFoot": "center",
                 },
                 "region":  map[string]interface{}{"x": 0.5, "y": 0.4, "w": 2.0, "h": 0.5},
                 "hax":     map[string]interface{}{"a": 1}, /* گروه ناشناخته */
@@ -113,6 +116,19 @@ func TestCleanSharedLayerWhitelistAndClamp(t *testing.T) {
         if _, ok := fo["evil"]; ok {
                 t.Fatal("کلید ناشناخته فونت حذف نشد")
         }
+        /* (3.1.2) فونت/تراز مستقل سرصفحه/پاصفحه — مقدار خالی معتبر است (تبعیت از فونت کلی) */
+        if fo["familyTitle"] != "sahel" || fo["familyFoot"] != "" {
+                t.Fatalf("فونت مستقل سرصفحه/پاصفحه: %v", fo)
+        }
+        if _, ok := fo["familyCo"]; ok {
+                t.Fatal("familyCo نامعتبر باید حذف شود")
+        }
+        if fo["alignTitle"] != "right" || fo["alignFoot"] != "center" {
+                t.Fatalf("تراز مستقل سرصفحه/پاصفحه: %v", fo)
+        }
+        if _, ok := fo["alignCo"]; ok {
+                t.Fatal("alignCo نامعتبر باید حذف شود")
+        }
         rg := clean["region"].(map[string]interface{})
         if rg["w"].(float64)+rg["x"].(float64) > 0.99+1e-9 {
                 t.Fatalf("پوشش منطقی region رعایت نشد: %v", rg)
@@ -120,7 +136,7 @@ func TestCleanSharedLayerWhitelistAndClamp(t *testing.T) {
         if _, ok := clean["hax"]; ok {
                 t.Fatal("گروه ناشناخته باید حذف شود")
         }
-        if dropped < 6 {
+        if dropped < 8 {
                 t.Fatalf("موارد حذف‌شده کمتر از حد انتظار: %d", dropped)
         }
 }

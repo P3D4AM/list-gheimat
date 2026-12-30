@@ -276,6 +276,25 @@ func cleanSharedLayer(raw map[string]interface{}) (map[string]interface{}, int) 
                                 drop()
                         }
                 }
+                /* (3.1.2) فونت/تراز مستقل سرصفحه و پاصفحه — مقدار خالی = تبعیت از فونت کلی */
+                for _, k := range []string{"familyTitle", "familyCo", "familyFoot"} {
+                        if v, ok2 := fo[k].(string); ok2 {
+                                if v == "" || containsStr(sharedFonts, v) {
+                                        g[k] = v
+                                } else {
+                                        drop()
+                                }
+                        }
+                }
+                for _, k := range []string{"alignTitle", "alignCo", "alignFoot"} {
+                        if v, ok2 := fo[k].(string); ok2 {
+                                if containsStr(sharedAligns, v) {
+                                        g[k] = v
+                                } else {
+                                        drop()
+                                }
+                        }
+                }
                 if v, ok2 := asFloat(fo["lh"]); ok2 {
                         g["lh"] = round2(clampF(v, 1.1, 2.2, 1.55))
                 } else if _, exists := fo["lh"]; exists {

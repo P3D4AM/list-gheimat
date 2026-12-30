@@ -537,24 +537,28 @@ var ST_FMT = {
   n: function (v) { return U.faDigits(String(Math.round(v * 100) / 100)); },
 };
 
+/* (3.1.2) کنترل‌های بی‌اثر در چیدمان/اندازهٔ فعلی — کلاس na + برچسب دلیل */
+function stNa(spec) {
+  return spec && spec.na ? ' na" data-na="' + (spec.naText || 'در چیدمان فعلی بی‌اثر') : '';
+}
 function stRange(spec, val) {
   var f = ST_FMT[spec.fmtKey || 'n'];
-  return '<div class="st-ctl"><label><span class="st-ltxt">' + spec.label + '</span><span class="st-val" data-val="' + spec.path + '">' + f(val) + '</span></label>' +
+  return '<div class="st-ctl' + stNa(spec) + '"><label><span class="st-ltxt">' + spec.label + '</span><span class="st-val" data-val="' + spec.path + '">' + f(val) + '</span></label>' +
     '<input type="range" data-path="' + spec.path + '" data-fmt="' + (spec.fmtKey || 'n') + '" min="' + spec.min + '" max="' + spec.max +
     '" step="' + spec.step + '" value="' + val + '"></div>';
 }
 function stColor(spec, val) {
-  return '<div class="st-ctl st-color"><label><span class="st-ltxt">' + spec.label + '</span></label>' +
+  return '<div class="st-ctl st-color' + stNa(spec) + '"><label><span class="st-ltxt">' + spec.label + '</span></label>' +
     '<input type="color" data-path="' + spec.path + '" value="' + val + '"></div>';
 }
 function stCheck(spec, val) {
-  return '<div class="st-ctl st-check"><label class="switch"><input type="checkbox" data-path="' + spec.path + '"' + (val ? ' checked' : '') + '><span class="sl"></span></label><span class="st-ltxt">' + spec.label + '</span></div>';
+  return '<div class="st-ctl st-check' + stNa(spec) + '"><label class="switch"><input type="checkbox" data-path="' + spec.path + '"' + (val ? ' checked' : '') + '><span class="sl"></span></label><span class="st-ltxt">' + spec.label + '</span></div>';
 }
 function stSelect(spec, val) {
   var opts = spec.opts.map(function (o) {
     return '<option value="' + o[0] + '"' + (o[0] === val ? ' selected' : '') + '>' + o[1] + '</option>';
   }).join('');
-  return '<div class="st-ctl"><label><span class="st-ltxt">' + spec.label + '</span></label>' +
+  return '<div class="st-ctl' + stNa(spec) + '"><label><span class="st-ltxt">' + spec.label + '</span></label>' +
     '<select data-path="' + spec.path + '">' + opts + '</select></div>';
 }
 
@@ -600,6 +604,11 @@ function renderThemeStudio() {
   html += '<div class="st-mount" id="bgSlotsMount"></div></div>';
 
   /* --- سطح جدول --- */
+  /* (3.1.2) کنترل‌های بی‌اثر در چیدمان/اندازهٔ فعلی کم‌رنگ و قفل می‌شوند تا
+     تصور «خراب بودن» پیش نیاید؛ با تغییر چیدمان/اندازه فعال می‌شوند */
+  var lay = state.settings.layout;
+  var isTbl = lay === 'table';
+  var isMob = T.isMobileFormat(fk);
   html += '<div class="st-group"><h4>' + icon('table', 12) + ' سطح جدول و کارت‌ها</h4>';
   html += stColor({ path: 'surface.fill', label: 'رنگ سطح (پشت جدول/کارت‌ها)' }, su.fill);
   html += stRange({ path: 'surface.fillAlpha', label: 'شفافیت سطح', min: R.fillAlpha[0], max: R.fillAlpha[1], step: 0.02, fmtKey: 'pct' }, su.fillAlpha);
@@ -608,17 +617,17 @@ function renderThemeStudio() {
   html += stColor({ path: 'surface.text', label: 'رنگ متن سطرها' }, su.text);
   html += stColor({ path: 'surface.line', label: 'رنگ خطوط' }, su.line);
   html += stRange({ path: 'surface.lineW', label: 'ضخامت خطوط', min: R.lineW[0], max: R.lineW[1], step: 0.25, fmtKey: 'px' }, su.lineW);
-  html += stCheck({ path: 'surface.vlines', label: 'خطوط عمودی بین ستون‌ها' }, su.vlines);
-  html += stCheck({ path: 'surface.zebra', label: 'سطرهای یک‌درمیان (راه‌راه)' }, su.zebra);
-  html += stColor({ path: 'surface.zebraFill', label: 'رنگ سطر راه‌راه' }, su.zebraFill);
+  html += stCheck({ path: 'surface.vlines', label: 'خطوط عمودی بین ستون‌ها', na: !isTbl, naText: 'فقط چیدمان جدولی' }, su.vlines);
+  html += stCheck({ path: 'surface.zebra', label: 'سطرهای یک‌درمیان (راه‌راه)', na: !isTbl, naText: 'فقط چیدمان جدولی' }, su.zebra);
+  html += stColor({ path: 'surface.zebraFill', label: 'رنگ سطر راه‌راه', na: !isTbl, naText: 'فقط چیدمان جدولی' }, su.zebraFill);
   html += stRange({ path: 'surface.radius', label: 'گردی گوشه‌ها', min: R.radius[0], max: R.radius[1], step: 1, fmtKey: 'px' }, su.radius);
-  html += stRange({ path: 'surface.rowGap', label: 'فاصلهٔ بین سطرها', min: R.rowGap[0], max: R.rowGap[1], step: 0.5, fmtKey: 'px' }, su.rowGap);
-  html += stRange({ path: 'surface.rowH', label: 'ارتفاع سطرها', min: R.rowH[0], max: R.rowH[1], step: 0.05, fmtKey: 'x' }, su.rowH);
-  html += stRange({ path: 'surface.padX', label: 'فاصلهٔ متن از لبهٔ خانه', min: R.padX[0], max: R.padX[1], step: 0.05, fmtKey: 'x' }, su.padX);
+  html += stRange({ path: 'surface.rowGap', label: 'فاصلهٔ بین سطرها', min: R.rowGap[0], max: R.rowGap[1], step: 0.5, fmtKey: 'px', na: !isTbl, naText: 'فقط چیدمان جدولی' }, su.rowGap);
+  html += stRange({ path: 'surface.rowH', label: 'ارتفاع سطرها', min: R.rowH[0], max: R.rowH[1], step: 0.05, fmtKey: 'x', na: !isTbl, naText: 'فقط چیدمان جدولی' }, su.rowH);
+  html += stRange({ path: 'surface.padX', label: 'فاصلهٔ متن از لبهٔ خانه', min: R.padX[0], max: R.padX[1], step: 0.05, fmtKey: 'x', na: !isTbl, naText: 'فقط چیدمان جدولی' }, su.padX);
   /* فاز ۴ VISTORA (§۱۲): فاصلهٔ مستقل افقی/عمودی کارت‌ها — فقط چیدمان کارتی/مجله‌ای */
-  html += stRange({ path: 'surface.cardGapH', label: 'فاصلهٔ افقی کارت‌ها', min: R.cardGapH[0], max: R.cardGapH[1], step: 1, fmtKey: 'px' }, su.cardGapH);
-  html += stRange({ path: 'surface.cardGapV', label: 'فاصلهٔ عمودی کارت‌ها', min: R.cardGapV[0], max: R.cardGapV[1], step: 1, fmtKey: 'px' }, su.cardGapV);
-  html += '<div class="st-hint">فاصلهٔ افقی/عمودی کارت‌ها مستقل از هم تنظیم می‌شود؛ «چگالی عناصر» (تنظیمات محتوا) همچنان به‌صورت ضریب روی هر دو اعمال می‌شود. این فاصله‌ها در چیدمان جدولی اثری ندارند (فاصلهٔ سطرهای جدول جدا است).</div>';
+  html += stRange({ path: 'surface.cardGapH', label: 'فاصلهٔ افقی کارت‌ها', min: R.cardGapH[0], max: R.cardGapH[1], step: 1, fmtKey: 'px', na: isTbl || isMob, naText: 'فقط چیدمان کارتی/مجله‌ای (A4)' }, su.cardGapH);
+  html += stRange({ path: 'surface.cardGapV', label: 'فاصلهٔ عمودی کارت‌ها', min: R.cardGapV[0], max: R.cardGapV[1], step: 1, fmtKey: 'px', na: isTbl && !isMob, naText: 'در جدول A4 از «فاصلهٔ بین سطرها» استفاده کنید' }, su.cardGapV);
+  html += '<div class="st-hint">کنترل‌های کم‌رنگ در چیدمان/اندازهٔ فعلی کاربرد ندارند و قفل‌اند؛ با تغییر چیدمان (پیش‌نمایش) فعال می‌شوند. «سطرهای یک‌درمیان»، «خطوط عمودی»، «فاصلهٔ سطرها»، «ارتفاع سطرها» و «فاصلهٔ متن از لبهٔ خانه» در چیدمان جدولی (A4 و ردیف‌های کارتی موبایل) اثر دارند؛ «گردی گوشه‌ها» و «ضخامت خطوط» همه‌جا اثر دارند.</div>';
   html += '</div>';
 
   /* --- ساختار جدول --- */
@@ -664,6 +673,19 @@ function renderThemeStudio() {
   html += stColor({ path: 'fonts.colorText', label: 'رنگ متن' }, fo.colorText);
   html += stColor({ path: 'fonts.colorPrice', label: 'رنگ قیمت (اگر برجسته‌سازی روشن باشد)' }, fo.colorPrice);
   html += stSelect({ path: 'fonts.align', label: 'تراز کلی متن‌ها', opts: LGThemeCfg.ALIGNS.map(function (a) { return [a, { auto: 'خودکار', right: 'راست‌چین', center: 'وسط‌چین', left: 'چپ‌چین' }[a]]; }) }, fo.align);
+  html += '</div>';
+
+  /* --- (3.1.2) سرصفحه و پاصفحه: فونت و تراز مستقل --- */
+  var famOpts = [{ id: '', name: 'همان فونت کلی' }].concat(LGThemeCfg.FONTS).map(function (f) { return [f.id, f.name]; });
+  var alOpts = LGThemeCfg.ALIGNS.map(function (a) { return [a, { auto: 'خودکار', right: 'راست‌چین', center: 'وسط‌چین', left: 'چپ‌چین' }[a]]; });
+  html += '<div class="st-group"><h4>' + icon('file', 12) + ' سرصفحه و پاصفحه</h4>';
+  html += stSelect({ path: 'fonts.familyTitle', label: 'فونت عنوان سند', opts: famOpts }, fo.familyTitle || '');
+  html += stSelect({ path: 'fonts.alignTitle', label: 'تراز عنوان سند', opts: alOpts }, fo.alignTitle);
+  html += stSelect({ path: 'fonts.familyCo', label: 'فونت نام شرکت و شعار', opts: famOpts }, fo.familyCo || '');
+  html += stSelect({ path: 'fonts.alignCo', label: 'تراز نام شرکت و شعار', opts: alOpts }, fo.alignCo);
+  html += stSelect({ path: 'fonts.familyFoot', label: 'فونت پانویس (پاصفحه)', opts: famOpts }, fo.familyFoot || '');
+  html += stSelect({ path: 'fonts.alignFoot', label: 'تراز پانویس', opts: alOpts }, fo.alignFoot);
+  html += '<div class="st-hint">پانویس بلند خودکار زیر هم می‌شکند و از کادر بیرون نمی‌زند. «همان فونت کلی» یعنی تبعیت از «خانوادهٔ فونت» بالا؛ اندازهٔ پانویس و عنوان از «فونت و اندازه‌ها» تنظیم می‌شود.</div>';
   html += '</div>';
 
   /* --- بلوک محتوا --- */

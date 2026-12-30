@@ -62,6 +62,16 @@ function ctxCfg(ctx) {
 
 function fits(container) { return container.scrollHeight <= container.clientHeight + 1; }
 
+/* (3.1.2) رنگ سطر راه‌راه: تم‌هایی که zebraFill تقریباً سفید دارند (مثل زمستان)
+   راه‌راه نامرئی می‌ساختند؛ رنگ‌های نزدیک به سفید کمی تیره می‌شوند تا راه‌راه
+   واقعاً دیده شود — رنگ‌های رنگی (سبز/آبی/…) دست‌نخورده می‌مانند. */
+function zebraCss(hex) {
+  var h = LGThemeCfg.hexColor(hex, '#f6f6f6');
+  var r = parseInt(h.slice(1, 3), 16), g = parseInt(h.slice(3, 5), 16), b = parseInt(h.slice(5, 7), 16);
+  if (r >= 240 && g >= 240 && b >= 240) { r = Math.round(r * .88); g = Math.round(g * .88); b = Math.round(b * .88); }
+  return 'rgba(' + r + ',' + g + ',' + b + ',.55)';
+}
+
 /* ---------------- پوستهٔ صفحه ----------------
  * هر صفحه = لایهٔ پس‌زمینه + مناطق امن (head/content/promo/foot) با مختصات
  * نسبیِ قالب → مطلق پیکسلی. محتوا هرگز روی تزئینات لبه قرار نمی‌گیرد. */
@@ -123,6 +133,9 @@ function headFirstHtml(ctx) {
   var cur = U.CURRENCIES[state.settings.currency];
   var dateChip = ctx.pv.showDate === false ? '' :
     '<span class="chip">' + icon('calendar', 11) + U.jalaliLong() + '</span>';
+  /* (3.1.2) «کلمهٔ واحد پول» خاموش = چیپ واحد پول از سرصفحه حذف می‌شود */
+  var curChip = ctx.pv.currencyWord === false ? '' :
+    '<span class="chip">' + icon('tag', 11) + esc(cur.label) + '</span>';
   return '<div class="hf-row">' +
     '<div class="hf-logo">' + logo + '</div>' +
     '<div class="hf-id">' +
@@ -135,7 +148,7 @@ function headFirstHtml(ctx) {
     dateChip +
     '<span class="chip">' + icon('box', 11) + U.faDigits(state.products.length) + ' کالا</span>' +
     '<span class="chip">' + icon('layers', 11) + U.faDigits(groups.length || 0) + ' دسته</span>' +
-    '<span class="chip">' + icon('tag', 11) + esc(cur.label) + '</span>' +
+    curChip +
     '</div></div></div>' +
     '<div class="hf-rule" style="background:' + P.primary + '"></div>';
 }
@@ -188,7 +201,11 @@ function fmtP(n, cur, ctx) { return U.fmtPriceShort(n, cur, { separator: priceOp
 
 function tableHeadHtml(ctx, cols) {
   var cur = state.settings.currency;
-  var priceHead = 'قیمت' + (cur === 'usd' ? ' ($)' : cur === 'eur' ? ' (€)' : cur === 'rial' ? ' (ریال)' : ' (تومان)');
+  var pv = ctx.pv;
+  /* (3.1.2) «کلمهٔ واحد پول» خاموش = بدون پسوند واحد در سرستون قیمت */
+  var curWord = pv.currencyWord !== false;
+  var priceHead = 'قیمت' + (!curWord ? '' :
+    cur === 'usd' ? ' ($)' : cur === 'eur' ? ' (€)' : cur === 'rial' ? ' (ریال)' : ' (تومان)');
   var tb = ctxCfg(ctx).table;
   /* عرض ستون‌ها: وزن نسبی کاربر (پیش‌فرض هر ستون ۱) — مستقل از رزولوشن */
   var ws = tb.widths || {};
@@ -240,19 +257,28 @@ function tableRowHtml(p, idx, ctx, cols) {
 /* ستون‌ها: ترتیب/نمایش کاربر (themeConfig.table.cols) یا تشخیص خودکار از داده‌ها */
 function tableColsFor(ctx, groups) {
   var tb = ctxCfg(ctx).table;
-  if (tb.cols && tb.cols.length) return tb.cols.slice();   /* ساختار صریح کاربر */
   var pv = ctx.pv;
-  var anyPhoto = groups.some(function (g) { return g.items.some(function (p) { return !!p.photo; }); });
-  var anyCode = groups.some(function (g) { return g.items.some(function (p) { return !!p.code; }); });
-  var anyDesc = groups.some(function (g) { return g.items.some(function (p) { return !!p.desc; }); });
-  var cols = ['idx'];
-  if (pv.showCode !== false && anyCode) cols.push('code');
-  if (pv.showImages !== false && anyPhoto) cols.push('img');
-  cols.push('name');
-  if (anyDesc) cols.push('desc');
-  if (pv.showUnit !== false) cols.push('unit');
-  if (pv.showWarranty !== false) cols.push('war');
-  cols.push('av', 'price');
+  var cols;
+  if (tb.cols && tb.cols.length) cols = tb.cols.slice();   /* ساختار صریح کاربر */
+  else {
+    var anyPhoto = groups.some(function (g) { return g.items.some(function (p) { return !!p.photo; }); });
+    var anyCode = groups.some(function (g) { return g.items.some(function (p) { return !!p.code; }); });
+    var anyDesc = groups.some(function (g) { return g.items.some(function (p) { return !!p.desc; }); });
+    cols = ['idx'];
+    if (pv.showCode !== false && anyCode) cols.push('code');
+    if (pv.showImages !== false && anyPhoto) cols.push('img');
+    cols.push('name');
+    if (anyDesc) cols.push('desc');
+    if (pv.showUnit !== false) cols.push('unit');
+    if (pv.showWarranty !== false) cols.push('war');
+    cols.push('av', 'price');
+  }
+  /* (3.1.2) فیلدهای نمایش (تنظیمات محتوا) همیشه بر ستون‌های نهایی حاکم‌اند —
+     حتی وقتی ساختار ستون‌ها در استودیوی تم صریح شده باشد (OFF برنده است) */
+  if (pv.showCode === false) cols = cols.filter(function (c) { return c !== 'code'; });
+  if (pv.showImages === false) cols = cols.filter(function (c) { return c !== 'img'; });
+  if (pv.showUnit === false) cols = cols.filter(function (c) { return c !== 'unit'; });
+  if (pv.showWarranty === false) cols = cols.filter(function (c) { return c !== 'war'; });
   return cols;
 }
 
@@ -266,9 +292,11 @@ function runTableLayout(groups, ctx, api) {
       g.items.forEach(function (p) {
         n++;
         var el = document.createElement('div');
-        el.className = 'mrow';
+        /* (3.1.2) سطرهای یک‌درمیان (راه‌راه) در ردیف‌های کارتی موبایل +
+           فاصلهٔ عمودی: فاصلهٔ کارت‌ها + فاصلهٔ سطرها (هر دو اسلایدر مستقل) */
+        el.className = 'mrow' + (n % 2 === 0 ? ' alt' : '');
         el.setAttribute('data-pid', esc(p.id));
-        el.style.marginBottom = ctx.gapV + 'px'; /* فاز ۴ VISTORA (§۱۲): فاصلهٔ عمودی ردیف‌های کارتی موبایل */
+        el.style.marginBottom = (ctx.gapV + (ctxCfg(ctx).surface.rowGap || 0)) + 'px';
         el.innerHTML = mrowHtml(p, n, ctx);
         api.content.appendChild(el);
         if (!fits(api.content)) {
@@ -319,7 +347,8 @@ function runTableLayout(groups, ctx, api) {
 function mrowHtml(p, idx, ctx) {
   var cur = state.settings.currency, pe = priceEls(p, cur, ctx);
   var ph = (ctx.pv.showImages !== false && safeImg(p.photo)) || '<div class="ph">' + esc((p.name || '؟').trim().charAt(0)) + '</div>';
-  var curLabel = (cur === 'usd' || cur === 'eur') ? '' : '<span class="cur">' + esc(U.CURRENCIES[cur].label) + '</span>';
+  /* (3.1.2) «کلمهٔ واحد پول» خاموش = نشان واحد کنار قیمت حذف می‌شود */
+  var curLabel = (ctx.pv.currencyWord !== false && cur !== 'usd' && cur !== 'eur') ? '<span class="cur">' + esc(U.CURRENCIES[cur].label) + '</span>' : '';
   var meta = [];
   if (ctx.pv.showCode !== false && p.code) meta.push('<span>' + icon('tag', 10) + esc(p.code) + '</span>');
   if (ctx.pv.showBrand !== false && p.brand) meta.push('<span>' + icon('gem', 10) + esc(p.brand) + '</span>');
@@ -356,7 +385,8 @@ function cardHtml(p, ctx) {
   var cur = state.settings.currency, pe = priceEls(p, cur, ctx);
   var showImg = ctx.pv.showImages !== false;
   var ph = showImg ? (safeImg(p.photo) || '<div class="ph">' + esc((p.name || '؟').trim().charAt(0)) + '</div>') : '';
-  var curLabel = (cur === 'usd' || cur === 'eur') ? '' : '<span class="cur">' + esc(U.CURRENCIES[cur].label) + '</span>';
+  /* (3.1.2) «کلمهٔ واحد پول» خاموش = نشان واحد کنار قیمت حذف می‌شود */
+  var curLabel = (ctx.pv.currencyWord !== false && cur !== 'usd' && cur !== 'eur') ? '<span class="cur">' + esc(U.CURRENCIES[cur].label) + '</span>' : '';
   var meta = [];
   if (ctx.pv.showCode !== false && p.code) meta.push('<span class="pcode">' + icon('tag', 10) + esc(p.code) + '</span>');
   if (ctx.pv.showBrand !== false && p.brand) meta.push('<span>' + icon('gem', 10) + esc(p.brand) + '</span>');
@@ -408,7 +438,8 @@ function edInitialHtml(p, ctx) {
 }
 function edPriceHtml(p, ctx, big) {
   var cur = state.settings.currency, pe = priceEls(p, cur, ctx);
-  var curLabel = (cur === 'usd' || cur === 'eur') ? '' : '<span class="cur">' + esc(U.CURRENCIES[cur].label) + '</span>';
+  /* (3.1.2) «کلمهٔ واحد پول» خاموش = نشان واحد کنار قیمت حذف می‌شود */
+  var curLabel = (ctx.pv.currencyWord !== false && cur !== 'usd' && cur !== 'eur') ? '<span class="cur">' + esc(U.CURRENCIES[cur].label) + '</span>' : '';
   return '<div class="ed-price' + (big ? ' big' : '') + '">' + pe.old +
     '<span class="now">' + fmtP(p.price, cur, ctx) + '</span>' + curLabel + pe.off + '</div>';
 }
@@ -549,12 +580,28 @@ function renderDoc() {
   docRoot.style.setProperty('--tbl-text', su.text);
   docRoot.style.setProperty('--tbl-line', su.line);
   docRoot.style.setProperty('--tbl-linew', su.lineW + 'px');
-  docRoot.style.setProperty('--tbl-zebra', LGThemeCfg.rgba(su.zebraFill, .55));
+  docRoot.style.setProperty('--tbl-zebra', zebraCss(su.zebraFill));
   docRoot.style.setProperty('--tbl-rowgap', su.rowGap + 'px');
   docRoot.style.setProperty('--tbl-rowh', String(su.rowH));
   docRoot.style.setProperty('--tbl-padx', String(su.padX));
+  /* (3.1.2) گردی گوشه‌ها واقعاً به کارت‌ها/ردیف‌ها هم اعمال می‌شود — قبلاً فقط
+     جعبهٔ محتوا گرد می‌شد و --pcard-radius هرگز ست نمی‌شد (مقدار ۱۴px ثابت می‌ماند) */
+  docRoot.style.setProperty('--tbl-radius', su.radius + 'px');
+  docRoot.style.setProperty('--pcard-radius', su.radius + 'px');
   /* سطح کارت/ردیف موبایل: هم‌رنگ سطح جدول اما کم‌شفاف‌تر تا عمق بصری بماند */
   docRoot.style.setProperty('--surf-card', LGThemeCfg.rgba(su.fill, Math.min(1, su.fillAlpha + .5)));
+  /* (3.1.2) فونت و تراز مستقل عناصر سرصفحه/پاصفحه — خانوادهٔ خالی = فونت کلی */
+  function alignOf(a, dflt) { return (a === 'right' || a === 'center' || a === 'left') ? a : dflt; }
+  var JUSTIFY = { right: 'flex-start', center: 'center', left: 'flex-end' };
+  var aTitle = alignOf(fo.alignTitle, 'left'), aCo = alignOf(fo.alignCo, 'start'), aFoot = alignOf(fo.alignFoot, 'center');
+  docRoot.style.setProperty('--font-title', fo.familyTitle ? LGThemeCfg.fontStack(fo.familyTitle) : 'inherit');
+  docRoot.style.setProperty('--font-co', fo.familyCo ? LGThemeCfg.fontStack(fo.familyCo) : 'inherit');
+  docRoot.style.setProperty('--font-foot', fo.familyFoot ? LGThemeCfg.fontStack(fo.familyFoot) : 'inherit');
+  docRoot.style.setProperty('--align-title', aTitle);
+  docRoot.style.setProperty('--align-title-justify', JUSTIFY[aTitle] || 'flex-end');
+  docRoot.style.setProperty('--align-co', aCo);
+  docRoot.style.setProperty('--align-foot', aFoot);
+  docRoot.style.setProperty('--align-foot-justify', JUSTIFY[aFoot] || 'center');
   docRoot.style.setProperty('--pfs', ctx.fs + 'px');
   docRoot.style.setProperty('--dn', String(ctx.dn));
   docRoot.style.setProperty('--pcard-ratio', (ctx.tpl.cards && ctx.tpl.cards.imgRatio) ? String(ctx.tpl.cards.imgRatio) : '2');

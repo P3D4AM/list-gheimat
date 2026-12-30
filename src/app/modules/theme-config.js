@@ -245,6 +245,14 @@ var ThemeCfg = (function () {
       fo[k] = r2(clamp(fo[k], R.scale[0], R.scale[1], 1));
     });
     if (ALIGNS.indexOf(fo.align) < 0) fo.align = 'auto';
+    /* (3.1.2) فونت/تراز مستقل عناصر سرصفحه و پاصفحه — خانوادهٔ خالی = تبعیت از فونت کلی */
+    var FONT_IDS = FONTS.map(function (x) { return x.id; });
+    ['familyTitle', 'familyCo', 'familyFoot'].forEach(function (k) {
+      if (typeof fo[k] !== 'string' || (fo[k] !== '' && FONT_IDS.indexOf(fo[k]) < 0)) fo[k] = '';
+    });
+    ['alignTitle', 'alignCo', 'alignFoot'].forEach(function (k) {
+      if (ALIGNS.indexOf(fo[k]) < 0) fo[k] = 'auto';
+    });
     fo.colorTitle = hexColor(fo.colorTitle, '#111827');
     fo.colorText = hexColor(fo.colorText, '#1f2937');
     fo.colorPrice = hexColor(fo.colorPrice, '#111827');

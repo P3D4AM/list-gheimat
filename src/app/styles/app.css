@@ -229,6 +229,10 @@ main{flex:1;padding:20px 22px 40px;max-width:1240px;width:100%;margin:0 auto}
 .st-title .st-note{width:100%;font-size:10.5px;font-weight:500;color:#64748b}
 .st-actions{display:flex;gap:7px}
 .st-ctl{display:flex;flex-direction:column;gap:4px;min-width:0}
+/* (3.1.2) کنترل‌های بی‌اثر در چیدمان/اندازهٔ فعلی — کم‌رنگ و قفل؛ با تغییر چیدمان فعال می‌شوند */
+.st-ctl.na{opacity:.42;filter:grayscale(.55)}
+.st-ctl.na input,.st-ctl.na select{pointer-events:none}
+.st-ctl.na::after{content:attr(data-na);font-size:9.5px;font-weight:700;color:#94a3b8;background:#f1f5f9;border-radius:6px;padding:2px 7px;align-self:flex-start}
 /* v1.4.0 (Section ۴): متن برچسب داخل span با شکستن خط کنترل‌شده — مقدار عددی
    هرگز روی متن نمی‌افتد؛ برچسب‌های بلند در عرض کم به‌جای هم‌پوشانی می‌شکنند. */
 .st-ctl>label{font-size:11px;font-weight:700;color:#475569;display:flex;justify-content:space-between;align-items:center;gap:8px}
@@ -321,12 +325,12 @@ body:not(.show-doc) #docWrap{min-height:0}
 .hf-logo{flex:none;width:3.6em;height:3.6em;border-radius:14px;background:var(--pd-tint);display:flex;align-items:center;justify-content:center;overflow:hidden;box-shadow:0 2px 10px rgba(15,23,42,.10)}
 .hf-logo img{width:100%;height:100%;object-fit:contain}
 .hf-logo .noimg{width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:1.7em;border-radius:inherit}
-.hf-id{flex:1;min-width:0;overflow:hidden}
-.hf-co{font-size:calc(1.32em * var(--fs-product,1));font-weight:800;color:var(--fc-text,var(--pd-text,#1f2937));line-height:1.5}
-.hf-tag{font-size:.92em;color:var(--pd-accent,#6b7280);margin-top:.2em;font-weight:600}
-.hf-doc{text-align:left;flex:none;max-width:46%}
-.hf-title{font-size:calc(1.5em * var(--fs-title,1));font-weight:800;color:var(--fc-title,var(--pd,#2f9e63));line-height:1.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hf-chips{display:flex;flex-wrap:wrap;gap:.35em;margin-top:.4em;justify-content:flex-end}
+.hf-id{flex:1;min-width:0;overflow:hidden;text-align:var(--align-co,start)}
+.hf-co{font-family:var(--font-co,inherit);font-size:calc(1.32em * var(--fs-product,1));font-weight:800;color:var(--fc-text,var(--pd-text,#1f2937));line-height:1.5}
+.hf-tag{font-family:var(--font-co,inherit);font-size:.92em;color:var(--pd-accent,#6b7280);margin-top:.2em;font-weight:600}
+.hf-doc{text-align:var(--align-title,left);flex:none;max-width:46%}
+.hf-title{font-family:var(--font-title,inherit);font-size:calc(1.5em * var(--fs-title,1));font-weight:800;color:var(--fc-title,var(--pd,#2f9e63));line-height:1.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hf-chips{display:flex;flex-wrap:wrap;gap:.35em;margin-top:.4em;justify-content:var(--align-title-justify,flex-end)}
 .hf-chips .chip{display:inline-flex;align-items:center;gap:.3em;font-size:calc(.72em * var(--fs-desc,1));font-weight:600;color:var(--fc-text,var(--pd-text,#374151));background:var(--pd-tint);border-radius:99px;padding:.3em .7em}
 .hf-rule{height:3px;border-radius:99px;margin-top:.8em;opacity:.9}
 /* سرصفحهٔ صفحات بعد */
@@ -334,20 +338,23 @@ body:not(.show-doc) #docWrap{min-height:0}
 .hs-logo{flex:none;width:2.1em;height:2.1em;border-radius:9px;background:var(--pd-tint);display:flex;align-items:center;justify-content:center;overflow:hidden}
 .hs-logo img{width:100%;height:100%;object-fit:contain}
 .hs-logo .noimg{width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:1.05em;border-radius:inherit}
-.hs-co{font-size:.98em;font-weight:700;color:var(--pd-text,#1f2937);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.hs-co{font-family:var(--font-co,inherit);font-size:.98em;font-weight:700;color:var(--pd-text,#1f2937);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .hs-sep{color:var(--pd-accent,#9ca3af);margin:0 .35em}
-.hs-doc{font-weight:500;color:var(--pd-accent,#6b7280)}
+.hs-doc{font-family:var(--font-title,inherit);font-weight:500;color:var(--pd-accent,#6b7280)}
 .hs-cont{margin-inline-start:auto;font-size:.74em;font-weight:700;color:var(--pd,#2f9e63);background:var(--pd-tint);border-radius:99px;padding:.32em .8em;white-space:nowrap}
 
 /* ---------- پیام تبلیغاتی + پانویس ---------- */
 .promo-chip{display:flex;align-items:center;justify-content:center;gap:.45em;height:100%;font-size:.88em;font-weight:700;color:var(--pd,#2f9e63);background:var(--pd-tint);border-radius:99px;padding:0 1em;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.p-foot{display:flex;flex-direction:column;justify-content:center;gap:.18em;height:100%;color:var(--pd-text,#4b5563)}
-.p-foot .l1{display:flex;align-items:center;justify-content:center;gap:.5em;flex-wrap:nowrap;overflow:hidden;white-space:nowrap}
+/* (3.1.2) پانویس: شکستن خط خودکار (زیر هم نوشته شدن) به‌جای بیرون‌زدن از کادر +
+   فونت و تراز مستقل (راست/وسط/چپ) از استودیوی تم */
+.p-foot{display:flex;flex-direction:column;justify-content:flex-end;gap:.18em;height:100%;color:var(--pd-text,#4b5563);
+  font-family:var(--font-foot,inherit);text-align:var(--align-foot,center)}
+.p-foot .l1{display:flex;align-items:center;justify-content:var(--align-foot-justify,center);gap:.5em;flex-wrap:wrap;overflow:hidden;white-space:normal}
 .p-foot .f-name{font-weight:800;color:var(--pd-text,#1f2937)}
 .p-foot .f-item{display:inline-flex;align-items:center;gap:.3em;font-size:.95em}
 .p-foot .f-sep{color:var(--pd-accent,#cbd5e1)}
 .p-foot .f-page{margin-inline-start:auto;font-weight:800;font-size:.92em;color:var(--pd,#2f9e63);background:var(--pd-tint);border-radius:99px;padding:.22em .75em;flex:none}
-.p-foot .l2{display:flex;align-items:center;gap:.35em;font-size:.88em;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;justify-content:center}
+.p-foot .l2{display:flex;align-items:center;gap:.35em;font-size:.88em;overflow:hidden;flex-wrap:wrap;white-space:normal;overflow-wrap:break-word;justify-content:var(--align-foot-justify,center)}
 .p-foot .l2 svg{flex:none}
 
 /* ---------- عنوان دسته ---------- */
@@ -369,8 +376,8 @@ body:not(.show-doc) #docWrap{min-height:0}
 .ptable th{background:var(--tbl-head,var(--pd,#2f9e63));color:var(--tbl-headtext,var(--pd-on,#fff));font-weight:700;
   padding:calc(.55em * var(--tbl-rowh,1)) calc(.55em * var(--tbl-padx,1));text-align:center;
   font-size:calc(.92em * var(--fs-head,1));white-space:nowrap;overflow:hidden}
-.ptable th:first-child{border-start-start-radius:8px;border-end-start-radius:8px}
-.ptable th:last-child{border-start-end-radius:8px;border-end-end-radius:8px}
+.ptable th:first-child{border-start-start-radius:calc(var(--tbl-radius,10px) * .6);border-end-start-radius:calc(var(--tbl-radius,10px) * .6)}
+.ptable th:last-child{border-start-end-radius:calc(var(--tbl-radius,10px) * .6);border-end-end-radius:calc(var(--tbl-radius,10px) * .6)}
 .ptable td{border-bottom:var(--tbl-linew,1px) solid var(--tbl-line,var(--pd-band,#e5e7eb));
   padding:calc(.5em * var(--tbl-rowh,1)) calc(.55em * var(--tbl-padx,1));vertical-align:middle;
   color:var(--tbl-text,var(--fc-text,var(--pd-text,#1f2937)))}
@@ -413,7 +420,7 @@ body:not(.show-doc) #docWrap{min-height:0}
 
 /* ---------- کارت محصول ---------- */
 .cards{display:grid;grid-template-columns:repeat(var(--pcard-per,3),1fr);align-items:stretch}
-.pcard{flex:1 1 0;min-width:0;background:var(--surf-card,#fff);border:1px solid var(--tbl-line,var(--pd-band,#e5e7eb));border-radius:var(--pcard-radius,14px);overflow:hidden;display:flex;flex-direction:column;box-shadow:0 2px 9px rgba(15,23,42,.07)}
+.pcard{flex:1 1 0;min-width:0;background:var(--surf-card,#fff);border:var(--tbl-linew,1px) solid var(--tbl-line,var(--pd-band,#e5e7eb));border-radius:var(--pcard-radius,14px);overflow:hidden;display:flex;flex-direction:column;box-shadow:0 2px 9px rgba(15,23,42,.07)}
 .doc[data-status=catalog] .pcard{box-shadow:0 2px 12px rgba(15,23,42,.10)}
 .pcard-img{position:relative;aspect-ratio:var(--pcard-ratio,3/2);background:var(--pd-tint);overflow:hidden}
 .pcard-img img{width:100%;height:100%;object-fit:cover;display:block}
@@ -436,7 +443,10 @@ body:not(.show-doc) #docWrap{min-height:0}
 .pcard-price .now:empty{display:none}
 
 /* ---------- جدول موبایل (ردیف کارتی تمام‌عرض) ---------- */
-.mrow{border:1px solid var(--tbl-line,var(--pd-band,#e5e7eb));border-radius:12px;background:var(--surf-card,#fff);padding:.7em .8em;display:flex;flex-direction:column;gap:.55em;box-shadow:0 1px 7px rgba(15,23,42,.05)}
+/* (3.1.2) ردیف‌های کارتی موبایل (جدول موبایل): گردی گوشه/ضخامت خط/ارتفاع و فاصلهٔ
+   متن/سطرهای یک‌درمیان از همان پیکربندی سطح تم پیروی می‌کنند */
+.mrow{border:var(--tbl-linew,1px) solid var(--tbl-line,var(--pd-band,#e5e7eb));border-radius:var(--tbl-radius,12px);background:var(--surf-card,#fff);padding:calc(.7em * var(--tbl-rowh,1)) calc(.8em * var(--tbl-padx,1));display:flex;flex-direction:column;gap:.55em;box-shadow:0 1px 7px rgba(15,23,42,.05)}
+.doc[data-zebra="on"] .mrow.alt{background:var(--tbl-zebra,rgba(0,0,0,.02))}
 .mrow-top{display:flex;gap:.8em}
 .mrow-img{flex:none;width:5.2em;height:5.2em;border-radius:10px;overflow:hidden;background:var(--pd-tint)}
 .mrow-img img{width:100%;height:100%;object-fit:cover}
