@@ -43,6 +43,7 @@ func (a *App) handleWAStatus(w http.ResponseWriter, r *http.Request) {
                         return
                 }
                 cli := newWahaClient(cfg)
+                cli.lg = a.logg
                 st, err := cli.SessionStatus(cfg.Session)
                 if err != nil {
                         out["connected"] = false
@@ -68,7 +69,9 @@ func (a *App) handleWAStartSession(w http.ResponseWriter, r *http.Request) {
                         return
                 }
                 ip, _ := clientMeta(r)
-                if err := newWahaClient(cfg).StartSession(cfg.Session); err != nil {
+                cli := newWahaClient(cfg)
+                cli.lg = a.logg
+                if err := cli.StartSession(cfg.Session); err != nil {
                         a.Store.audit(u.ID, u.Username, "whatsapp.start", "whatsapp", "", ip, "failed", err.Error())
                         writeErr(w, 502, err.Error())
                         return
@@ -90,7 +93,9 @@ func (a *App) handleWAQR(w http.ResponseWriter, r *http.Request) {
                         writeErr(w, 400, "ابتدا WhatsApp را در تنظیمات فعال کنید.")
                         return
                 }
-                png, err := newWahaClient(cfg).QR(cfg.Session)
+                cli := newWahaClient(cfg)
+                cli.lg = a.logg
+                png, err := cli.QR(cfg.Session)
                 if err != nil {
                         writeErr(w, 502, err.Error())
                         return
@@ -113,10 +118,20 @@ func (a *App) handleWAGroups(w http.ResponseWriter, r *http.Request) {
                         writeErr(w, 400, "ابتدا WhatsApp را در تنظیمات فعال کنید.")
                         return
                 }
-                groups, err := newWahaClient(cfg).Groups(cfg.Session)
+                cli := newWahaClient(cfg)
+                cli.lg = a.logg
+                groups, err := cli.Groups(cfg.Session)
                 if err != nil {
+                        /* 502 = خطای سرویس بالادستی (WAHA)؛ متن خطا دقیق است:
+                           علت واقعی (کلید/مسیر/نشست/شبکه) + endpoint + پاسخ WAHA */
                         writeErr(w, 502, err.Error())
                         return
+                }
+                /* name نرمال: بعضی موتورهای WAHA به‌جای name از subject می‌فرستند */
+                for i := range groups {
+                        if groups[i].Name == "" {
+                                groups[i].Name = groups[i].DisplayName()
+                        }
                 }
                 writeJSON(w, 200, map[string]interface{}{"groups": groups})
         }).ServeHTTP(w, r)

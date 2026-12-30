@@ -4,11 +4,19 @@
 // QR، گروه‌ها، ارسال متن/تصویر/فایل + زمان‌بند (Idempotency، جبران،
 // missed، بازیابی پس از ری‌استارت). اتصال واقعی به WhatsApp در اینجا
 // NOT TESTED است (به سرویس بیرونی و حساب واقعی نیاز دارد).
+//
+// فیک دقیقاً همان مسیرهای رسمی WAHA را پیاده می‌کند:
+//   GET  /api/sessions                (وضعیت)
+//   GET  /api/{session}/auth/qr      (تصویر QR)
+//   GET  /api/screenshot/{session}    (مسیر کلاسیک QR)
+//   GET  /api/{session}/groups        (گروه‌های واقعی)
+//   POST /api/sendText|sendImage|sendFile
 package main
 
 import (
         "encoding/json"
         "fmt"
+        "net"
         "net/http"
         "net/http/httptest"
         "strings"
@@ -17,36 +25,28 @@ import (
         "time"
 )
 
-/* ---------- WAHA فیک ---------- */
+/* ---------- WAHA فیک (قرارداد رسمی) ---------- */
 
 type fakeWaha struct {
         srv        *httptest.Server
-        session    string
+        session    string /* نشست شناخته‌شده؛ غیر از آن → 404 مثل WAHA واقعی */
+        apiKey     string /* اگر غیرخالی باشد، X-Api-Key اجباری است */
         sendCalls  int64
         lastBody   map[string]interface{}
         statusCode int64 /* کد پاسخ ارسال */
+
+        groupsPath    string /* آخرین مسیر دریافت گروه‌ها */
+        groupsSession string /* نشستی که از مسیر خوانده شد */
+        groupsKey     string /* کلید دریافتی در هدر دریافت گروه‌ها */
+        groupsHits    int64
+        qrTried       []string /* مسیرهای QR به‌ترتیب امتحان‌شده */
 }
 
 func newFakeWaha(t *testing.T) *fakeWaha {
         t.Helper()
         f := &fakeWaha{session: "vistora"}
+        png := []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 1, 2, 3}
         mux := http.NewServeMux()
-        mux.HandleFunc("/api/sessions", func(w http.ResponseWriter, r *http.Request) {
-                w.Header().Set("Content-Type", "application/json")
-                fmt.Fprintf(w, `[{"name":"%s","status":"WORKING"}]`, f.session)
-        })
-        mux.HandleFunc("/api/screenshot/", func(w http.ResponseWriter, r *http.Request) {
-                w.Header().Set("Content-Type", "image/png")
-                _, _ = w.Write([]byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 1, 2, 3})
-        })
-        mux.HandleFunc("/api/groups", func(w http.ResponseWriter, r *http.Request) {
-                if r.URL.Query().Get("session") != f.session {
-                        w.WriteHeader(400)
-                        return
-                }
-                w.Header().Set("Content-Type", "application/json")
-                fmt.Fprint(w, `[{"id":"1203@g.us","name":"گروه مشتریان"},{"id":"9876@g.us","name":"مدیران"}]`)
-        })
         send := func(w http.ResponseWriter, r *http.Request) {
                 atomic.AddInt64(&f.sendCalls, 1)
                 var body map[string]interface{}
@@ -60,15 +60,67 @@ func newFakeWaha(t *testing.T) *fakeWaha {
                 w.WriteHeader(int(code))
                 fmt.Fprint(w, `{"id":"true_9@WAHA-TEST"}`)
         }
-        mux.HandleFunc("/api/sendText", send)
-        mux.HandleFunc("/api/sendImage", send)
-        mux.HandleFunc("/api/sendFile", send)
+        /* مسیریابی دستی — دقیقاً مثل WAHA واقعی: هر مسیر ناشناخته → 404 */
+        mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+                if f.apiKey != "" && r.Header.Get("X-Api-Key") != f.apiKey {
+                        w.WriteHeader(http.StatusUnauthorized)
+                        _, _ = w.Write([]byte(`{"statusCode":401,"message":"Unauthorized: invalid api key"}`))
+                        return
+                }
+                p := strings.TrimPrefix(r.URL.Path, "/api/")
+                parts := strings.Split(p, "/")
+                switch {
+                case p == "sessions" && r.Method == http.MethodGet: /* فهرست نشست‌ها */
+                        w.Header().Set("Content-Type", "application/json")
+                        fmt.Fprintf(w, `[{"name":"%s","status":"WORKING"}]`, f.session)
+                case p == "sessions" && r.Method == http.MethodPost: /* ساخت نشست */
+                        var b map[string]interface{}
+                        _ = json.NewDecoder(r.Body).Decode(&b)
+                        if s, _ := b["name"].(string); s == "" {
+                                w.WriteHeader(400)
+                                return
+                        }
+                        w.WriteHeader(201)
+                        fmt.Fprintf(w, `{"name":"%s","status":"STARTING"}`, b["name"])
+                case len(parts) == 2 && parts[1] == "groups" && r.Method == http.MethodGet:
+                        /* مسیر رسمی گروه‌ها: /api/{session}/groups */
+                        atomic.AddInt64(&f.groupsHits, 1)
+                        f.groupsPath = r.URL.Path
+                        f.groupsSession = parts[0]
+                        f.groupsKey = r.Header.Get("X-Api-Key")
+                        if parts[0] != f.session {
+                                w.WriteHeader(http.StatusNotFound)
+                                _, _ = w.Write([]byte(`{"statusCode":404,"error":"Not Found","message":"session not found"}`))
+                                return
+                        }
+                        w.Header().Set("Content-Type", "application/json")
+                        fmt.Fprint(w, `[{"id":"1203@g.us","name":"گروه مشتریان"},{"id":"9876@g.us","name":"مدیران"}]`)
+                case len(parts) == 3 && parts[1] == "auth" && parts[2] == "qr": /* QR رسمی */
+                        f.qrTried = append(f.qrTried, r.URL.Path)
+                        w.Header().Set("Content-Type", "image/png")
+                        _, _ = w.Write(png)
+                case len(parts) == 2 && parts[0] == "screenshot": /* QR کلاسیک */
+                        f.qrTried = append(f.qrTried, r.URL.Path)
+                        w.Header().Set("Content-Type", "image/png")
+                        _, _ = w.Write(png)
+                case p == "sendText" && r.Method == http.MethodPost:
+                        send(w, r)
+                case p == "sendImage" && r.Method == http.MethodPost:
+                        send(w, r)
+                case p == "sendFile" && r.Method == http.MethodPost:
+                        send(w, r)
+                default: /* مثل WAHA واقعی: مسیر ناشناخته → 404 */
+                        w.WriteHeader(http.StatusNotFound)
+                        _, _ = w.Write([]byte(`{"statusCode":404,"error":"Not Found","message":"Cannot ` + r.Method + ` " + r.URL.Path}`))
+                }
+        })
         f.srv = httptest.NewServer(mux)
         t.Cleanup(f.srv.Close)
         return f
 }
 
 func (f *fakeWaha) client(t *testing.T) *wahaClient {
+        t.Helper()
         return newWahaClient(WhatsAppConfig{Enabled: true, BaseURL: f.srv.URL, Session: "vistora"})
 }
 
@@ -76,7 +128,9 @@ func (f *fakeWaha) client(t *testing.T) *wahaClient {
 
 func TestWahaClientContract(t *testing.T) {
         f := newFakeWaha(t)
-        c := f.client(t)
+        f.apiKey = "secret123" /* فیک مثل WAHA واقعی کلید را الزامی می‌کند */
+        c := newWahaClient(WhatsAppConfig{Enabled: true, BaseURL: f.srv.URL,
+                Session: "vistora", APIKey: "secret123"})
 
         if st, err := c.SessionStatus("vistora"); err != nil || st != "WORKING" {
                 t.Fatalf("SessionStatus: %v %q", err, st)
@@ -88,9 +142,20 @@ func TestWahaClientContract(t *testing.T) {
         if err != nil || len(qr) < 8 || qr[0] != 0x89 {
                 t.Fatalf("QR: err=%v len=%d", err, len(qr))
         }
+        /* اولین مسیر QR رسمی باید /api/{session}/auth/qr باشد */
+        if len(f.qrTried) == 0 || f.qrTried[0] != "/api/vistora/auth/qr" {
+                t.Fatalf("مسیر QR رسمی امتحان نشد: %v", f.qrTried)
+        }
         groups, err := c.Groups("vistora")
         if err != nil || len(groups) != 2 || groups[0].ID != "1203@g.us" {
                 t.Fatalf("Groups: %v %+v", err, groups)
+        }
+        /* گروه‌ها باید از مسیر رسمی /api/{session}/groups با کلید X-Api-Key بیایند */
+        if f.groupsPath != "/api/vistora/groups" || f.groupsSession != "vistora" {
+                t.Fatalf("مسیر گروه‌ها نادرست: path=%s session=%s", f.groupsPath, f.groupsSession)
+        }
+        if f.groupsKey != "secret123" {
+                t.Fatalf("هدر X-Api-Key ارسال نشد: %q", f.groupsKey)
         }
         if id, err := c.SendText("vistora", "1203@g.us", "سلام"); err != nil || id != "true_9@WAHA-TEST" {
                 t.Fatalf("SendText: %v %q", err, id)
@@ -104,6 +169,145 @@ func TestWahaClientContract(t *testing.T) {
         }
         if f.lastBody["filename"] != "list.pdf" {
                 t.Fatalf("filename پاس نشد: %+v", f.lastBody)
+        }
+        /* شروع نشست: 200/201/409 همه موفق‌اند */
+        if err := c.StartSession("vistora"); err != nil {
+                t.Fatalf("StartSession: %v", err)
+        }
+}
+
+/* تست پذیرش: نام نشست اشتباه → خطای دقیق 404 (نه «WORKING نبودن») */
+func TestWahaGroupsWrongSessionIs404(t *testing.T) {
+        f := newFakeWaha(t)
+        c := f.client(t)
+        _, err := c.Groups("wrong-session")
+        if err == nil {
+                t.Fatal("نشست اشتباه باید خطا بدهد")
+        }
+        msg := err.Error()
+        if !strings.Contains(msg, "404") || !strings.Contains(msg, "پیدا نشد") {
+                t.Fatalf("خطا باید کد 404 و علت دقیق را بگوید: %q", msg)
+        }
+        if !strings.Contains(msg, "/api/wrong-session/groups") {
+                t.Fatalf("خطا باید endpoint فراخوانی‌شده را ذکر کند: %q", msg)
+        }
+        if strings.Contains(msg, "WORKING") {
+                t.Fatalf("404 نباید به‌اشتباه «WORKING نبودن نشست» گزارش شود: %q", msg)
+        }
+        /* پاسخ متن خطای WAHA هم باید بیاید */
+        if !strings.Contains(msg, "session not found") {
+                t.Fatalf("متن خطای برگشتی WAHA باید در پیام باشد: %q", msg)
+        }
+}
+
+/* تست پذیرش: کلید API اشتباه → خطای دقیق 401 */
+func TestWahaWrongAPIKeyIs401(t *testing.T) {
+        f := newFakeWaha(t)
+        f.apiKey = "correct-key"
+        c := newWahaClient(WhatsAppConfig{Enabled: true, BaseURL: f.srv.URL,
+                Session: "vistora", APIKey: "wrong-key"})
+
+        _, err := c.Groups("vistora")
+        if err == nil || !strings.Contains(err.Error(), "کلید API") {
+                t.Fatalf("خطای 401 باید «کلید API نامعتبر» را بگوید: %v", err)
+        }
+        _, err = c.SessionStatus("vistora")
+        if err == nil {
+                t.Fatal("وضعیت هم باید خطا بدهد")
+        }
+        /* پیام قدیمی گمراه‌کننده «ساخته نشده» نباید باشد */
+        if strings.Contains(err.Error(), "ساخته نشده") {
+                t.Fatalf("401 نباید به‌اشتباه «ساخته نشدن نشست» گزارش شود: %v", err)
+        }
+        if !strings.Contains(err.Error(), "کلید API") {
+                t.Fatalf("خطای وضعیت باید کلید API را علت بگوید: %v", err)
+        }
+}
+
+/* تست پذیرش: Base URL نامعتبر → خطای اتصال روشن */
+func TestWahaUnreachableBaseURL(t *testing.T) {
+        /* پورت بستهٔ قطعی: یک شنوندهٔ آزاد می‌گیریم و می‌بندیم */
+        l, err := net.Listen("tcp", "127.0.0.1:0")
+        if err != nil {
+                t.Skip("port not available")
+        }
+        port := l.Addr().(*net.TCPAddr).Port
+        _ = l.Close()
+
+        c := newWahaClient(WhatsAppConfig{Enabled: true,
+                BaseURL: fmt.Sprintf("http://127.0.0.1:%d", port), Session: "vistora"})
+        _, err = c.Groups("vistora")
+        if err == nil || !strings.Contains(err.Error(), "در دسترس نیست") {
+                t.Fatalf("خطای اتصال باید «WAHA در دسترس نیست» بگوید: %v", err)
+        }
+}
+
+/* تست پذیرش: Base URL با /api یا اسلش انتهایی → بدون تکرار مسیر */
+func TestWahaBaseURLNormalization(t *testing.T) {
+        f := newFakeWaha(t)
+        for _, base := range []string{
+                f.srv.URL,
+                f.srv.URL + "/",
+                f.srv.URL + "/api",
+                f.srv.URL + "/api/",
+        } {
+                c := newWahaClient(WhatsAppConfig{Enabled: true, BaseURL: base, Session: "vistora"})
+                if _, err := c.Groups("vistora"); err != nil {
+                        t.Fatalf("base %q → گروه‌ها باید موفق باشد (بدون /api/api): %v", base, err)
+                }
+                if f.groupsPath != "/api/vistora/groups" {
+                        t.Fatalf("base %q → مسیر نادرست: %s", base, f.groupsPath)
+                }
+        }
+}
+
+/* تست پذیرش: تغییر نام نشست → همهٔ درخواست‌ها از نام جدید */
+func TestWahaSessionNameIsDynamic(t *testing.T) {
+        f := newFakeWaha(t)
+        f.session = "team2"
+        a := waTestApp(t, f.srv.URL)
+
+        /* تغییر نام نشست در تنظیمات ذخیره می‌شود */
+        cfg, _ := loadWhatsAppConfig(a.Root)
+        cfg.Session = "team2"
+        if err := saveWhatsAppConfig(a.Root, cfg); err != nil {
+                t.Fatal(err)
+        }
+        /* زمان‌بند باید با نام جدید ارسال کند (تنظیمات هر بار تازه خوانده می‌شود) */
+        waInsertJob(t, a, "daily", "08:00", "", 1)
+        a.waTick(waNow)
+        if n := atomic.LoadInt64(&f.sendCalls); n != 1 {
+                t.Fatalf("ارسال باید با نشست جدید انجام شود؛ %d", n)
+        }
+        if f.lastBody["session"] != "team2" {
+                t.Fatalf("ارسال باید session=team2 باشد: %+v", f.lastBody)
+        }
+        /* دریافت گروه‌ها هم با نام جدید از مسیر جدید می‌رود */
+        c := newWahaClient(cfg)
+        if _, err := c.Groups("team2"); err != nil {
+                t.Fatalf("گروه‌ها با نشست جدید: %v", err)
+        }
+        if f.groupsPath != "/api/team2/groups" {
+                t.Fatalf("گروه‌ها باید از /api/team2/groups بیایند: %s", f.groupsPath)
+        }
+}
+
+/* موتورهایی از WAHA که نام گروه را در subject می‌فرستند */
+func TestWahaGroupSubjectFallback(t *testing.T) {
+        mux := http.NewServeMux()
+        mux.HandleFunc("/api/{session}/groups", func(w http.ResponseWriter, r *http.Request) {
+                w.Header().Set("Content-Type", "application/json")
+                fmt.Fprint(w, `[{"id":"1@g.us","subject":"فروشگاه مرکزی"}]`)
+        })
+        srv := httptest.NewServer(mux)
+        t.Cleanup(srv.Close)
+        c := newWahaClient(WhatsAppConfig{Enabled: true, BaseURL: srv.URL, Session: "vistora"})
+        gs, err := c.Groups("vistora")
+        if err != nil || len(gs) != 1 {
+                t.Fatalf("Groups: %v %+v", err, gs)
+        }
+        if gs[0].DisplayName() != "فروشگاه مرکزی" {
+                t.Fatalf("نام گروه باید از subject خوانده شود: %+v", gs[0])
         }
 }
 
@@ -264,4 +468,135 @@ func TestWhatsAppStateText(t *testing.T) {
                         t.Fatalf("متن پیام باید «%s» را داشته باشد؛ متن:\n%s", want, txt)
                 }
         }
+}
+
+/* ---------- E2E: کل جریان از مسیرهای واقعی API (احراز هویت + RBAC + هندلرها) ---------- */
+
+/* تست پذیرش کامل: ورود مدیر کل → ذخیرهٔ تنظیمات → وضعیت → گروه‌ها →
+   ساخت کار → ارسال فوری → تغییر نام نشست → خطای دقیق نشست نامعتبر */
+func TestWhatsAppAdminAPIEndToEnd(t *testing.T) {
+	f := newFakeWaha(t)
+	a, srv := newServerApp(t)
+	mkUser(t, a, "root", "root-password-12345", roleSuperAdmin, true)
+	c := newJarClient()
+	loginAs(t, srv, c, "root", "root-password-12345")
+
+	put := func(body string) *http.Response {
+		req, _ := http.NewRequest(http.MethodPut, srv.URL+"/api/admin/whatsapp/config", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		r, err := c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	get := func(path string) (int, map[string]interface{}) {
+		r, err := c.Get(srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Body.Close()
+		var m map[string]interface{}
+		_ = json.NewDecoder(r.Body).Decode(&m)
+		return r.StatusCode, m
+	}
+
+	/* ۱) ذخیرهٔ تنظیمات: Base URL + نشست vistora */
+	r := put(`{"enabled":true,"baseUrl":"` + f.srv.URL + `","apiKey":"","session":"vistora","graceMinutes":60}`)
+	r.Body.Close()
+	if r.StatusCode != http.StatusOK {
+		t.Fatalf("ذخیرهٔ تنظیمات: %d", r.StatusCode)
+	}
+
+	/* ۲) وضعیت: متصل و WORKING (مثل گزارش کاربر) */
+	code, st := get("/api/admin/whatsapp/status")
+	if code != 200 || st["connected"] != true || st["ready"] != true || st["sessionStatus"] != "WORKING" {
+		t.Fatalf("وضعیت: code=%d st=%v", code, st)
+	}
+
+	/* ۳) گروه‌ها: باید از مسیر رسمی /api/vistora/groups بیایند (با 200) */
+	code, g := get("/api/admin/whatsapp/groups")
+	if code != 200 {
+		t.Fatalf("گروه‌ها باید 200 باشند؛ %d", code)
+	}
+	groups, _ := g["groups"].([]interface{})
+	if len(groups) != 2 {
+		t.Fatalf("باید ۲ گروه بیاید؛ %d", len(groups))
+	}
+	if f.groupsPath != "/api/vistora/groups" {
+		t.Fatalf("گروه‌ها از مسیر نادرست خواسته شد: %s", f.groupsPath)
+	}
+
+	/* ۴) ساخت کار زمان‌بندی با گروه واقعی (مثل فرم UI) */
+	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/admin/whatsapp/jobs", strings.NewReader(
+		`{"title":"لیست صبح","chatId":"1203@g.us","chatName":"گروه مشتریان","kind":"daily","time":"08:00",`+
+			`"weekdays":[],"monthDay":1,"payloadMode":"text","attachment":"","caption":"","header":"سربرگ","enabled":true}`))
+	req.Header.Set("Content-Type", "application/json")
+	r, err := c.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var jr map[string]interface{}
+	_ = json.NewDecoder(r.Body).Decode(&jr)
+	r.Body.Close()
+	if r.StatusCode != 200 || jr["ok"] != true {
+		t.Fatalf("ساخت کار: %d %v", r.StatusCode, jr)
+	}
+	jobID, _ := jr["id"].(string)
+	if jobID == "" {
+		t.Fatal("شناسهٔ کار خالی")
+	}
+
+	/* ۵) فهرست کارها: همان کار ذخیره‌شده */
+	code, jl := get("/api/admin/whatsapp/jobs")
+	if code != 200 {
+		t.Fatalf("فهرست کارها: %d", code)
+	}
+	jobs, _ := jl["jobs"].([]interface{})
+	if len(jobs) != 1 {
+		t.Fatalf("باید ۱ کار باشد؛ %d", len(jobs))
+	}
+
+	/* ۶) ارسال فوری: موفق + شناسهٔ پیام WAHA */
+	req, _ = http.NewRequest(http.MethodPost, srv.URL+"/api/admin/whatsapp/jobs/"+jobID+"/run", nil)
+	r, err = c.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rr map[string]interface{}
+	_ = json.NewDecoder(r.Body).Decode(&rr)
+	r.Body.Close()
+	if r.StatusCode != 200 || rr["ok"] != true || rr["messageId"] != "true_9@WAHA-TEST" {
+		t.Fatalf("ارسال فوری: %d %v", r.StatusCode, rr)
+	}
+	if n := atomic.LoadInt64(&f.sendCalls); n != 1 {
+		t.Fatalf("باید یک ارسال ثبت شود؛ %d", n)
+	}
+
+	/* ۷) تغییر نام نشست در تنظیمات → همهٔ درخواست‌ها از نام جدید */
+	f.session = "team2"
+	r = put(`{"enabled":true,"baseUrl":"` + f.srv.URL + `","apiKey":"","session":"team2","graceMinutes":60}`)
+	r.Body.Close()
+	if r.StatusCode != http.StatusOK {
+		t.Fatalf("تغییر نشست: %d", r.StatusCode)
+	}
+	code, st = get("/api/admin/whatsapp/status")
+	if code != 200 || st["ready"] != true {
+		t.Fatalf("وضعیت با نشست جدید: %d %v", code, st)
+	}
+	code, _ = get("/api/admin/whatsapp/groups")
+	if code != 200 || f.groupsPath != "/api/team2/groups" {
+		t.Fatalf("گروه‌ها باید با نشست جدید بیایند: code=%d path=%s", code, f.groupsPath)
+	}
+
+	/* ۸) نشست نامعتبر → خطای دقیق 404 (نه «WORKING نبودن») */
+	r = put(`{"enabled":true,"baseUrl":"` + f.srv.URL + `","apiKey":"","session":"no-such","graceMinutes":60}`)
+	r.Body.Close()
+	code, g = get("/api/admin/whatsapp/groups")
+	if code != http.StatusBadGateway {
+		t.Fatalf("خطای بالادستی باید 502 باشد؛ %d", code)
+	}
+	if em, _ := g["error"].(string); !strings.Contains(em, "404") || !strings.Contains(em, "پیدا نشد") {
+		t.Fatalf("پیام خطا باید 404 دقیق باشد: %v", g["error"])
+	}
 }

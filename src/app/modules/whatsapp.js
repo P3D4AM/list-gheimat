@@ -78,6 +78,9 @@ var LG_WA = (function () {
       html += '<div class="field"><label>نشانی WAHA (روی همان رایانه یا سرور شبکه)</label>' +
         '<input id="waUrl" dir="ltr" value="' + esc(cfg.baseUrl || '') + '" placeholder="http://127.0.0.1:3000">' +
         '<div class="dim">راهنمای نصب WAHA: docker run -p 3000:3000/tcp devlikeapro/waha</div></div>' +
+        '<div class="field"><label>نام نشست WAHA (Session Name)</label>' +
+        '<input id="waSession" dir="ltr" value="' + esc(cfg.session || 'vistora') + '" placeholder="vistora">' +
+        '<div class="dim">نام نشستی که در WAHA ساخته‌اید — همهٔ درخواست‌ها (وضعیت، QR، گروه‌ها، ارسال) از همین نام استفاده می‌کنند.</div></div>' +
         '<div class="field"><label>کلید API (اختیاری — اگر در WAHA فعال کرده‌اید)</label>' +
         '<input id="waKey" dir="ltr" value="' + esc(cfg.apiKey || '') + '" placeholder="در صورت تنظیم، همین مقدار حفظ می‌شود"></div>' +
         '<div class="field"><label>فعال‌سازی</label>' +
@@ -102,11 +105,12 @@ var LG_WA = (function () {
   function bindConfig(box) {
     var save = document.getElementById('waSave');
     if (save) save.addEventListener('click', function () {
+      var sessEl = document.getElementById('waSession');
       var body = {
         enabled: document.getElementById('waEnabled').checked,
         baseUrl: (document.getElementById('waUrl').value || '').trim(),
         apiKey: (document.getElementById('waKey').value || '').trim(),
-        session: 'vistora',
+        session: sessEl ? (sessEl.value || '').trim() : '',
         graceMinutes: 120,
       };
       api('PUT', 'api/admin/whatsapp/config', body).then(function () {
@@ -189,7 +193,12 @@ var LG_WA = (function () {
   function bindJobs(payloads) {
     var box = document.getElementById('waJobsBox');
     var newBtn = document.getElementById('waNewJob');
+    /* #waNewJob هر بار با innerHTML تازه ساخته می‌شود — شنونده‌اش تازه است؛
+       اما #waJobsBox خودش ماندگار است: شنوندهٔ مشترک فقط «یک بار» نصب می‌شود
+       وگرنه هر نوسازی جدول، کلیک‌ها (و ارسال‌های فوری!) را تکراری اجرا می‌کند. */
     if (newBtn) newBtn.addEventListener('click', function () { jobEditor(null, payloads); });
+    if (!box || box.dataset.jobsBound) return;
+    box.dataset.jobsBound = '1';
     box.addEventListener('click', function (e) {
       var btn = e.target.closest('button[data-act]');
       if (!btn) return;
@@ -272,7 +281,6 @@ var LG_WA = (function () {
           '<input id="wj-caption" value="' + esc(jb ? (jb.caption || '') : '') + '" placeholder="مثلاً: PDF کامل محصولات"></div>' +
           '<div class="dlg-actions"><button class="btn btn-primary" type="submit">' + icon('save', 13) + ' ذخیره</button></div>' +
           '</form>';
-        var dlgFn = LG_ADMIN.confirmDlg || null;
         var title = jb ? 'ویرایش کار: ' + jb.title : 'کار ارسال جدید';
         var mountDlg = function (root) {
           var kindSel = root.querySelector('#wj-kind');
@@ -303,9 +311,15 @@ var LG_WA = (function () {
           });
           root.querySelector('#waJobForm').addEventListener('submit', function (e) {
             e.preventDefault();
+            var gSel = root.querySelector('#wj-group');
+            var gOpt = (gSel && gSel.selectedOptions) ? gSel.selectedOptions[0] : null;
+            var chatId = root.querySelector('#wj-group').value;
+            /* نام خوانا گروه از گزینهٔ انتخابی (متن گزینه: «نام — شناسه») */
+            var chatName = (chatId && gOpt) ? String(gOpt.textContent || '').split(' — ')[0].trim() : '';
             var body = {
               title: root.querySelector('#wj-title').value.trim(),
-              chatId: root.querySelector('#wj-group').value,
+              chatId: chatId,
+              chatName: chatName,
               kind: root.querySelector('#wj-kind').value,
               time: root.querySelector('#wj-time').value.trim(),
               weekdays: Array.prototype.map.call(root.querySelectorAll('input[data-wd]:checked'), function (c) { return c.dataset.wd; }),
@@ -325,14 +339,20 @@ var LG_WA = (function () {
           });
           syncKind();
         };
-        if (dlgFn) {
-          dlgFn(title, html, function (root) { mountDlg(root); }, false);
-        } else {
-          var dv = document.createElement('div');
-          dv.innerHTML = html;
-          document.body.appendChild(dv);
-          mountDlg(dv);
-        }
+        /* دیالوگ مستقل با الگوی مشترک برنامه (confirmDlg مخصوص «تأیید» است نه فرم) */
+        var oldDlg = document.getElementById('waJobDlg');
+        if (oldDlg) oldDlg.remove();
+        var back = document.createElement('div');
+        back.className = 'backdrop open';
+        back.id = 'waJobDlg';
+        back.innerHTML = '<div class="modal modal-wide">' +
+          '<div class="modal-head"><h3 class="m-title">' + esc(title) + '</h3>' +
+          '<button class="btn-icon x" id="waJobDlgX" type="button">' + icon('x', 14) + '</button></div>' +
+          '<div class="modal-body">' + html + '</div></div>';
+        document.body.appendChild(back);
+        document.getElementById('waJobDlgX').addEventListener('click', function () { back.remove(); });
+        back.addEventListener('click', function (e) { if (e.target === back) back.remove(); });
+        mountDlg(back);
       });
     }).catch(function (e) {
       toast('گروه‌ها دریافت نشد: ' + e.message, true);

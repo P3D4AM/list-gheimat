@@ -219,6 +219,7 @@ func (a *App) waRunJob(j waJob, occurrence, statusOverride string) (msgID, statu
                 return "", "skipped", "WhatsApp در تنظیمات فعال نیست", false
         }
         cli := newWahaClient(cfg)
+        cli.lg = a.logg
         if statusOverride == "missed" {
                 return "", "missed", "زمان مقرر گذشته بود (فرصت جبران تمام)", false
         }

@@ -12,9 +12,12 @@ import (
         "bytes"
         "encoding/base64"
         "encoding/json"
+        "errors"
         "fmt"
         "io"
+        "log"
         "net/http"
+        "net/url"
         "os"
         "path/filepath"
         "strings"
@@ -81,32 +84,73 @@ func saveWhatsAppConfig(root string, cfg WhatsAppConfig) error {
 
 /* ---------- کلاینت WAHA ---------- */
 
+/*
+همهٔ مسیرها مطابق API رسمی WAHA (docs: waha.devlike.pro):
+  GET  /api/sessions                   — فهرست نشست‌ها + وضعیت
+  POST /api/sessions                   — ساخت/شروع نشست (idempotent؛ 409 = از قبل هست)
+  GET  /api/{session}/auth/qr          — تصویر QR اتصال
+  GET  /api/screenshot/{session}       — اسکرین‌شات/QR (مسیر کلاسیک)
+  GET  /api/{session}/groups           — فهرست گروه‌های واقعی حساب
+  POST /api/sendText|sendImage|sendFile — ارسال (session در بدنه)
+*/
+
 type wahaClient struct {
         base   string
         apiKey string
         hc     *http.Client
+        lg     *log.Logger /* لاگ تشخیصی اختیاری؛ کلید API هرگز لاگ نمی‌شود */
+}
+
+/* normalizeWahaBase — نرمال‌سازی Base URL کاربر:
+   حذف اسلش انتهایی و حذف «/api» انتهایی (جلوگیری از /api/api/…) */
+func normalizeWahaBase(u string) string {
+        u = strings.TrimRight(strings.TrimSpace(u), "/")
+        for strings.HasSuffix(u, "/api") {
+                u = strings.TrimSuffix(u, "/api")
+                u = strings.TrimRight(u, "/")
+        }
+        return u
 }
 
 func newWahaClient(cfg WhatsAppConfig) *wahaClient {
         return &wahaClient{
-                base:   strings.TrimRight(cfg.BaseURL, "/"),
+                base:   normalizeWahaBase(cfg.BaseURL),
                 apiKey: cfg.APIKey,
                 hc:     &http.Client{Timeout: 20 * time.Second},
         }
 }
 
-func (c *wahaClient) do(method, path string, body interface{}, out interface{}) (int, error) {
+func (c *wahaClient) logf(format string, args ...interface{}) {
+        if c.lg != nil {
+                c.lg.Printf(format, args...)
+        }
+}
+
+/* waTrunc — کوتاه‌کردن متن پاسخ برای پیام/لاگ */
+func waTrunc(s string, n int) string {
+        s = strings.TrimSpace(s)
+        if len(s) > n {
+                return s[:n] + "…"
+        }
+        return s
+}
+
+/* do — اجرای درخواست؛ خروجی: کد وضعیت، متن کامل پاسخ، خطای سطح شبکه.
+   بدنهٔ پاسخ همیشه خوانده می‌شود تا متن خطای واقعی WAHA در پیام‌ها بیاید.
+   لاگ تشخیصی فقط برای درخواست‌های ناموفق: endpoint + نشست + کد + متن خطا
+   (بدون هیچ اطلاعات حساسی — کلید API فقط در Header است و هرگز لاگ نمی‌شود). */
+func (c *wahaClient) do(method, path, session string, body, out interface{}) (int, string, error) {
         var rdr io.Reader
         if body != nil {
                 b, err := json.Marshal(body)
                 if err != nil {
-                        return 0, err
+                        return 0, "", err
                 }
                 rdr = bytes.NewReader(b)
         }
         req, err := http.NewRequest(method, c.base+path, rdr)
         if err != nil {
-                return 0, err
+                return 0, "", err
         }
         req.Header.Set("Accept", "application/json")
         if body != nil {
@@ -117,19 +161,52 @@ func (c *wahaClient) do(method, path string, body interface{}, out interface{}) 
         }
         resp, err := c.hc.Do(req)
         if err != nil {
-                return 0, err
+                c.logf("waha: session=%s %s %s → خطای شبکه: %v", session, method, path, err)
+                return 0, "", err
         }
         defer resp.Body.Close()
-        if out != nil {
-                b, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
-                if err != nil {
-                        return resp.StatusCode, err
-                }
-                if len(b) > 0 {
-                        _ = json.Unmarshal(b, out)
-                }
+        b, rerr := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+        if rerr != nil {
+                return resp.StatusCode, "", rerr
         }
-        return resp.StatusCode, nil
+        if out != nil && len(b) > 0 {
+                _ = json.Unmarshal(b, out)
+        }
+        if resp.StatusCode >= 400 {
+                c.logf("waha: session=%s %s %s → HTTP %d — %s",
+                        session, method, path, resp.StatusCode, waTrunc(string(b), 200))
+        }
+        return resp.StatusCode, string(b), nil
+}
+
+/* wahaNetError — خطای اتصال/شبکه با علت روشن (مثلاً WAHA خاموش است) */
+func wahaNetError(action string, err error) error {
+        return fmt.Errorf("%s ناموفق: سرویس WAHA در دسترس نیست — نشانی Base URL را بررسی کنید و مطمئن شوید WAHA روشن است (%v)",
+                action, err)
+}
+
+/* wahaHTTPError — خطای HTTP با علت دقیق فارسی؛ شامل endpoint و متن پاسخ WAHA.
+   404 هرگز به‌اشتباه «WORKING نبودن نشست» گزارش نمی‌شود. */
+func wahaHTTPError(action string, code int, endpoint, body string) error {
+        var reason string
+        switch {
+        case code == http.StatusUnauthorized || code == http.StatusForbidden:
+                reason = "کلید API نامعتبر یا احراز هویت در WAHA ناموفق"
+        case code == http.StatusNotFound:
+                reason = "مسیر API یا نشست موردنظر در WAHA پیدا نشد"
+        case code >= 500:
+                reason = "خطای داخلی سرویس WAHA"
+        default:
+                reason = "پاسخ غیرمنتظره از WAHA"
+        }
+        msg := fmt.Sprintf("%s ناموفق (کد %d) — %s", action, code, reason)
+        if endpoint != "" {
+                msg += " [" + endpoint + "]"
+        }
+        if t := waTrunc(body, 200); t != "" {
+                msg += " — پاسخ WAHA: " + t
+        }
+        return errors.New(msg)
 }
 
 /* wahaSession — وضعیت نشست: WORKING/SCAN_QR/STARTING/... */
@@ -138,11 +215,16 @@ type wahaSession struct {
         Status string `json:"status"`
 }
 
-/* SessionStatus — وضعیت نشست ما؛ خطای شبکه با پیام فارسی برمی‌گردد */
+/* SessionStatus — وضعیت نشست ما؛ خطای شبکه و خطای HTTP با پیام دقیق فارسی */
 func (c *wahaClient) SessionStatus(session string) (string, error) {
+        const ep = "GET /api/sessions"
         var sessions []wahaSession
-        if _, err := c.do(http.MethodGet, "/api/sessions", nil, &sessions); err != nil {
-                return "", fmt.Errorf("اتصال به WAHA ناموفق: %v", err)
+        code, body, err := c.do(http.MethodGet, "/api/sessions", session, nil, &sessions)
+        if err != nil {
+                return "", wahaNetError("دریافت وضعیت نشست", err)
+        }
+        if code != http.StatusOK {
+                return "", wahaHTTPError("دریافت وضعیت نشست", code, ep, body)
         }
         for _, s := range sessions {
                 if s.Name == session {
@@ -154,62 +236,83 @@ func (c *wahaClient) SessionStatus(session string) (string, error) {
 
 /* StartSession — ساخت/شروع نشست (idempotent) */
 func (c *wahaClient) StartSession(session string) error {
-        code, err := c.do(http.MethodPost, "/api/sessions",
+        const ep = "POST /api/sessions"
+        code, body, err := c.do(http.MethodPost, "/api/sessions", session,
                 map[string]interface{}{"name": session}, nil)
         if err != nil {
-                return fmt.Errorf("شروع نشست ناموفق: %v", err)
+                return wahaNetError("شروع نشست", err)
         }
-        /* 200/201 = موفق؛ 409 = از قبل هست (برای ما موفق است) */
+        /* 200/201 = ساخته/شروع شد؛ 409 = از قبل موجود (برای ما موفق است) */
         if code != http.StatusOK && code != http.StatusCreated && code != http.StatusConflict {
-                return fmt.Errorf("شروع نشست ناموفق (کد %d)", code)
+                return wahaHTTPError("شروع نشست", code, ep, body)
         }
         return nil
 }
 
-/* QR — تصویر QR برای اسکن؛ دو مسیر رسمی WAHA امتحان می‌شود
-(سازگار با نسخه‌های مختلف): /api/sessions/{s}/qr و /api/screenshot/{s} */
+/* QR — تصویر QR برای اسکن؛ مسیر رسمی WAHA (2023.12+) و مسیر کلاسیک
+   به‌ترتیب امتحان می‌شوند: /api/{session}/auth/qr سپس /api/screenshot/{session} */
 func (c *wahaClient) QR(session string) ([]byte, error) {
+        s := url.PathEscape(session)
+        var lastErr error
         for _, p := range []string{
-                "/api/sessions/" + session + "/qr?format=image",
-                "/api/screenshot/" + session,
+                "/api/" + s + "/auth/qr",
+                "/api/screenshot/" + s,
         } {
                 req, err := http.NewRequest(http.MethodGet, c.base+p, nil)
                 if err != nil {
                         return nil, err
                 }
+                req.Header.Set("Accept", "image/png")
                 if c.apiKey != "" {
                         req.Header.Set("X-Api-Key", c.apiKey)
                 }
                 resp, err := c.hc.Do(req)
                 if err != nil {
+                        lastErr = err
                         continue /* مسیر بعدی را امتحان کن */
                 }
                 b, rerr := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
-                resp.Body.Close()
+                code := resp.StatusCode
                 ct := resp.Header.Get("Content-Type")
-                if rerr == nil && resp.StatusCode == http.StatusOK &&
+                resp.Body.Close()
+                if rerr == nil && code == http.StatusOK &&
                         (strings.HasPrefix(ct, "image/") || (len(b) > 4 && bytes.HasPrefix(b, []byte{0x89, 'P', 'N', 'G'}))) {
                         return b, nil
                 }
+                c.logf("waha: session=%s GET %s → HTTP %d — %s", session, p, code, waTrunc(string(b), 200))
         }
-        return nil, fmt.Errorf("QR در دسترس نیست — ابتدا نشست را شروع و وضعیت را SCAN_QR کنید")
+        if lastErr != nil {
+                return nil, wahaNetError("دریافت QR", lastErr)
+        }
+        return nil, fmt.Errorf("دریافت QR ناموفق — ابتدا نشست را شروع کنید و تا وضعیت SCAN_QR صبر کنید [GET /api/%s/auth/qr]", s)
 }
 
-/* wahaGroup — گروه واقعی حساب */
+/* wahaGroup — گروه واقعی حساب؛ بعضی موتورهای WAHA به‌جای name از subject می‌فرستند */
 type wahaGroup struct {
-        ID   string `json:"id"`
-        Name string `json:"name"`
+        ID      string `json:"id"`
+        Name    string `json:"name"`
+        Subject string `json:"subject"`
 }
 
-/* Groups — فقط گروه‌های واقعیِ حساب متصل (W2) */
+func (g wahaGroup) DisplayName() string {
+        if strings.TrimSpace(g.Name) != "" {
+                return g.Name
+        }
+        return g.Subject
+}
+
+/* Groups — فقط گروه‌های واقعیِ حساب متصل (W2).
+   مسیر رسمی WAHA: GET /api/{session}/groups (نشست از تنظیمات، در URL) */
 func (c *wahaClient) Groups(session string) ([]wahaGroup, error) {
+        path := "/api/" + url.PathEscape(session) + "/groups"
+        ep := "GET " + path
         var groups []wahaGroup
-        code, err := c.do(http.MethodGet, "/api/groups?session="+session, nil, &groups)
+        code, body, err := c.do(http.MethodGet, path, session, nil, &groups)
         if err != nil {
-                return nil, fmt.Errorf("دریافت فهرست گروه‌ها ناموفق: %v", err)
+                return nil, wahaNetError("دریافت گروه‌ها", err)
         }
         if code != http.StatusOK {
-                return nil, fmt.Errorf("دریافت گروه‌ها ناموفق (کد %d) — نشست باید WORKING باشد", code)
+                return nil, wahaHTTPError("دریافت گروه‌ها", code, ep, body)
         }
         return groups, nil
 }
@@ -221,45 +324,48 @@ type sendResult struct {
 
 /* SendText — ارسال متن */
 func (c *wahaClient) SendText(session, chatID, text string) (string, error) {
+        const ep = "POST /api/sendText"
         var res sendResult
-        code, err := c.do(http.MethodPost, "/api/sendText",
+        code, body, err := c.do(http.MethodPost, "/api/sendText", session,
                 map[string]interface{}{"session": session, "chatId": chatID, "text": text}, &res)
         if err != nil {
-                return "", err
+                return "", wahaNetError("ارسال متن", err)
         }
         if code != http.StatusOK && code != http.StatusCreated {
-                return "", fmt.Errorf("ارسال متن ناموفق (کد %d)", code)
+                return "", wahaHTTPError("ارسال متن", code, ep, body)
         }
         return res.ID, nil
 }
 
 /* SendImage — ارسال تصویر با زیرنویس (data:image/...;base64) */
 func (c *wahaClient) SendImage(session, chatID, dataURL, caption string) (string, error) {
+        const ep = "POST /api/sendImage"
         var res sendResult
-        code, err := c.do(http.MethodPost, "/api/sendImage",
+        code, body, err := c.do(http.MethodPost, "/api/sendImage", session,
                 map[string]interface{}{"session": session, "chatId": chatID, "image": dataURL, "caption": caption}, &res)
         if err != nil {
-                return "", err
+                return "", wahaNetError("ارسال تصویر", err)
         }
         if code != http.StatusOK && code != http.StatusCreated {
-                return "", fmt.Errorf("ارسال تصویر ناموفق (کد %d)", code)
+                return "", wahaHTTPError("ارسال تصویر", code, ep, body)
         }
         return res.ID, nil
 }
 
 /* SendFile — ارسال فایل (PDF و…) با نام فایل و زیرنویس */
 func (c *wahaClient) SendFile(session, chatID, dataURL, filename, caption string) (string, error) {
+        const ep = "POST /api/sendFile"
         var res sendResult
-        code, err := c.do(http.MethodPost, "/api/sendFile",
+        code, body, err := c.do(http.MethodPost, "/api/sendFile", session,
                 map[string]interface{}{
                         "session": session, "chatId": chatID, "file": dataURL,
                         "filename": filename, "caption": caption,
                 }, &res)
         if err != nil {
-                return "", err
+                return "", wahaNetError("ارسال فایل", err)
         }
         if code != http.StatusOK && code != http.StatusCreated {
-                return "", fmt.Errorf("ارسال فایل ناموفق (کد %d)", code)
+                return "", wahaHTTPError("ارسال فایل", code, ep, body)
         }
         return res.ID, nil
 }

@@ -65,8 +65,8 @@
 
 | نیاز | پیاده‌سازی در VISTORA |
 |---|---|
-| W1 ورود با QR | `GET /api/admin/whatsapp/qr` موتور ← QR از WAHA (`/api/{session}/qr`) → نمایش در UI تا اسکن |
-| W2 گروه‌های واقعی | `GET /api/admin/whatsapp/groups` ← `GET /api/groups` (فقط گروه‌های حساب)؛ انتخاب از فهرست واقعی |
+| W1 ورود با QR | `GET /api/admin/whatsapp/qr` موتور ← QR از WAHA (`GET /api/{session}/auth/qr` رسمی؛ fallback: `GET /api/screenshot/{session}`) → نمایش در UI تا اسکن |
+| W2 گروه‌های واقعی | `GET /api/admin/whatsapp/groups` ← `GET /api/{session}/groups` (مسیر رسمی WAHA؛ نشست از تنظیمات در URL)؛ انتخاب از فهرست واقعی |
 | W3 PDF/تصویر | «پیوست آماده»: فایل PDF/PNG خروجی خود برنامه در UI بارگذاری و در `Data/whatsapp/payloads/` نگه‌داری می‌شود؛ ارسال با `sendFile`/`sendImage`. متن پیام همیشه از دادهٔ زندهٔ دیتابیس تولید می‌شود (بدون وابستگی به مرورگر باز) |
 | W4 زمان‌بندی | زمان‌بند درون‌موتوری (تیک ۳۰ ثانیه): روزانه HH:MM / هفتگی (روزهای هفته) / ماهانه (روز ماه) |
 | W5 بازیابی | نشست WAHA ماندگار + زمان‌بند از SQLite؛ اجرای عقب‌افتادهٔ «همان روز و تا ۲ ساعت» جبران و بعدش صادقانه «missed» ثبت می‌شود |
