@@ -8,7 +8,6 @@ package main
 
 import (
 	"crypto/sha256"
-	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -78,6 +77,9 @@ func runRestoreWorker(root, id string, lg *log.Logger) int {
 		logRestore(lg, "خواندن Journal %s: %v", id, err)
 		return 1
 	}
+	if j.State == restoreStateRecoveryRequired {
+		return recoverInterruptedSwap(root, j, lg)
+	}
 	if restoreTerminal(j.State) {
 		if j.State == restoreStateCompleted {
 			return 0
@@ -134,7 +136,7 @@ func runRestoreWorker(root, id string, lg *log.Logger) int {
 	}
 	j.Result = res
 	if err := prepareRestoredDatabaseForStart(root, j); err != nil {
-		j.Error = "آماده‌سازی دیتابیس بازیابی‌شده ناموفق: " + err.Error()
+		j.recordError(fmt.Errorf("آماده‌سازی دیتابیس بازیابی‌شده ناموفق: %w", err))
 		if rbErr := rollbackChangedData(root, j); rbErr != nil {
 			j.RollbackError = rbErr.Error()
 			j.RollbackStatus = restoreRollbackFailed
@@ -159,7 +161,7 @@ func workerJournalFailure(root string, j *RestoreJournal, lg *log.Logger, err er
 }
 
 func failBeforeSwap(root string, j *RestoreJournal, lg *log.Logger, err error) int {
-	j.Error = restoreErrorMessage(err)
+	j.recordError(err)
 	j.RollbackStatus = restoreRollbackNotNeeded
 	if j.State == restoreStateStoppingService || j.State == restoreStateWaitingShutdown {
 		/* توقف ناموفق است؛ اگر موتور متوقف شده ولی Guard گرفته نشده،
@@ -231,6 +233,13 @@ func prepareRestoredDatabaseForStart(root string, j *RestoreJournal) error {
 }
 
 func startRestoredEngineAndVerify(root string, j *RestoreJournal, guard *os.File, failure error, lg *log.Logger) int {
+	if guard == nil && j.State != restoreStateStartingService && j.State != restoreStateWaitingHealth {
+		/* شکست پیش از تعویض یا Rollback کامل: داده ثابت است، اما موتور جدید
+		   فقط با این وضعیت اجازهٔ شروع دارد. */
+		if err := setRestoreState(root, j, restoreStateStartingService); err != nil {
+			return workerJournalFailure(root, j, lg, err)
+		}
+	}
 	if guard != nil {
 		if err := setRestoreState(root, j, restoreStateStartingService); err != nil {
 			releaseDataGuard(guard)
@@ -241,7 +250,7 @@ func startRestoredEngineAndVerify(root string, j *RestoreJournal, guard *os.File
 	}
 	if err := restoreStartEngine(root, j.Mode); err != nil {
 		if failure != nil {
-			j.Error = restoreErrorMessage(failure) + "\nراه‌اندازی مجدد نسخهٔ قبلی نیز ناموفق: " + err.Error()
+			j.recordErrorText(restoreErrorMessage(failure) + "\nراه‌اندازی مجدد نسخهٔ قبلی نیز ناموفق: " + err.Error())
 			j.RollbackStatus = restoreRollbackFailed
 			_ = setRestoreState(root, j, restoreStateRecoveryRequired)
 			return 1
@@ -254,7 +263,7 @@ func startRestoredEngineAndVerify(root string, j *RestoreJournal, guard *os.File
 	if !restoreWaitForHealth(root, 50*time.Second) {
 		err := fmt.Errorf("Health Endpoint پس از Restore در مهلت مقرر آماده نشد")
 		if failure != nil {
-			j.Error = restoreErrorMessage(failure) + "\n" + err.Error() + "\nنسخهٔ سالم قبلی و پشتیبان‌ها حفظ شده‌اند."
+			j.recordErrorText(restoreErrorMessage(failure) + "\n" + err.Error() + "\nنسخهٔ سالم قبلی و پشتیبان‌ها حفظ شده‌اند.")
 			j.RollbackStatus = restoreRollbackFailed
 			_ = setRestoreState(root, j, restoreStateRecoveryRequired)
 			return 1
@@ -262,7 +271,10 @@ func startRestoredEngineAndVerify(root string, j *RestoreJournal, guard *os.File
 		return rollbackAfterStartedFailure(root, j, lg, err)
 	}
 	j.HealthVerified = true
-	j.Error = ""
+	if failure == nil {
+		j.Error = ""
+		j.FailedPhase = ""
+	}
 	if failure != nil {
 		j.Error = restoreErrorMessage(failure)
 		j.Warnings = append(j.Warnings, "نسخهٔ قبلی بازگردانده شد و Health آن تأیید شد.")
@@ -272,6 +284,7 @@ func startRestoredEngineAndVerify(root string, j *RestoreJournal, guard *os.File
 		if err := setRestoreState(root, j, restoreStateFailed); err != nil {
 			return workerJournalFailure(root, j, lg, err)
 		}
+		cleanupRestoreArtifacts(root, j, false)
 		return 1
 	}
 	if err := auditRestoreOutcome(root, j, "ok"); err != nil {
@@ -280,6 +293,7 @@ func startRestoredEngineAndVerify(root string, j *RestoreJournal, guard *os.File
 	if err := setRestoreState(root, j, restoreStateCompleted); err != nil {
 		return workerJournalFailure(root, j, lg, err)
 	}
+	cleanupRestoreArtifacts(root, j, false)
 	/* فقط پس از Verify + Health واقعی؛ Journal و pre-restore همیشه می‌مانند. */
 	if err := os.RemoveAll(restoreOldDir(root, j.ID)); err != nil {
 		logRestore(lg, "پاک‌سازی درخت قدیمی پس از موفقیت ناموفق: %v", err)
@@ -292,7 +306,7 @@ func startRestoredEngineAndVerify(root string, j *RestoreJournal, guard *os.File
 
 func rollbackAfterStartedFailure(root string, j *RestoreJournal, lg *log.Logger, cause error) int {
 	logRestore(lg, "Rollback پس از راه‌اندازی ناموفق: %v", cause)
-	j.Error = restoreErrorMessage(cause)
+	j.recordError(cause)
 	if err := setRestoreState(root, j, restoreStateRollingBack); err != nil {
 		return workerJournalFailure(root, j, lg, err)
 	}
@@ -316,7 +330,7 @@ func rollbackAfterStartedFailure(root string, j *RestoreJournal, lg *log.Logger,
 func recoverInterruptedSwap(root string, j *RestoreJournal, lg *log.Logger) int {
 	logRestore(lg, "عملیات نیمه‌تمام شناسایی شد؛ Rollback ایمن شروع می‌شود")
 	j.Warnings = append(j.Warnings, "Worker پیش‌تر قطع شده بود؛ عملیات نیمه‌تمام دوباره بررسی شد.")
-	j.Error = "پردازش Worker در میانهٔ تعویض قطع شد؛ نسخهٔ قبلی بازگردانده شد."
+	j.recordErrorText("پردازش Worker در میانهٔ تعویض قطع شد؛ نسخهٔ قبلی بازگردانده شد.")
 	guard, err := stopEngineAndAcquireGuard(root, j, lg)
 	if err != nil {
 		j.RollbackError = err.Error()
@@ -360,7 +374,8 @@ func rollbackChangedData(root string, j *RestoreJournal) error {
 		return err
 	}
 	if err := verifySQLite(dbPath(root)); err != nil {
-		j.RollbackError = "فایل‌های قبلی برگشتند اما دیتابیس قبلی صحت‌سنجی نشد: " + err.Error()
+		j.recordError(fmt.Errorf("فایل‌های قبلی برگشتند اما دیتابیس قبلی صحت‌سنجی نشد: %w", err))
+		j.RollbackError = j.Error
 		return fmt.Errorf("%s", j.RollbackError)
 	}
 	j.RollbackStatus = restoreRollbackCompleted
@@ -385,25 +400,14 @@ func auditRestoreOutcome(root string, j *RestoreJournal, result string) error {
 	return st.auditWithError(j.RequestUserID, j.RequestedBy, "backup.restore", "backup", j.ID, j.RequestIP, result, detail)
 }
 
-/*
-	Health فقط به Loopback همین نصب وصل می‌شود؛ گواهی self-signed داخلی
-
-برای تشخیص آماده‌بودن سرویس پذیرفته می‌شود و هیچ دادهٔ حساس ارسال نمی‌شود.
-*/
-func insecureLocalRestoreTLS() *tls.Config {
-	return &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: true} //nolint:gosec
-}
-
 func waitForRestoreHealth(root string, timeout time.Duration) bool {
 	cfg, err := loadServerConfig(root)
 	if err != nil {
 		return false
 	}
-	scheme := "http"
-	client := &http.Client{Timeout: 2 * time.Second}
-	if cfg.TLSEnabled() {
-		scheme = "https"
-		client.Transport = &http.Transport{TLSClientConfig: insecureLocalRestoreTLS()}
+	client, scheme, err := restoreLocalClient(root, 2*time.Second)
+	if err != nil {
+		return false
 	}
 	url := fmt.Sprintf("%s://127.0.0.1:%d/api/health", scheme, cfg.Port)
 	deadline := time.Now().Add(timeout)
@@ -445,18 +449,13 @@ func guardInterruptedRestoreAtStartup(root string) bool {
 		}
 		return true
 	}
-	if j.WorkerPID == 0 && time.Since(j.updatedTime()) < restoreInterruptedStaleAfter {
+	if j.WorkerPID == 0 && restoreProcessAlive(j.SubmitterPID) {
 		return true /* فرایند پذیرش هنوز اعتبارسنجی/پشتیبان می‌سازد */
 	}
 	if err := spawnRestoreWorkerProcess(root, j.ID); err != nil {
 		fmt.Fprintln(os.Stderr, "اجرای Worker بازیابی نیمه‌تمام ناموفق:", err)
 	}
 	return true
-}
-
-func (j *RestoreJournal) updatedTime() time.Time {
-	t, _ := time.Parse(time.RFC3339Nano, j.UpdatedAt)
-	return t
 }
 
 func readRestoreUpload(path string, r io.Reader) (string, error) {
@@ -471,12 +470,15 @@ func readRestoreUpload(path string, r io.Reader) (string, error) {
 	n, copyErr := io.Copy(io.MultiWriter(f, h), io.LimitReader(r, 200*1024*1024+1))
 	closeErr := f.Close()
 	if copyErr != nil {
+		_ = os.Remove(path + ".tmp")
 		return "", copyErr
 	}
 	if closeErr != nil {
+		_ = os.Remove(path + ".tmp")
 		return "", closeErr
 	}
 	if n > 200*1024*1024 {
+		_ = os.Remove(path + ".tmp")
 		return "", fmt.Errorf("فایل ZIP بزرگ‌تر از حد مجاز ۲۰۰ مگابایت است")
 	}
 	if n < 22 {
@@ -486,4 +488,16 @@ func readRestoreUpload(path string, r io.Reader) (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+func cleanupRestoreArtifacts(root string, j *RestoreJournal, preserveRecovery bool) {
+	if preserveRecovery {
+		return
+	}
+	if err := os.RemoveAll(restoreStageDir(root, j.ID)); err != nil {
+		logRestore(nil, "پاک‌سازی staging پس از نتیجهٔ نهایی: %v", err)
+	}
+	if err := os.Remove(restoreSourcePath(root, j.ID)); err != nil && !os.IsNotExist(err) {
+		logRestore(nil, "پاک‌سازی ZIP عملیات پس از نتیجهٔ نهایی: %v", err)
+	}
 }

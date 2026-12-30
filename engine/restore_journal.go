@@ -70,7 +70,9 @@ type RestoreJournal struct {
 	RequestedBy         string         `json:"requestedBy,omitempty"`
 	RequestUserID       string         `json:"requestUserId,omitempty"`
 	RequestIP           string         `json:"requestIp,omitempty"`
+	SubmitterPID        int            `json:"submitterPid,omitempty"`
 	Error               string         `json:"error,omitempty"`
+	FailedPhase         string         `json:"failedPhase,omitempty"`
 	Warnings            []string       `json:"warnings,omitempty"`
 	RollbackStatus      string         `json:"rollbackStatus"`
 	RollbackError       string         `json:"rollbackError,omitempty"`
@@ -91,6 +93,7 @@ type restorePublicStatus struct {
 	Mode           string         `json:"mode"`
 	UpdatedAt      string         `json:"updatedAt"`
 	Error          string         `json:"error,omitempty"`
+	FailedPhase    string         `json:"failedPhase,omitempty"`
 	Warnings       []string       `json:"warnings,omitempty"`
 	RollbackStatus string         `json:"rollbackStatus"`
 	RollbackError  string         `json:"rollbackError,omitempty"`
@@ -167,7 +170,7 @@ func atomicWriteFile(path string, data []byte, perm os.FileMode) error {
 	if err := f.Close(); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, path); err != nil {
+	if err := renameRestoreAtomic(tmp, path); err != nil {
 		return err
 	}
 	ok = true
@@ -239,10 +242,13 @@ func findActiveRestoreJournal(root string) (*RestoreJournal, error) {
 			continue
 		}
 		j, err := readRestoreJournal(root, entry.Name())
+		if os.IsNotExist(err) {
+			continue /* آپلودی که هرگز پذیرفته نشده؛ داده‌ای تغییر نکرده */
+		}
 		if err != nil {
 			return nil, err
 		}
-		if !restoreTerminal(j.State) {
+		if j.State != restoreStateCompleted && j.State != restoreStateFailed {
 			active = append(active, j)
 		}
 	}
@@ -264,7 +270,7 @@ func (j *RestoreJournal) publicStatus(root string) restorePublicStatus {
 	}
 	return restorePublicStatus{
 		ID: j.ID, State: j.State, Mode: j.Mode, UpdatedAt: j.UpdatedAt,
-		Error: j.Error, Warnings: append([]string(nil), j.Warnings...),
+		Error: j.Error, FailedPhase: j.FailedPhase, Warnings: append([]string(nil), j.Warnings...),
 		RollbackStatus: j.RollbackStatus, RollbackError: j.RollbackError,
 		PreRestore: j.PreRestore, OldDataPath: oldPath, Result: j.Result,
 		HealthVerified: j.HealthVerified, Resumed: j.Resumed,
@@ -277,4 +283,26 @@ func restoreErrorMessage(err error) string {
 	}
 	/* مسیرهای سیستمی مجازند؛ توکن/کلید در این عملیات به خطا اضافه نمی‌شود. */
 	return strings.TrimSpace(err.Error())
+}
+
+func (j *RestoreJournal) recordError(err error) {
+	j.FailedPhase = j.State
+	j.Error = restoreErrorMessage(err)
+}
+
+func (j *RestoreJournal) recordErrorText(text string) {
+	j.FailedPhase = j.State
+	j.Error = text
+}
+
+func renameRestoreAtomic(src, dst string) error {
+	var err error
+	for attempt := 0; attempt < 100; attempt++ {
+		err = os.Rename(src, dst)
+		if err == nil || !retryableRestoreRenameError(err) {
+			return err
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	return err
 }

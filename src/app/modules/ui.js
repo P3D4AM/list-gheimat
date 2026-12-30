@@ -1291,9 +1291,9 @@ function pollRestoreStatus(id) {
       return;
     }
     if (r.state === 'failed' || r.state === 'recovery_required') {
-      clearPendingRestore();
+      /* شناسه حفظ می‌شود تا نتیجه پس از Reload/Restart هم قابل خواندن باشد. */
       hideOverlay();
-      var msg = 'بازیابی ناموفق — مرحله: ' + restorePhaseLabel(r.state) + '.';
+      var msg = 'بازیابی ناموفق — مرحله: ' + restorePhaseLabel(r.failedPhase || r.state) + '.';
       if (r.error) msg += '\n' + r.error;
       if (r.rollbackStatus === 'completed') msg += '\nنسخهٔ قبلی واقعاً بازگردانده و صحت‌سنجی شد.';
       if (r.rollbackStatus === 'failed' || r.state === 'recovery_required') {

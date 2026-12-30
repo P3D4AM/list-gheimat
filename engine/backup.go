@@ -311,6 +311,11 @@ RestoreBackup — اصل: «هیچ‌چیز تا موفقیت کامل اعتب�
 دیتابیس تازه باز می‌شود.
 */
 func (s *Store) RestoreBackup(zipBytes []byte) (*RestoreResult, error) {
+	admission, err := acquireRestoreNamedLock(s.root, restoreAdmissionLockName)
+	if err != nil {
+		return nil, err
+	}
+	defer releaseDataGuard(admission)
 	id := newID()
 	plan, err := prepareRestoreStage(s.root, zipBytes, restoreStageDir(s.root, id))
 	if err != nil {
@@ -400,6 +405,11 @@ func validateBackupBytes(path string) error {
 
 /* RestoreRescue — درخت قبلی حذف نمی‌شود و عملیات بدون Guard آزاد انجام نمی‌شود. */
 func RestoreRescue(root string, zipBytes []byte) (*RestoreResult, error) {
+	admission, err := acquireRestoreNamedLock(root, restoreAdmissionLockName)
+	if err != nil {
+		return nil, err
+	}
+	defer releaseDataGuard(admission)
 	guard, err := acquireDataGuardWait(root, 5*time.Second)
 	if err != nil {
 		return nil, fmt.Errorf("قفل Data برای بازیابی نجات: %w", err)
@@ -940,6 +950,12 @@ func (a *App) handleRestore(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method", http.StatusMethodNotAllowed)
 		return
 	}
+	admission, err := acquireRestoreNamedLock(a.Root, restoreAdmissionLockName)
+	if err != nil {
+		writeErr(w, 500, "قفل پذیرش Restore ناموفق: "+err.Error())
+		return
+	}
+	defer releaseDataGuard(admission)
 	a.restoreSubmitMu.Lock()
 	defer a.restoreSubmitMu.Unlock()
 	if active, err := findActiveRestoreJournal(a.Root); err != nil {
@@ -959,6 +975,9 @@ func (a *App) handleRestore(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		atomic.StoreInt32(&a.restoreInProgress, 0)
+		if journal == nil && opErr != nil {
+			_ = os.RemoveAll(restoreOpDir(a.Root, id))
+		}
 		if journal != nil && !restoreTerminal(journal.State) {
 			journal.Error = restoreErrorMessage(opErr)
 			if err := setRestoreState(a.Root, journal, restoreStateFailed); err != nil {
@@ -973,6 +992,7 @@ func (a *App) handleRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	journal = newRestoreJournal(a.Root, id, a.runMode(), sourceHash, "")
+	journal.SubmitterPID = os.Getpid()
 	if u := userFrom(r); u != nil {
 		journal.RequestUserID, journal.RequestedBy = u.ID, u.Username
 		journal.RequestIP, _ = clientMeta(r)
@@ -1037,11 +1057,31 @@ func (a *App) handleRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	accepted = true
+	go a.watchRestoreSubmission(id)
 	a.Logf("Restore %s به Worker مستقل تحویل شد؛ وضعیت با /api/restore/status قابل پیگیری است", id)
 	writeJSON(w, http.StatusAccepted, map[string]interface{}{
 		"ok": true, "restoreId": id, "status": journal.State,
 		"message": "بازیابی در حال انجام است؛ سرور موقتاً متوقف و مجدداً راه‌اندازی می‌شود.",
 	})
+}
+
+/* watchRestoreSubmission — فقط آزادسازی پرچم محلی پس از پایان Journal؛
+ادامهٔ Restore هرگز به این Goroutine یا ارتباط HTTP وابسته نیست. */
+func (a *App) watchRestoreSubmission(id string) {
+	tick := time.NewTicker(250 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		select {
+		case <-a.shutdown:
+			return
+		case <-tick.C:
+			j, err := readRestoreJournal(a.Root, id)
+			if err == nil && restoreTerminal(j.State) {
+				atomic.StoreInt32(&a.restoreInProgress, 0)
+				return
+			}
+		}
+	}
 }
 
 /* GET عمومی فقط با شناسهٔ ۱۲۸ بیتی غیرقابل‌حدس؛ پس از ابطال نشست‌ها هم UI

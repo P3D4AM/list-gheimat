@@ -120,7 +120,7 @@ func commitRestoreJournal(root string, j *RestoreJournal, plan *restorePlan, res
 نگه می‌دارد؛ «وضعیت قبلی حفظ شد» فقط پس از Verify واقعی استفاده می‌شود.
 */
 func commitRestoreFailure(root string, j *RestoreJournal, cause error) (*RestoreResult, error) {
-	j.Error = restoreErrorMessage(cause)
+	j.recordError(cause)
 	if len(j.Moved) == 0 && j.MovingTree == "" {
 		j.RollbackStatus = restoreRollbackNotNeeded
 		if err := setRestoreState(root, j, restoreStateFailed); err != nil {
@@ -143,8 +143,25 @@ func commitRestoreFailure(root string, j *RestoreJournal, cause error) (*Restore
 }
 
 func rollbackRestoreJournal(root string, j *RestoreJournal) error {
+	var firstErr error
+	record := func(err error) {
+		if firstErr == nil {
+			firstErr = err
+		}
+	}
+	contains := func(tree string) bool {
+		for _, name := range j.RestoredTrees {
+			if name == tree {
+				return true
+			}
+		}
+		return false
+	}
 	for i := len(backupTrees) - 1; i >= 0; i-- {
 		tree := backupTrees[i]
+		if contains(tree) {
+			continue
+		}
 		var recorded *movedTree
 		for k := range j.Moved {
 			if j.Moved[k].Name == tree {
@@ -161,18 +178,21 @@ func rollbackRestoreJournal(root string, j *RestoreJournal) error {
 		_, oldErr := os.Lstat(oldPath)
 		oldExists := oldErr == nil
 		if oldErr != nil && !os.IsNotExist(oldErr) {
-			return fmt.Errorf("بررسی نسخهٔ سالم %s: %w", oldPath, oldErr)
+			record(fmt.Errorf("بررسی نسخهٔ سالم %s: %w", oldPath, oldErr))
+			continue
 		}
 		dst := filepath.Join(root, tree)
 		_, dstErr := os.Lstat(dst)
 		dstExists := dstErr == nil
 		if dstErr != nil && !os.IsNotExist(dstErr) {
-			return fmt.Errorf("بررسی مقصد %s: %w", dst, dstErr)
+			record(fmt.Errorf("بررسی مقصد %s: %w", dst, dstErr))
+			continue
 		}
 		if !existed {
 			if dstExists {
 				if err := restoreRemoveAll(dst); err != nil {
-					return fmt.Errorf("حذف درخت جدید %s: %w", dst, err)
+					record(fmt.Errorf("حذف درخت جدید %s: %w", dst, err))
+					continue
 				}
 			}
 			if moving {
@@ -180,7 +200,7 @@ func rollbackRestoreJournal(root string, j *RestoreJournal) error {
 				j.MovingTree = ""
 			}
 			if err := writeRestoreJournal(root, j); err != nil {
-				return err
+				record(err)
 			}
 			continue
 		}
@@ -189,32 +209,44 @@ func rollbackRestoreJournal(root string, j *RestoreJournal) error {
 				/* Crash درست پس از Rename بازگشتی؛ عملیات کامل شده است. */
 				j.RestoredTrees = append(j.RestoredTrees, tree)
 				j.RollbackPendingTree = ""
-				if err := writeRestoreJournal(root, j); err != nil {
-					return err
-				}
+			} else if moving && dstExists {
+				/* Journal پیش از Rename نوشته شده ولی خود Rename انجام نشده؛
+				   دادهٔ سالم همان dst است و نباید حذف یا «گم‌شده» گزارش شود. */
+				j.MovingTree = ""
+			} else {
+				record(fmt.Errorf("آخرین نسخهٔ سالم در %s یافت نشد؛ هیچ فایلی حذف نشد", oldPath))
 				continue
 			}
-			return fmt.Errorf("آخرین نسخهٔ سالم در %s یافت نشد؛ هیچ فایلی حذف نشد", oldPath)
+			if err := writeRestoreJournal(root, j); err != nil {
+				record(err)
+			}
+			continue
 		}
 		/* oldPath وجود دارد؛ حذف مقصد فقط نسخهٔ نیمه‌کارهٔ جدید است. */
 		if dstExists {
 			if err := restoreRemoveAll(dst); err != nil {
-				return fmt.Errorf("حذف نسخهٔ نیمه‌کارهٔ %s؛ نسخهٔ سالم در %s: %w", dst, oldPath, err)
+				record(fmt.Errorf("حذف نسخهٔ نیمه‌کارهٔ %s؛ نسخهٔ سالم در %s: %w", dst, oldPath, err))
+				continue
 			}
 		}
 		j.RollbackPendingTree = tree
 		if err := writeRestoreJournal(root, j); err != nil {
-			return err
+			record(err)
+			continue
 		}
 		if err := restoreRename(oldPath, dst); err != nil {
-			return fmt.Errorf("بازگرداندن %s از %s: %w", dst, oldPath, err)
+			record(fmt.Errorf("بازگرداندن %s از %s: %w", dst, oldPath, err))
+			continue
 		}
 		j.RestoredTrees = append(j.RestoredTrees, tree)
 		j.RollbackPendingTree = ""
 		if err := writeRestoreJournal(root, j); err != nil {
-			return err
+			record(err)
 		}
 	}
 	j.MovingTree = ""
-	return writeRestoreJournal(root, j)
+	if err := writeRestoreJournal(root, j); err != nil && firstErr == nil {
+		firstErr = err
+	}
+	return firstErr
 }

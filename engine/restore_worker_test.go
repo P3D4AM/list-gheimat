@@ -1,9 +1,11 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"log"
 	"net/http"
 	"os"
@@ -349,6 +351,83 @@ func TestRestoreStartOrHealthFailureRollsBackAndStartsPrevious(t *testing.T) {
 				t.Fatalf("نسخهٔ قبلی بازگردانده نشد: %+v", c)
 			}
 		})
+	}
+}
+
+func TestRestoreAcceptsLegacyFormatOne(t *testing.T) {
+	s, root := newTestStore(t)
+	if _, err := s.SaveState(sampleState(1), ValidateReport{}); err != nil {
+		t.Fatal(err)
+	}
+	name, _, err := s.CreateBackup()
+	if err != nil {
+		t.Fatal(err)
+	}
+	zr, err := zip.OpenReader(filepath.Join(root, "backups", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer zr.Close()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for _, file := range zr.File {
+		rc, err := file.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		content, err := io.ReadAll(rc)
+		rc.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if file.Name == "manifest.json" {
+			var mf Manifest
+			if err := json.Unmarshal(content, &mf); err != nil {
+				t.Fatal(err)
+			}
+			mf.Format = BackupMinFormat
+			content, err = json.Marshal(mf)
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		w, err := zw.Create(file.Name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write(content); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RestoreBackup(buf.Bytes()); err != nil {
+		t.Fatalf("فرمت پشتیبان قدیمی باید پشتیبانی شود: %v", err)
+	}
+}
+
+func TestRestoreFailureBeforeSwapAllowsPreviousEngine(t *testing.T) {
+	root := t.TempDir()
+	if err := ensureDataDirs(root); err != nil {
+		t.Fatal(err)
+	}
+	plan := validRestorePlanForTest(t, root, 1)
+	_ = plan
+	j := newRestoreJournal(root, newID(), "cli", "", "")
+	j.State = restoreStatePreparing
+	j.Error = "injected pre-swap failure"
+	originalStart, originalHealth := restoreStartEngine, restoreWaitForHealth
+	restoreStartEngine = func(string, string) error {
+		if j.State != restoreStateStartingService && j.State != restoreStateWaitingHealth {
+			return errors.New("previous engine would be blocked by active restore journal")
+		}
+		return nil
+	}
+	restoreWaitForHealth = func(string, time.Duration) bool { return true }
+	defer func() { restoreStartEngine, restoreWaitForHealth = originalStart, originalHealth }()
+	if code := startRestoredEngineAndVerify(root, j, nil, errors.New(j.Error), testLogger); code != 1 || j.State != restoreStateFailed {
+		t.Fatalf("شکست پیش از تعویض باید نسخهٔ قبلی را بالا بیاورد: code=%d state=%s error=%s", code, j.State, j.Error)
 	}
 }
 
