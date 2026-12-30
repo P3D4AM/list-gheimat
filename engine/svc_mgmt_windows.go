@@ -24,6 +24,7 @@ import (
         "unsafe"
 
         "golang.org/x/sys/windows"
+        "golang.org/x/sys/windows/registry"
         "golang.org/x/sys/windows/svc"
         "golang.org/x/sys/windows/svc/mgr"
 )
@@ -71,53 +72,52 @@ func serviceStatusInfo() map[string]interface{} {
                 return out /* نصب نیست — عادی است */
         }
         defer windows.CloseServiceHandle(sh)
-        /* (2.1.0 فاز ۲/S3) SERVICE_STATUS_PROCESS به‌جای SERVICE_STATUS:
-           علاوه بر وضعیت، PID و کد خروج فرایند هم خوانده می‌شود. */
-        var sp windows.SERVICE_STATUS_PROCESS
-        needed := uint32(0)
-        if err := windows.QueryServiceStatusEx(sh, windows.SC_STATUS_PROCESS_INFO,
-                (*byte)(unsafe.Pointer(&sp)), uint32(unsafe.Sizeof(sp)), &needed); err != nil {
+        /* (2.1.0 فاز ۲/S3) وضعیت از SERVICE_STATUS_PROCESS — اما از طریق
+           mgr.Service.Query (همان QueryServiceStatusEx با بافر امن). */
+        svcHandle := &mgr.Service{Name: svcName, Handle: sh}
+        st, err := svcHandle.Query()
+        if err != nil {
                 out["error"] = err.Error()
                 return out
         }
         out["installed"] = true
-        switch sp.CurrentState {
-        case windows.SERVICE_RUNNING:
+        switch st.State {
+        case svc.Running:
                 out["running"] = true
                 out["state"] = "running"
-        case windows.SERVICE_STOPPED:
+        case svc.Stopped:
                 out["running"] = false
                 out["state"] = "stopped"
                 /* اگر سرویس با خطا متوقف شده، کد خروج برای تشخیص نمایش داده می‌شود */
-                if sp.Win32ExitCode != 0 && sp.Win32ExitCode != 0xFFFFFFFF {
-                        out["exitCode"] = int(sp.Win32ExitCode)
+                if st.Win32ExitCode != 0 && st.Win32ExitCode != 0xFFFFFFFF {
+                        out["exitCode"] = int(st.Win32ExitCode)
                 }
-        case windows.SERVICE_START_PENDING:
+        case svc.StartPending:
                 out["running"] = true
                 out["state"] = "start-pending"
-        case windows.SERVICE_STOP_PENDING:
+        case svc.StopPending:
                 out["running"] = false
                 out["state"] = "stop-pending"
-        case windows.SERVICE_PAUSE_PENDING, windows.SERVICE_PAUSED, windows.SERVICE_CONTINUE_PENDING:
+        case svc.PausePending, svc.Paused, svc.ContinuePending:
                 out["running"] = false
                 out["state"] = "paused"
         default:
                 out["running"] = false
-                out["state"] = fmt.Sprintf("state-%d", sp.CurrentState)
+                out["state"] = fmt.Sprintf("state-%d", st.State)
         }
-        if sp.ProcessId != 0 {
-                out["pid"] = int(sp.ProcessId)
+        if st.ProcessId != 0 {
+                out["pid"] = int(st.ProcessId)
         }
-        /* نوع شروع (خودکار با روشن‌شدن ویندوز؟) — بافر QUERY_SERVICE_CONFIG */
-        var needed2 uint32
-        buf := make([]byte, 1024)
-        if err := windows.QueryServiceConfig(sh, (*windows.QUERY_SERVICE_CONFIG)(unsafe.Pointer(&buf[0])), uint32(len(buf)), &needed2); err == nil {
-                cfg := (*windows.QUERY_SERVICE_CONFIG)(unsafe.Pointer(&buf[0]))
-                out["startType"] = map[uint32]string{
-                        windows.SERVICE_AUTO_START:   "auto",
-                        windows.SERVICE_DEMAND_START: "manual",
-                        windows.SERVICE_DISABLED:     "disabled",
-                }[cfg.StartType]
+        /* نوع شروع (خودکار با روشن‌شدن ویندوز؟) — از رجیستری، بدون
+           QueryServiceConfig (که در ویندوزهای واقعی access violation می‌داد). */
+        if k, kerr := registry.OpenKey(registry.LOCAL_MACHINE,
+                `SYSTEM\CurrentControlSet\Services\`+svcName, registry.QUERY_VALUE); kerr == nil {
+                defer k.Close()
+                if v, _, verr := k.GetIntegerValue("Start"); verr == nil {
+                        out["startType"] = map[uint64]string{
+                                2: "auto", 3: "manual", 4: "disabled",
+                        }[v]
+                }
         }
         return out
 }
@@ -249,8 +249,11 @@ func (a *App) runElevServiceOp(store *elevOpsStore, wd *ElevWatchdog, id, action
         defer wd.Disarm(id)
         exe, exeErr := os.Executable()
 
-        /* مسیر A: Elevated و نه سرویس — انجام مستقیم در همین فرایند */
-        if isElevated() && !isWindowsService() {
+        /* مسیر A: Elevated و نه سرویس — انجام مستقیم در همین فرایند.
+           استثنا: install/start/restart باید نمونهٔ کاربریِ در حال اجرا را جمع
+           کند؛ اگر همین فرایند آن نمونه باشد، توقف مستقیم خودش را می‌کشد. برای
+           این سه فعل یک helper جدا (همان EXE، هم‌ارثِ Elevation) اجرا می‌شود. */
+        if isElevated() && !isWindowsService() && action != "install" && action != "start" && action != "restart" {
                 store.Transition(id, elevRunning, "", "")
                 opErr := performServiceOp(action, startType, root)
                 a.finalizeElevServiceOp(store, id, action, startType, opErr)
@@ -344,7 +347,7 @@ func verifyServiceAction(action, startType string) error {
                 curStart, _ := st["startType"].(string)
                 switch action {
                 case "install", "repair":
-                        if installed {
+                        if installed && state == "running" {
                                 return nil
                         }
                 case "remove":
@@ -446,6 +449,24 @@ func quoteArgs(args []string) []string {
         return out
 }
 
+/* handoffToService — پیش از شروع سرویس ویندوز، نمونهٔ کاربریِ در حال اجرا
+   روی همین Data را جمع می‌کند تا سرویس دوباره از قفل/پورت رد نشود. اگر خودِ
+   سرویس در حال اجراست، کاری نمی‌کند. */
+func handoffToService(root string) {
+        if isWindowsService() {
+                return
+        }
+        st := serviceStatusInfo()
+        installed, _ := st["installed"].(bool)
+        if !installed {
+                return
+        }
+        if running, _ := st["running"].(bool); running {
+                return
+        }
+        stopStandaloneServerForHandoff(root)
+}
+
 /* performServiceOp — عملیات واقعی روی SCM (نیازمند Elevation) */
 func performServiceOp(action, startType, root string) error {
         m, err := mgr.Connect()
@@ -456,14 +477,22 @@ func performServiceOp(action, startType, root string) error {
 
         switch action {
         case "install":
-                return serviceInstall(m, root)
+                if err := serviceInstall(m, root); err != nil {
+                        return err
+                }
+                /* نصب بدون اجرا، تجربهٔ «نصب شد ولی متوقف است» می‌سازد؛
+                   نمونهٔ کاربریِ در حال اجرا را جمع و سرویس را شروع می‌کنیم. */
+                handoffToService(root)
+                return serviceStart(m)
         case "remove":
                 return serviceRemove(m)
         case "start":
+                handoffToService(root)
                 return serviceStart(m)
         case "stop":
                 return serviceStop(m)
         case "restart":
+                handoffToService(root)
                 if err := serviceStop(m); err != nil {
                         return err
                 }
@@ -695,6 +724,10 @@ func serviceStart(m *mgr.Mgr) error {
                 return fmt.Errorf("سرویس نصب نیست")
         }
         defer s.Close()
+        /* idempotent: اگر از قبل RUNNING است، خطای «already running» نده */
+        if st, qerr := s.Query(); qerr == nil && st.State == svc.Running {
+                return nil
+        }
         return s.Start()
 }
 
@@ -705,6 +738,10 @@ func serviceStop(m *mgr.Mgr) error {
         }
         defer s.Close()
         waitUntilStoppable(s)
+        /* idempotent: اگر از قبل STOPPED است، موفق است */
+        if st, qerr := s.Query(); qerr == nil && st.State == svc.Stopped {
+                return nil
+        }
         if _, err := s.Control(svc.Stop); err != nil {
                 return err
         }

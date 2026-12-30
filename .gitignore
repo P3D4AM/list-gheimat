@@ -14,3 +14,11 @@ installer/installer.exe
 installer/payload/*.zip
 installer-inno/payload/*.exe
 installer-inno/payload/*.txt
+
+# امضای کد — هرگز کلید خصوصی/گواهی PFX را commit نکنید.
+# فقط گواهی عمومی و/یا اثر انگشت SHA-256 آن مجاز است.
+*.pfx
+*.p12
+*.key
+*private*.pem
+*-private*.pem

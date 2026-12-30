@@ -1,4 +1,4 @@
-# نصب سرور ویستورا — VISTORA-Setup-win64 (۳.۰)
+# نصب سرور ویستورا — VISTORA-Setup-win64 (۳.۱.۱)
 
 ## پیش‌نیازها
 
@@ -8,7 +8,7 @@
 
 ## نصب (v3.1.0+)
 
-1. `VISTORA-Setup-win64-v3.1.0.exe` را روی **رایانهٔ سرور** اجرا کنید.
+1. `VISTORA-Setup-win64-v3.1.1.exe` را روی **رایانهٔ سرور** اجرا کنید.
    - نصب **کاملاً آفلاین** است: نه اینترنت، نه پیش‌نیاز (NET/Node/…).
 2. پرسش ابتدای نصب: **همهٔ کاربران** (پیش‌فرض → `C:\Program Files\VISTORA`) یا
    **فقط من** (per-user، بدون نیاز به مدیر). مسیر را در صفحهٔ بعد می‌توان تغییر داد.
@@ -36,14 +36,27 @@
 ## پس از نصب
 
 - سرور روی `http://<IP-سرور>:47700` (یا پورت انتخابی Wizard) در دسترس است.
+- اگر مرورگر بلافاصله پس از نصب خطای «اتصال برقرار نشد» نشان داد، چند ثانیه
+  صبر کنید یا میان‌بر دسکتاپ را یک‌بار دیگر اجرا کنید؛ از ۳.۱.۱ میان‌بر تا
+  آماده‌شدن سرور منتظر می‌ماند و در نبودِ سرویس، سرور را در همان فرایند بالا
+  می‌آورد (دیگر صفحهٔ خطای `/login` دیده نمی‌شود).
 - کاربران فقط مرورگر لازم دارند — `CLIENT-CONNECT-GUIDE.md`
 - سرویس ویندوز: `WINDOWS-SERVICE-GUIDE.md`
 - ارتقا/حذف: `UPGRADE-UNINSTALL-GUIDE.md`
 
+## هشدار SmartScreen («Run anyway»)
+
+فایل نصاب امضای کد (Authenticode) ندارد تا زمانی که گواهی امضا تنظیم شود.
+ویندوز برای فایل بدون امضای دانلودشده از اینترنت، پیام «Windows protected your
+PC» با دکمهٔ «Run anyway» نشان می‌دهد؛ این رفتار پلتفرم است و با تغییر کد حذف
+نمی‌شود. برای حذف کامل، گواهی امضای کد تهیه و در CI تنظیم کنید — راهنمای
+گزینه‌ها و روش تنظیم: `CODE-SIGNING.md`. تا آن زمان کاربر باید یک‌بار
+«Run anyway» و سپس در UAC «Yes» را بزند.
+
 ## نصب Silent (اتوماسیون)
 
 ```
-VISTORA-Setup-win64-v3.1.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART [/CURRENTUSER|/ALLUSERS]
+VISTORA-Setup-win64-v3.1.1.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART [/CURRENTUSER|/ALLUSERS]
 ```
 - بدون تسک سرویس: `... /TASKS=desktopicon,startmenuicon`
 - فقط سرویس: `... /TASKS=installservice`

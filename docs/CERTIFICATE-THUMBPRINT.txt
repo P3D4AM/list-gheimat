@@ -1,0 +1,19 @@
+# VISTORA code-signing certificate — pinned thumbprint
+#
+# This file pins the certificate that is allowed to sign official VISTORA
+# releases. It contains ONLY public information (a certificate thumbprint).
+# NEVER put a private key, PFX, P12, or password in this file or anywhere
+# else in the repository.
+#
+# After you enroll for a code-signing certificate:
+#   1) Keep the private key/PFX and its password in GitHub Actions Secrets
+#      (CODESIGN_PFX_BASE64 and CODESIGN_PFX_PASSWORD) or in an HSM/Key Vault.
+#   2) Put the certificate's SHA-1 thumbprint (uppercase, no spaces) on the
+#      next non-comment line.
+#   3) CI will run tools/verify-signature.ps1 and fail the release if
+#      VISTORA-Setup.exe is signed by any other certificate.
+#
+# Leave this file with comments only to skip the pin check (unsigned builds).
+#
+# Example (replace with your real thumbprint):
+# A1B2C3D4E5F60718293A4B5C6D7E8F9012345678

@@ -32,10 +32,30 @@ env:
 jobs:
   build-test-release:
     runs-on: windows-latest
+    env:
+      CODESIGN_PFX_BASE64: ${{ secrets.CODESIGN_PFX_BASE64 }}
+      CODESIGN_PFX_PASSWORD: ${{ secrets.CODESIGN_PFX_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.tag || github.ref }}
+
+      - name: Guard — no private signing keys in the repository
+        shell: bash
+        run: |
+          set -e
+          bad="$(git ls-files | grep -Ei '\.(pfx|p12|key)$|private.*\.pem$' || true)"
+          if [ -n "$bad" ]; then
+            echo "ERROR: private key file(s) are tracked in git:" >&2
+            echo "$bad" >&2
+            exit 1
+          fi
+          if git grep -l -E 'BEGIN (RSA |EC |)PRIVATE KEY' -- . ':(exclude)docs/CODE-SIGNING.md' ':(exclude)tools/sign_windows.sh' > /tmp/vistora-private-key.txt 2>/dev/null; then
+            echo "ERROR: private key material is committed in:" >&2
+            cat /tmp/vistora-private-key.txt >&2
+            exit 1
+          fi
+          echo "PASS no private signing keys in the repository"
 
       - name: Resolve version from tag
         shell: bash
@@ -74,6 +94,24 @@ jobs:
             -o ../dist/payload-win64/VISTORA.exe .
           ISCC_BIN="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
           ISCC_BIN="$ISCC_BIN" LG_APPVER="$APPVER" bash tools/build_inno.sh
+
+      - name: Verify Authenticode signature (optional)
+        if: env.CODESIGN_PFX_BASE64 != ''
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = "$PWD\dist\VISTORA-Setup-win64-v$env:APPVER.exe"
+          $s = Get-AuthenticodeSignature $setup
+          if ($s.Status -ne 'Valid') { throw "Setup signature status: $($s.Status)" }
+          Write-Host "PASS Authenticode: $($s.SignerCertificate.Subject)"
+
+      - name: Verify signer matches pinned certificate
+        if: env.CODESIGN_PFX_BASE64 != ''
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = "$PWD\dist\VISTORA-Setup-win64-v$env:APPVER.exe"
+          ./tools/verify-signature.ps1 -Path $setup
 
       - name: 'Release E2E: silent install + shortcuts + registry + engine + uninstall keeps Data'
         shell: pwsh
@@ -186,7 +224,7 @@ jobs:
           $body = 'ویستورا VISTORA ' + $ver + $nl + $nl +
             'تنها فایل عمومی این انتشار، نصب رسمی محصول است: نسخهٔ ' + $ver + ' (' + $sizeMB + ' MB).' + $nl +
             'همهٔ اجزا درون خودش است؛ بدون نیاز به اینترنت، Node، NET یا نصب دستی پیش‌نیاز —' + $nl +
-            'نصب استاندارد ویندوز (per-user، بدون Administrator؛ Installer خودش نصب قبلی را تشخیص می‌دهد و ارتقا می‌دهد).' + $nl + $nl +
+            'نصب استاندارد ویندوز (همه‌کاربران در Program Files یا فقط من؛ سرویس ویندوز اختیاری و توصیه‌شده).' + $nl + $nl +
             $notes + $nl +
             'SHA-256 در فایل CHECKSUMS-SHA256.txt.'
           # (2.1.4) عنوان انتشار نیز از RELEASE-NOTES.md استخراج می‌شود — هیچ متن

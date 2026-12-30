@@ -65,7 +65,14 @@ document.getElementById('f').addEventListener('submit', function (e) {
     m.textContent = '';
     location.href = j.user && j.user.mustChangePassword ? './?welcome=1' : './';
   })
-  .catch(function(err){ m.textContent = err.message; b.disabled = false; });
+  .catch(function(err){
+    var msg = (err && err.message) ? err.message : '';
+    if (/fetch|network/i.test(msg)) {
+      msg = 'ارتباط با سرور برقرار نشد. چند لحظه دیگر دوباره تلاش کنید یا میان‌بر ویستورا را اجرا کنید.';
+    }
+    m.textContent = msg || 'خطای نامشخص';
+    b.disabled = false;
+  });
 });
 </script>
 </body>

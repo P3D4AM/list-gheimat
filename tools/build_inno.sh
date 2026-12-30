@@ -63,6 +63,10 @@ rm -f "$PAYLOAD/VISTORA.exe" "$PAYLOAD/README.txt"
 cp "$VEXE" "$PAYLOAD/VISTORA.exe"
 cp "$VREADME" "$PAYLOAD/README.txt"
 
+# (۳.۱.۱) امضای Authenticode پیلود پیش از کامپایل نصاب — تا EXE نصب‌شده هم
+# امضاداشته باشد. بدون گواهی (env خالی) اسکریپت بی‌صدا عبور می‌کند.
+bash "$REPO/tools/sign_windows.sh" "$PAYLOAD/VISTORA.exe"
+
 step "۲) کامپایل اسکریپت Inno (نسخهٔ $APPVER)"
 # در Git Bash ویندوز، MSYS پیشوند «/» را به مسیر تبدیل می‌کند؛ نوشتن //D
 # به /D تبدیل می‌شود و مسیر اسکریپت همچنان خودکار به مسیر ویندوزی برمی‌گردد.
@@ -71,6 +75,10 @@ case "$(uname -s)" in
   *)                    DEF_FLAG="/DVistoraVer=$APPVER" ;;
 esac
 "$ISCC_BIN" "$DEF_FLAG" "$ISS"
+
+# (۳.۱.۱) امضای خود نصاب — همین فایل است که SmartScreen هنگام دانلود
+# بررسی می‌کند. بدون گواهی، بیلد بدون امضا باقی می‌ماند.
+bash "$REPO/tools/sign_windows.sh" "$OUT"
 
 step "۳) گزارش"
 ls -la "$OUT" | awk '{print $5" bytes  "$9}'

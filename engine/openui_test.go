@@ -11,6 +11,8 @@ package main
 //      نمی‌شد و فقط مرورگرِ خطا باز می‌شد.
 
 import (
+        "fmt"
+        "net"
         "net/http"
         "net/http/httptest"
         "os"
@@ -96,4 +98,136 @@ func TestOpenUIFailureMessage(t *testing.T) {
         if msg := openUIFailureMessage(root); !strings.Contains(msg, "address already in use") {
                 t.Fatalf("message must include startup error detail:\n%s", msg)
         }
+}
+
+/*
+(۳.۱.۱) --open-ui باید سرور را در همین فرایند بالا بیاورد: سیگنال ready
+
+        فقط پس از آماده‌شدن Listener می‌آید و GET /api/health جواب می‌دهد.
+*/
+func TestRunServerCoreReadySignalsAfterListen(t *testing.T) {
+        root := t.TempDir()
+        if err := ensureDataDirs(root); err != nil {
+                t.Fatal(err)
+        }
+        port := freeLoopbackPort(t)
+        cfg := defaultServerConfig()
+        cfg.Port = port
+        if err := saveServerConfig(root, cfg); err != nil {
+                t.Fatal(err)
+        }
+        app := &App{Root: root, shutdown: make(chan struct{}), startedAt: time.Now()}
+        app.logg = testLogger
+        ready := make(chan struct{})
+        exit := make(chan int, 1)
+        go func() { exit <- runServerCoreReady(app, root, 0, nil, ready) }()
+
+        select {
+        case <-ready:
+        case <-time.After(15 * time.Second):
+                t.Fatal("ready signal not received")
+        }
+        resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/api/health", port))
+        if err != nil {
+                t.Fatalf("health after ready: %v", err)
+        }
+        resp.Body.Close()
+        if resp.StatusCode != http.StatusOK {
+                t.Fatalf("health status = %d", resp.StatusCode)
+        }
+        app.markShutdownRequested()
+        app.requestExit()
+        select {
+        case code := <-exit:
+                if code != 0 {
+                        t.Fatalf("clean shutdown code = %d", code)
+                }
+        case <-time.After(15 * time.Second):
+                t.Fatal("server did not exit after shutdown request")
+        }
+}
+
+/*
+(۳.۱.۱) پورت اشغال‌شده نباید باعث os.Exit/قطع فرایند شود؛ کد ۴ برمی‌گردد
+
+        تا --open-ui بتواند پورت دیگری بیازماید.
+*/
+func TestRunServerCoreBindFailureReturnsCode(t *testing.T) {
+        ln, err := net.Listen("tcp", "127.0.0.1:0")
+        if err != nil {
+                t.Fatal(err)
+        }
+        defer ln.Close()
+        port := ln.Addr().(*net.TCPAddr).Port
+
+        root := t.TempDir()
+        if err := ensureDataDirs(root); err != nil {
+                t.Fatal(err)
+        }
+        cfg := defaultServerConfig()
+        cfg.Port = port
+        if err := saveServerConfig(root, cfg); err != nil {
+                t.Fatal(err)
+        }
+        app := &App{Root: root, shutdown: make(chan struct{}), startedAt: time.Now()}
+        app.logg = testLogger
+        if code := runServerCoreReady(app, root, 0, nil, nil); code != 4 {
+                t.Fatalf("bind failure code = %d, want 4", code)
+        }
+        b, err := os.ReadFile(filepath.Join(root, "STARTUP-ERROR.txt"))
+        if err != nil {
+                t.Fatal(err)
+        }
+        if !strings.Contains(string(b), "شنود") {
+                t.Fatalf("startup error not written:\n%s", b)
+        }
+}
+
+/* (۳.۱.۱) findFreePort باید پورت اشغال‌شده را رد کند و بعدی را برگرداند. */
+func TestFindFreePortSkipsBusyPort(t *testing.T) {
+        ln, err := net.Listen("tcp", "127.0.0.1:0")
+        if err != nil {
+                t.Fatal(err)
+        }
+        defer ln.Close()
+        busy := ln.Addr().(*net.TCPAddr).Port
+        got, err := findFreePort("127.0.0.1", busy, 5)
+        if err != nil {
+                t.Fatal(err)
+        }
+        if got <= busy || got >= busy+5 {
+                t.Fatalf("findFreePort = %d, busy = %d", got, busy)
+        }
+}
+
+/* (۳.۱.۱) پورت جایگزین باید در settings/server.json ثبت شود. */
+func TestPersistServerPort(t *testing.T) {
+        root := t.TempDir()
+        if err := ensureDataDirs(root); err != nil {
+                t.Fatal(err)
+        }
+        if err := saveServerConfig(root, defaultServerConfig()); err != nil {
+                t.Fatal(err)
+        }
+        if err := persistServerPort(root, 47701); err != nil {
+                t.Fatal(err)
+        }
+        cfg, err := loadServerConfig(root)
+        if err != nil {
+                t.Fatal(err)
+        }
+        if cfg.Port != 47701 {
+                t.Fatalf("persisted port = %d", cfg.Port)
+        }
+}
+
+func freeLoopbackPort(t *testing.T) int {
+        t.Helper()
+        ln, err := net.Listen("tcp", "127.0.0.1:0")
+        if err != nil {
+                t.Fatal(err)
+        }
+        port := ln.Addr().(*net.TCPAddr).Port
+        _ = ln.Close()
+        return port
 }

@@ -30,6 +30,7 @@ import (
         "os/exec"
         "path/filepath"
         "runtime"
+        "strconv"
         "strings"
         "sync"
         "sync/atomic"
@@ -37,8 +38,8 @@ import (
 )
 
 const (
-        EngineVersion = "3.1.0"
-        AppVersion    = "3.1.0"
+        EngineVersion = "3.1.1"
+        AppVersion    = "3.1.1"
         APIVersion    = 1
         LockName      = "engine.lock"
         // نام برنامه در کلید Run قدیمی (۲.x) — در ۳.۰ سرویس ویندوز جایگزین آن است؛
@@ -281,19 +282,27 @@ func main() {
                 if err != nil {
                         fatalStartup(fmt.Errorf("تعیین نشانی سرور: %w", err))
                 }
-                fmt.Println(url)
-                /* (۳.۰.۱) انتظار برای آماده‌شدن سرور + راه‌اندازی جایگزین:
-                   میان‌بر/نصاب ممکن است بلافاصله پس از Start سرویس اجرا شود؛
-                   بدون این انتظار مرورگر صفحهٔ «اتصال برقرار نشد» را نشان می‌دهد.
-                   اگر سرویس نصب نشده باشد (مثلاً UAC لغو شده)، نمونهٔ کاربری
-                   جایگزین بالا می‌آید تا محصول بدون سرویس هم اجرا شود. */
-                if !waitServerHealthy(url, 20*time.Second) {
-                        app.Logf("--open-ui: سرور پاسخ نداد — راه‌اندازی نمونهٔ کاربری جایگزین")
-                        if serr := startFallbackServer(root); serr != nil {
-                                app.Logf("--open-ui: راه‌اندازی جایگزین ناموفق: %v", serr)
-                        } else if !waitServerHealthy(url, 30*time.Second) {
-                                app.Logf("--open-ui: نمونهٔ جایگزین هم پاسخ نداد")
+                /* (۳.۱.۱) ابتدا برای سلامت سرویس/نمونهٔ موجود صبر کن (۲ ثانیه؛
+                   ۲۰ ثانیه اگر سرویس ویندوز نصب شده باشد). اگر پاسخ نیامد،
+                   سرور در «همین فرایند» بالا می‌آید — نه به‌صورت فرزند Detached
+                   که با خروج --open-ui می‌مُرد (ریشهٔ واقعی «نصب شد ولی مرورگر
+                   ERR_CONNECTION_REFUSED می‌داد). */
+                wait := 2 * time.Second
+                if serviceInstalled() {
+                        wait = 20 * time.Second
+                }
+                var ownedExit <-chan int
+                if !waitServerHealthy(url, wait) {
+                        app.Logf("--open-ui: سرور پاسخ نداد — راه‌اندازی سرور کاربری در همین فرایند")
+                        u, ex, serr := startInProcessServer(app, root)
+                        if serr != nil {
+                                msg := openUIFailureMessage(root) + "\n\n" + serr.Error()
+                                showStartupMessage("VISTORA — اجرا نشد", msg)
+                                writeStartupError(root, msg)
+                                os.Exit(3)
                         }
+                        url, ownedExit = u, ex
+                        app.Logf("--open-ui: سرور کاربری آماده شد: %s", url)
                 }
                 if !serverHealthy(url) {
                         msg := openUIFailureMessage(root)
@@ -302,6 +311,13 @@ func main() {
                         os.Exit(3)
                 }
                 openBrowser(url, app.logg)
+                fmt.Println(url)
+                /* اگر سرور در همین فرایند بالا آمده، تا خاموشی آن زنده بمان.
+                   با خروج این فرایند، سرور هم می‌میرد و مرورگر صفحهٔ خطا می‌دهد. */
+                if ownedExit != nil {
+                        app.Logf("--open-ui: سرور کاربری در همین فرایند فعال ماند (تا خاموشی)")
+                        os.Exit(<-ownedExit)
+                }
                 return
         }
 
@@ -394,6 +410,14 @@ func serverUIURL(root string) (string, error) {
                 }
         }
         return fmt.Sprintf("http://%s:%d/", host, cfg.Port), nil
+}
+
+/* serviceInstalled — آیا سرویس ویندوز VISTORA (هر وضعیتی) نصب شده است؟
+   برای تصمیم «چقدر برای سرویس صبر کنیم» در --open-ui. */
+func serviceInstalled() bool {
+        st := serviceStatusInfo()
+        installed, _ := st["installed"].(bool)
+        return installed
 }
 
 func newToken() string {
@@ -578,6 +602,36 @@ func requestEngineExit(root string, lg *log.Logger) {
         }
 }
 
+/* stopStandaloneServerForHandoff — توقف تمیز نمونهٔ کاربریِ در حال اجرا روی همین
+   Data پیش از شروع سرویس ویندوز. helper سرویس (فرایند جدا) این را صدا می‌زند؛
+   خودش خارج نمی‌شود و اگر سروری نبود، بی‌صدا رد می‌شود. */
+func stopStandaloneServerForHandoff(root string) {
+        b, err := os.ReadFile(lockPath(root))
+        if err != nil {
+                return
+        }
+        var l LockInfo
+        if json.Unmarshal(b, &l) != nil || l.Port <= 0 || l.Token == "" {
+                return
+        }
+        req, _ := http.NewRequest("POST", fmt.Sprintf("http://127.0.0.1:%d/api/shutdown", l.Port), nil)
+        req.Header.Set("X-LG-Token", l.Token)
+        resp, err := (&http.Client{Timeout: 6 * time.Second}).Do(req)
+        if err != nil {
+                return
+        }
+        resp.Body.Close()
+        /* مهلت Graceful هسته ۱۵ ثانیه است؛ تا آزادشدن کامل شنود/قفل صبر می‌کنیم. */
+        deadline := time.Now().Add(20 * time.Second)
+        for time.Now().Before(deadline) {
+                if !healthAlive(root) {
+                        time.Sleep(500 * time.Millisecond)
+                        return
+                }
+                time.Sleep(300 * time.Millisecond)
+        }
+}
+
 func openBrowser(url string, lg *log.Logger) {
         var cmd *exec.Cmd
         switch runtime.GOOS {
@@ -623,15 +677,65 @@ func waitServerHealthy(url string, timeout time.Duration) bool {
         return serverHealthy(url)
 }
 
-/* startFallbackServer — وقتی سرویس ویندوز نصب/اجرا نیست، یک نمونهٔ کاربری
-   (همان باینری با --server) مستقل از والد بالا می‌آید. این نمونه با خروج
-   کاربر جمع می‌شود؛ شکل استاندارد و دائمی همچنان Windows Service است. */
-func startFallbackServer(root string) error {
-        exe, err := os.Executable()
+/* startInProcessServer — (۳.۱.۱) وقتی سرویس پاسخ نمی‌دهد، سرور را در همین
+   فرایند بالا می‌آورد. برخلاف spawn قبلی، سرور با خروج --open-ui نمی‌میرد.
+   اگر پورت تنظیم‌شده اشغال/رزرو شده باشد، اولین پورت آزاد بعدی انتخاب و
+   در settings/server.json ثبت می‌شود (سرویس/UI اجرای بعدی همان را می‌گیرند). */
+func startInProcessServer(app *App, root string) (string, <-chan int, error) {
+        cfg, err := loadServerConfig(root)
         if err != nil {
-                return err
+                return "", nil, err
         }
-        return spawnDetachedProcess(exe, "--server", "--data", root)
+        host := "127.0.0.1"
+        if cfg.Enabled && cfg.Listen != "127.0.0.1" && cfg.Listen != "localhost" {
+                host = cfg.Listen
+        }
+        port := cfg.Port
+        if ln, lerr := net.Listen("tcp", net.JoinHostPort(host, strconv.Itoa(port))); lerr != nil {
+                app.Logf("--open-ui: پورت %d قابل استفاده نیست (%v) — جست‌وجوی پورت آزاد", port, lerr)
+                p, perr := findFreePort(host, port+1, 20)
+                if perr != nil {
+                        return "", nil, perr
+                }
+                port = p
+        } else {
+                _ = ln.Close()
+        }
+        ready := make(chan struct{})
+        exit := make(chan int, 1)
+        stop := make(chan struct{})
+        go func() { exit <- runServerCoreReady(app, root, port, stop, ready) }()
+        select {
+        case <-ready:
+                if port != cfg.Port {
+                        if err := persistServerPort(root, port); err != nil {
+                                app.Logf("--open-ui: ثبت پورت جایگزین %d ناموفق: %v", port, err)
+                        } else {
+                                app.Logf("--open-ui: پورت سرور به %d تغییر کرد (پورت قبلی اشغال بود)", port)
+                        }
+                }
+                u, uerr := serverUIURL(root)
+                if uerr != nil {
+                        u = fmt.Sprintf("http://127.0.0.1:%d/", port)
+                }
+                return u, exit, nil
+        case code := <-exit:
+                /* کد ۳ = نمونهٔ دیگری (مثلاً سرویس در حال راه‌اندازی) قفل Data را دارد؛
+                   چند لحظه برای سلامت همان صبر کن و اگر بالا آمد، از آن استفاده کن. */
+                if code == 3 {
+                        deadline := time.Now().Add(20 * time.Second)
+                        for time.Now().Before(deadline) {
+                                if u, uerr := serverUIURL(root); uerr == nil && serverHealthy(u) {
+                                        return u, nil, nil
+                                }
+                                time.Sleep(300 * time.Millisecond)
+                        }
+                }
+                return "", nil, fmt.Errorf("سرور روی پورت %d بالا نیامد (کد %d)", port, code)
+        case <-time.After(30 * time.Second):
+                close(stop)
+                return "", nil, fmt.Errorf("مهلت آماده‌شدن سرور روی پورت %d", port)
+        }
 }
 
 /* readRecentStartupError — آخرین خطای راه‌اندازی (اگر تازه باشد) برای پیام کاربر */
@@ -653,8 +757,11 @@ func readRecentStartupError(root string) string {
         return ""
 }
 
-/* openUIFailureMessage — پیام فارسی روشن برای حالتی که neither سرویس neither
-   نمونهٔ جایگزین پاسخ نداد (بیلد windowsgui کنسول ندارد → MessageBox). */
+/*
+openUIFailureMessage — پیام فارسی روشن برای حالتی که neither سرویس neither
+
+        نمونهٔ جایگزین پاسخ نداد (بیلد windowsgui کنسول ندارد → MessageBox).
+*/
 func openUIFailureMessage(root string) string {
         detail := readRecentStartupError(root)
         if detail == "" {

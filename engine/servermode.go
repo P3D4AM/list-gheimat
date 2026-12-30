@@ -130,6 +130,43 @@ func (c *ServerConfig) bindAddr() string {
 }
 
 /*
+findFreePort — اولین پورت قابل‌شنود از start به بعد. برای حالتی که پورت
+تنظیم‌شده اشغال یا در محدودهٔ رزروشدهٔ ویندوز است. فقط شنود را می‌آزماید
+و بلافاصله می‌بندد؛ رقابت کوتاه تا Listen واقعی پذیرفته می‌شود.
+*/
+func findFreePort(host string, start, tries int) (int, error) {
+        if tries < 1 {
+                tries = 1
+        }
+        for i := 0; i < tries; i++ {
+                p := start + i
+                if p < 1024 || p > 65535 {
+                        continue
+                }
+                ln, err := net.Listen("tcp", net.JoinHostPort(host, strconv.Itoa(p)))
+                if err == nil {
+                        _ = ln.Close()
+                        return p, nil
+                }
+        }
+        return 0, fmt.Errorf("هیچ پورت آزاد در بازهٔ %d–%d پیدا نشد", start, start+tries-1)
+}
+
+/* persistServerPort — ثبت پورت جایگزین در settings/server.json تا اجرای
+   بعدی، سرویس و UI همه روی همین پورت باشند. */
+func persistServerPort(root string, port int) error {
+        cfg, err := loadServerConfig(root)
+        if err != nil {
+                return err
+        }
+        if cfg.Port == port {
+                return nil
+        }
+        cfg.Port = port
+        return saveServerConfig(root, cfg)
+}
+
+/*
 clientAllowed — (مأموریت ۹) دیوار واقعیِ شبکهٔ محلی، بر مبنای IP کلاینت (نه Host Header):
 
   - شبکه خاموش → همه‌چیز از Loopback است (شنود فقط 127.0.0.1)
@@ -212,6 +249,16 @@ extraStop: در حالت سرویس، کانال «درخواست Stop از SCM�
   - Session Janitor با بسته‌شدن a.shutdown متوقف می‌شود.
 */
 func runServerCore(app *App, root string, portFlag int, extraStop <-chan struct{}) int {
+        return runServerCoreReady(app, root, portFlag, extraStop, nil)
+}
+
+/*
+runServerCoreReady — مانند runServerCore، با این تفاوت که پس از آماده‌شدن
+Listener (و نوشتن فایل قفل) روی ready سیگنال می‌دهد. برای --open-ui لازم
+است: سرور باید در همان فرایند بالا بیاید و مرورگر فقط بعد از آماده‌شدن
+باز شود؛ فرایند --open-ui سپس تا خاموشی سرور زنده می‌ماند.
+*/
+func runServerCoreReady(app *App, root string, portFlag int, extraStop <-chan struct{}, ready chan<- struct{}) int {
         cfg, err := loadServerConfig(root)
         if err != nil {
                 fatalStartup(err)
@@ -256,8 +303,13 @@ func runServerCore(app *App, root string, portFlag int, extraStop <-chan struct{
         ln, err := net.Listen("tcp", cfg.bindAddr())
         if err != nil {
                 store.Close()
-                fatalStartup(fmt.Errorf("شنود روی %s ناموفق: %w", cfg.bindAddr(), err))
-                return 3
+                /* (۳.۱.۱) به‌جای خروج فوری، کد قابل‌تمایز برگردان تا --open-ui
+                   بتواند پورت دیگری بیازماید یا پیام دقیق به کاربر بدهد. */
+                writeStartupError(root, fmt.Sprintf("شنود روی %s ناموفق:\n%v\n\n"+
+                        "ممکن است این پورت در استفادهٔ برنامهٔ دیگری یا در محدودهٔ رزروشدهٔ ویندوز باشد.\n"+
+                        "پورت دیگری انتخاب کنید (نصاب یا «مدیریت ← سرور و شبکه»).", cfg.bindAddr(), err))
+                app.Logf("شنود روی %s ناموفق: %v", cfg.bindAddr(), err)
+                return 4
         }
         app.Port = cfg.Port
         /* (مأموریت GUI ۲.۱) تصویر لحظهٔ اتصال Listener — مرجع restartNeeded */
@@ -271,6 +323,10 @@ func runServerCore(app *App, root string, portFlag int, extraStop <-chan struct{
         if err := writeLock(root, lock); err != nil {
                 store.Close()
                 return 3
+        }
+        /* (۳.۱.۱) سیگنال آماده‌بودن برای --open-ui — فقط پس از Listener و قفل */
+        if ready != nil {
+                close(ready)
         }
 
         /* (مأموریت ۸.۲) سقف‌های HTTP — درخواست‌های طولانی و بدنه‌های بی‌پایان

@@ -36,8 +36,29 @@ env:
 jobs:
   build-and-e2e:
     runs-on: windows-latest
+    env:
+      CODESIGN_PFX_BASE64: ${{ secrets.CODESIGN_PFX_BASE64 }}
+      CODESIGN_PFX_PASSWORD: ${{ secrets.CODESIGN_PFX_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Guard — no private signing keys in the repository
+        shell: bash
+        run: |
+          set -e
+          bad="$(git ls-files | grep -Ei '\.(pfx|p12|key)$|private.*\.pem$' || true)"
+          if [ -n "$bad" ]; then
+            echo "ERROR: private key file(s) are tracked in git:" >&2
+            echo "$bad" >&2
+            exit 1
+          fi
+          if git grep -l -E 'BEGIN (RSA |EC |)PRIVATE KEY' -- . ':(exclude)docs/CODE-SIGNING.md' ':(exclude)tools/sign_windows.sh' > /tmp/vistora-private-key.txt 2>/dev/null; then
+            echo "ERROR: private key material is committed in:" >&2
+            cat /tmp/vistora-private-key.txt >&2
+            exit 1
+          fi
+          echo "PASS no private signing keys in the repository"
+
       - uses: actions/setup-go@v5
         with:
           go-version: '1.27.x'
@@ -70,6 +91,24 @@ jobs:
             -o ../dist/payload-win64/VISTORA.exe .
           ISCC_BIN="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
           ISCC_BIN="$ISCC_BIN" LG_APPVER="$APPVER" bash tools/build_inno.sh
+      - name: Verify Authenticode signature (optional)
+        if: env.CODESIGN_PFX_BASE64 != ''
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = "$PWD\dist\VISTORA-Setup-win64-v$env:APPVER.exe"
+          $s = Get-AuthenticodeSignature $setup
+          if ($s.Status -ne 'Valid') { throw "Setup signature status: $($s.Status)" }
+          Write-Host "PASS Authenticode: $($s.SignerCertificate.Subject)"
+
+      - name: Verify signer matches pinned certificate
+        if: env.CODESIGN_PFX_BASE64 != ''
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = "$PWD\dist\VISTORA-Setup-win64-v$env:APPVER.exe"
+          ./tools/verify-signature.ps1 -Path $setup
+
       - name: Verify Setup.exe metadata
         shell: pwsh
         run: |

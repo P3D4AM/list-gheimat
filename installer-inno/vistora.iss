@@ -121,7 +121,7 @@ Name: "{autodesktop}\ویستورا VISTORA"; Filename: "{app}\VISTORA\VISTORA.e
 
 [Run]
 ; اجرای برنامه پس از نصب (گزینهٔ تیک‌دار صفحهٔ پایان؛ در Silent رد می‌شود)
-Filename: "{app}\VISTORA\VISTORA.exe"; WorkingDir: "{app}\VISTORA"; Parameters: "--open-ui --data ""{code:GetDataRoot}"""; Description: "بازکردن ویستورا در مرورگر"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\VISTORA\VISTORA.exe"; WorkingDir: "{app}\VISTORA"; Parameters: "--open-ui --data ""{code:GetDataRoot}"""; Description: "بازکردن ویستورا در مرورگر"; Flags: postinstall nowait skipifsilent runasoriginaluser
 
 [UninstallDelete]
 ; فایل پشتیبان Rollback نصبِ ناتمام قبلی — فایل برنامه است (نه دادهٔ کاربر)
