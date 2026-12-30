@@ -585,13 +585,16 @@ func requestEngineExit(root string, lg *log.Logger) {
                 return
         }
         client, scheme, clientErr := restoreLocalClient(root, 6*time.Second)
+	var resp *http.Response
 	if clientErr != nil {
-		fmt.Fprintln(os.Stderr, "ارتباط محلی با سرور ناموفق:", clientErr)
-		return
+		/* خطای TLS/گواهی هم باید مسیر «پورت زنده؟» و خروج ۱ را طی کند؛
+		   هرگز به --purge-data اجازهٔ ادامه روی سرور نامعلوم نده. */
+		err = clientErr
+	} else {
+		req, _ := http.NewRequest("POST", fmt.Sprintf("%s://127.0.0.1:%d/api/shutdown", scheme, l.Port), nil)
+		req.Header.Set("X-LG-Token", l.Token)
+		resp, err = client.Do(req)
 	}
-	req, _ := http.NewRequest("POST", fmt.Sprintf("%s://127.0.0.1:%d/api/shutdown", scheme, l.Port), nil)
-	req.Header.Set("X-LG-Token", l.Token)
-	resp, err := client.Do(req)
         if err != nil || resp.StatusCode != http.StatusOK {
                 /* قفل کهنه (سرور کرش/کشته‌شده): اگر پورت هم مرده است، سرور در حال اجرا
                    نیست — خروج موفق ادامه می‌دهد تا عملیات پس از --exit (مثل --purge-data)

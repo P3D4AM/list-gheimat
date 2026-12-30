@@ -38,7 +38,7 @@ func restoreLocalClient(root string, timeout time.Duration) (*http.Client, strin
 			   همان گواهی تنظیم‌شده برقرار است، نه با اعتماد به هر گواهی. */
 			InsecureSkipVerify: true, //nolint:gosec
 			VerifyPeerCertificate: func(rawCerts [][]byte, _ [][]*x509.Certificate) error {
-				if len(rawCerts) != 1 || !bytes.Equal(rawCerts[0], pinned.Raw) {
+				if len(rawCerts) == 0 || !bytes.Equal(rawCerts[0], pinned.Raw) {
 					return fmt.Errorf("گواهی سرور محلی با گواهی تنظیم‌شدهٔ این نصب مطابقت ندارد")
 				}
 				return nil
