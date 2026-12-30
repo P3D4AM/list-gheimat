@@ -724,8 +724,9 @@ func serviceStart(m *mgr.Mgr) error {
                 return fmt.Errorf("سرویس نصب نیست")
         }
         defer s.Close()
-        /* idempotent: اگر از قبل RUNNING است، خطای «already running» نده */
-        if st, qerr := s.Query(); qerr == nil && st.State == svc.Running {
+        /* idempotent: RUNNING یا START_PENDING خطای «already running» نمی‌سازد؛
+           Worker پس از Restore طولانی و Recovery هم‌زمان SCM را پوشش می‌دهد. */
+        if st, qerr := s.Query(); qerr == nil && (st.State == svc.Running || st.State == svc.StartPending) {
                 return nil
         }
         return s.Start()

@@ -103,6 +103,9 @@ func runRestoreWorker(root, id string, lg *log.Logger) int {
 	if j.State == restoreStateStartingService || j.State == restoreStateWaitingHealth {
 		return startRestoredEngineAndVerify(root, j, nil, nil, lg)
 	}
+	if len(j.Moved) > 0 || j.MovingTree != "" || len(j.RestoredTrees) > 0 {
+		return recoverInterruptedSwap(root, j, lg)
+	}
 
 	if err := setRestoreState(root, j, restoreStatePreparing); err != nil {
 		return workerJournalFailure(root, j, lg, err)
@@ -161,6 +164,14 @@ func workerJournalFailure(root string, j *RestoreJournal, lg *log.Logger, err er
 }
 
 func failBeforeSwap(root string, j *RestoreJournal, lg *log.Logger, err error) int {
+	if len(j.Moved) > 0 || j.MovingTree != "" || len(j.RestoredTrees) > 0 {
+		j.recordError(err)
+		j.RollbackStatus = restoreRollbackFailed
+		j.RollbackError = "عملیات پس از جابه‌جایی داده متوقف شد؛ درخت‌ها و Journal برای Rollback حفظ شدند."
+		_ = setRestoreState(root, j, restoreStateRecoveryRequired)
+		logRestore(lg, "توقف ناگهانی پس از جابه‌جایی؛ اجازهٔ شروع موتور داده نشد: %v", err)
+		return 1
+	}
 	j.recordError(err)
 	j.RollbackStatus = restoreRollbackNotNeeded
 	if j.State == restoreStateStoppingService || j.State == restoreStateWaitingShutdown {
@@ -449,7 +460,7 @@ func guardInterruptedRestoreAtStartup(root string) bool {
 		}
 		return true
 	}
-	if j.WorkerPID == 0 && restoreProcessAlive(j.SubmitterPID) {
+	if j.WorkerPID == 0 && restoreSubmitterActive(j) {
 		return true /* فرایند پذیرش هنوز اعتبارسنجی/پشتیبان می‌سازد */
 	}
 	if err := spawnRestoreWorkerProcess(root, j.ID); err != nil {
@@ -500,4 +511,16 @@ func cleanupRestoreArtifacts(root string, j *RestoreJournal, preserveRecovery bo
 	if err := os.Remove(restoreSourcePath(root, j.ID)); err != nil && !os.IsNotExist(err) {
 		logRestore(nil, "پاک‌سازی ZIP عملیات پس از نتیجهٔ نهایی: %v", err)
 	}
+}
+
+func restoreSubmitterActive(j *RestoreJournal) bool {
+	if !restoreProcessAlive(j.SubmitterPID) {
+		return false
+	}
+	updated, _ := time.Parse(time.RFC3339Nano, j.UpdatedAt)
+	if restoreProcessMatchesExecutable(j.SubmitterPID) {
+		return time.Since(updated) < restoreInterruptedStaleAfter
+	}
+	/* PID ممکن است پس از Restart به فرایند دیگری رسیده باشد. */
+	return time.Since(updated) < 30*time.Second
 }

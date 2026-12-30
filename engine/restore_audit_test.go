@@ -10,7 +10,6 @@ import (
 	"encoding/pem"
 	"errors"
 	"math/big"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -117,6 +116,32 @@ func TestRestoreAuditRecoveryRequiredNeverCreatesEmptyDatabase(t *testing.T) {
 	}
 }
 
+func TestRestoreAuditOldSubmitterPIDHasBoundedWait(t *testing.T) {
+	j := newRestoreJournal(t.TempDir(), newID(), "console", "", "")
+	j.SubmitterPID = os.Getpid()
+	j.UpdatedAt = time.Now().Add(-restoreInterruptedStaleAfter - time.Minute).Format(time.RFC3339Nano)
+	if restoreSubmitterActive(j) {
+		t.Fatal("PID قدیمی نباید startup را بی‌نهایت مسدود کند")
+	}
+}
+
+func TestRestoreAuditMovedDataCannotRestartThroughFreshFlow(t *testing.T) {
+	root := t.TempDir()
+	j := newRestoreJournal(root, newID(), "console", "", "")
+	j.State = restoreStateStoppingService
+	j.Moved = []movedTree{{Name: "database", Existed: true}}
+	original := restoreStartEngine
+	started := false
+	restoreStartEngine = func(string, string) error {
+		started = true
+		return nil
+	}
+	defer func() { restoreStartEngine = original }()
+	if code := failBeforeSwap(root, j, testLogger, errors.New("resume stop failed")); code != 1 || started || j.State != restoreStateRecoveryRequired {
+		t.Fatalf("دادهٔ جابه‌جاشده نباید مسیر Fresh را طی کند: code=%d started=%v state=%s", code, started, j.State)
+	}
+}
+
 func TestRestoreAuditTLSLocalClientUsesConfiguredCertificate(t *testing.T) {
 	root := t.TempDir()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -128,7 +153,7 @@ func TestRestoreAuditTLSLocalClientUsesConfiguredCertificate(t *testing.T) {
 		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
 		KeyUsage:    x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
 		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-		IPAddresses: []net.IP{net.ParseIP("127.0.0.1")},
+		DNSNames:    []string{"listgheimat.company.local"},
 	}
 	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
 	if err != nil {

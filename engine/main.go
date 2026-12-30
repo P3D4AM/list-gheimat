@@ -558,8 +558,11 @@ func healthAlive(root string) bool {
         if json.Unmarshal(b, &l) != nil || l.Port <= 0 {
                 return false
         }
-        client := &http.Client{Timeout: 2 * time.Second}
-        resp, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d/api/health", l.Port))
+        client, scheme, clientErr := restoreLocalClient(root, 2*time.Second)
+	if clientErr != nil {
+		return false
+	}
+	resp, err := client.Get(fmt.Sprintf("%s://127.0.0.1:%d/api/health", scheme, l.Port))
         if err == nil {
                 resp.Body.Close()
                 if resp.StatusCode == http.StatusOK {
@@ -581,9 +584,14 @@ func requestEngineExit(root string, lg *log.Logger) {
                 fmt.Println("سروری در حال اجرا نیست (قفل معتبر نیست).")
                 return
         }
-        req, _ := http.NewRequest("POST", fmt.Sprintf("http://127.0.0.1:%d/api/shutdown", l.Port), nil)
-        req.Header.Set("X-LG-Token", l.Token)
-        resp, err := (&http.Client{Timeout: 6 * time.Second}).Do(req)
+        client, scheme, clientErr := restoreLocalClient(root, 6*time.Second)
+	if clientErr != nil {
+		fmt.Fprintln(os.Stderr, "ارتباط محلی با سرور ناموفق:", clientErr)
+		return
+	}
+	req, _ := http.NewRequest("POST", fmt.Sprintf("%s://127.0.0.1:%d/api/shutdown", scheme, l.Port), nil)
+	req.Header.Set("X-LG-Token", l.Token)
+	resp, err := client.Do(req)
         if err != nil || resp.StatusCode != http.StatusOK {
                 /* قفل کهنه (سرور کرش/کشته‌شده): اگر پورت هم مرده است، سرور در حال اجرا
                    نیست — خروج موفق ادامه می‌دهد تا عملیات پس از --exit (مثل --purge-data)
@@ -636,9 +644,13 @@ func stopStandaloneServerForHandoff(root string) {
         if json.Unmarshal(b, &l) != nil || l.Port <= 0 || l.Token == "" {
                 return
         }
-        req, _ := http.NewRequest("POST", fmt.Sprintf("http://127.0.0.1:%d/api/shutdown", l.Port), nil)
-        req.Header.Set("X-LG-Token", l.Token)
-        resp, err := (&http.Client{Timeout: 6 * time.Second}).Do(req)
+        client, scheme, clientErr := restoreLocalClient(root, 6*time.Second)
+	if clientErr != nil {
+		return
+	}
+	req, _ := http.NewRequest("POST", fmt.Sprintf("%s://127.0.0.1:%d/api/shutdown", scheme, l.Port), nil)
+	req.Header.Set("X-LG-Token", l.Token)
+	resp, err := client.Do(req)
         if err != nil {
                 return
         }
