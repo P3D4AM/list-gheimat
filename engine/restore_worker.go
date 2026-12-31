@@ -458,13 +458,18 @@ func guardInterruptedRestoreAtStartup(root string) bool {
 		if j.State == restoreStateStartingService || j.State == restoreStateWaitingHealth {
 			return false /* موتورِ همین Worker مجاز به شروع است */
 		}
+		/* (3.2.1) هیچ شاخه‌ای ساکت خارج نمی‌شود — علت همیشه در stderr است */
+		fmt.Fprintln(os.Stderr, "بازیابی نیمه‌تمام در حال اجراست (Worker فعال، وضعیت: "+j.State+") — شروع عادی موتور رد شد")
 		return true
 	}
 	if j.WorkerPID == 0 && restoreSubmitterActive(j) {
-		return true /* فرایند پذیرش هنوز اعتبارسنجی/پشتیبان می‌سازد */
+		fmt.Fprintln(os.Stderr, "فرایند پذیرش بازیابی هنوز فعال است (وضعیت: "+j.State+") — شروع عادی موتور رد شد")
+		return true
 	}
 	if err := spawnRestoreWorkerProcess(root, j.ID); err != nil {
 		fmt.Fprintln(os.Stderr, "اجرای Worker بازیابی نیمه‌تمام ناموفق:", err)
+	} else {
+		fmt.Fprintln(os.Stderr, "ژورنال بازیابی نیمه‌تمام فعال است (وضعیت: "+j.State+") — Worker بازیابی مستقل تولید شد؛ پس از تکمیل آن دوباره اجرا کنید")
 	}
 	return true
 }

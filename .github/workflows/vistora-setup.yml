@@ -32,6 +32,7 @@ env:
   PYTHONUTF8: '1'
   PYTHONIOENCODING: utf-8
   APPID_IS1: '{8A3F5E21-9C47-4B6A-8E2D-1F0A5C93B7D4}_is1'
+  PREV_STABLE_TAG: 'v3.2.0'
 
 jobs:
   build-and-e2e:
@@ -570,6 +571,236 @@ jobs:
           Start-Sleep -Seconds 3
           sc.exe delete VISTORA | Out-Null
           Start-Sleep -Seconds 2
+          Start-Process -FilePath (Join-Path $dir 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
+          exit 0
+
+      # ── E2E-H/I/J (3.2.1): ارتقای واقعی از نسخهٔ پایدار منتشرشده ────────
+      # قبلاً «ارتقا» در CI فقط Reinstall همین Build یا پروب 9.9.9 بود؛
+      # اکنون Setup واقعیِ منتشرشدهٔ v3.2.0 از GitHub Releases دانلود و نصب
+      # می‌شود و سپس Build جدید روی آن ارتقا می‌یابد — همان مسیر کاربر واقعی.
+      - name: 'E2E-H: upgrade published v3.2.0 install (service running, path with spaces)'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # مسیر عمداً دارای فاصله: اثبات نقل‌قول صحیح cmd/ExecVerify و ImagePath
+          $dir = Join-Path $env:RUNNER_TEMP 'vs H'
+          $prevVer = $env:PREV_STABLE_TAG.TrimStart('v')
+          $prevSetup = "$env:RUNNER_TEMP\VISTORA-Setup-win64-v$prevVer.exe"
+          $newSetup = "$PWD\dist\VISTORA-Setup-win64-v$env:APPVER.exe"
+          Invoke-WebRequest -Uri "https://github.com/P3D4AM/list-gheimat/releases/download/$env:PREV_STABLE_TAG/VISTORA-Setup-win64-v$prevVer.exe" -OutFile $prevSetup
+          if ((Get-Item $prevSetup).Length -lt 5MB) { throw 'prev stable setup download too small' }
+          Write-Host "PASS H.0 published $prevVer setup downloaded ($([math]::Round((Get-Item $prevSetup).Length/1MB,1)) MB)"
+
+          $app = Join-Path $dir 'VISTORA\VISTORA.exe'
+          $data = Join-Path $dir 'Data'
+          Start-Process -FilePath $prevSetup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER','/TASKS=desktopicon,startmenuicon',"/DIR=`"$dir`"" -Wait
+          if (-not (Test-Path $app)) { throw 'H: prev stable install failed' }
+          Write-Host 'PASS H.1 published v3.2.0 installed'
+
+          # دادهٔ واقعی با خود EXE 3.2.0 + کاناری
+          $srv = Start-Process -FilePath $app -ArgumentList "--server --data `"$data`"" -PassThru -WindowStyle Hidden
+          Start-Sleep -Seconds 6
+          if (-not $srv.HasExited) { Stop-Process -Id $srv.Id -Force }
+          Start-Sleep -Seconds 1
+          Set-Content -Path (Join-Path $data 'UPGRADE-CANARY.txt') -Value 'keep' -Encoding UTF8
+          if (-not (Test-Path (Join-Path $data 'database\list-gheimat.db'))) { throw 'H: no real DB seeded' }
+
+          # سرویس واقعی ویندوز با مسیر دارای فاصله — از خود محصول (quoteArgs)
+          & $app --service-op install --data "$data" | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "H: service-op install rc=$LASTEXITCODE" }
+          sc.exe start VISTORA | Out-Null
+          Start-Sleep -Seconds 8
+          $st = (sc.exe query VISTORA | Out-String)
+          if ($st -notmatch 'RUNNING') { throw "H: service not running: $st" }
+          Write-Host 'PASS H.2 real Windows service RUNNING (spaced path)'
+
+          # ارتقای واقعی: v3.2.0 → Build جاری، سرویس فعال
+          $logH = "$env:RUNNER_TEMP\inno-upgrade-h.log"
+          $p = Start-Process -FilePath $newSetup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER',"/DIR=`"$dir`"",('/LOG=' + "`"$logH`"") -Wait -PassThru
+          if ($p.ExitCode -ne 0) {
+            if (Test-Path $logH) { Get-Content $logH | Select-String 'VISTORA:' | ForEach-Object { Write-Host $_ } }
+            throw "H: real upgrade exited $($p.ExitCode)"
+          }
+          Write-Host 'PASS H.3 real upgrade v3.2.0 -> current succeeded'
+
+          $logTxt = Get-Content $logH -Raw
+          if ($logTxt -notmatch '\[VAL-EXE\] rc=0') { throw 'H: [VAL-EXE] rc=0 not logged' }
+          if ($logTxt -notmatch '\[VAL-DATA\] rc=0') { throw 'H: [VAL-DATA] rc=0 not logged' }
+          if ($logTxt -match 'RESTORE-JOURNAL-ACTIVE') { throw 'H: unexpected restore journal marker' }
+          if ($logTxt -notmatch '\[UPG-COMMITTED\]') { throw 'H: COMMIT marker missing' }
+          Write-Host 'PASS H.4 full validation diagnostics logged ([VAL-EXE]/[VAL-DATA] rc + output)'
+
+          # EXE واقعاً نسخهٔ جدید است و بالا می‌آید
+          $vf = "$env:RUNNER_TEMP\vsH-version.txt"
+          $v = Start-Process -FilePath $app -ArgumentList '--version' -Wait -PassThru -NoNewWindow -RedirectStandardOutput $vf
+          $vout = (Get-Content $vf) -join ' '
+          if ($v.ExitCode -ne 0 -or $vout -notmatch [regex]::Escape($env:APPVER)) { throw "H: new EXE identity wrong: rc=$($v.ExitCode) out=$vout" }
+          Write-Host "PASS H.5 new engine boots: $vout"
+
+          # سرویس پس از ارتقا دوباره فعال + Health واقعی
+          Start-Sleep -Seconds 3
+          $st2 = (sc.exe query VISTORA | Out-String)
+          if ($st2 -notmatch 'RUNNING') { throw "H: service NOT restarted after upgrade: $st2" }
+          $healthy = $false
+          foreach ($i in 1..20) {
+            try { Invoke-WebRequest -Uri 'http://127.0.0.1:47700/api/health' -UseBasicParsing -TimeoutSec 2 | Out-Null; $healthy = $true; break } catch { Start-Sleep -Seconds 1 }
+          }
+          if (-not $healthy) { throw 'H: health endpoint not answering after upgrade' }
+          Write-Host 'PASS H.6 service restarted + health 200 after upgrade'
+
+          # داده‌ها دست‌نخورده + صحت دیتابیس با EXE جدید
+          if (-not (Test-Path (Join-Path $data 'UPGRADE-CANARY.txt'))) { throw 'H: canary lost' }
+          $vf2 = "$env:RUNNER_TEMP\vsH-verify.txt"
+          $v2 = Start-Process -FilePath $app -ArgumentList '--verify-data',"--data","$data" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $vf2
+          if ($v2.ExitCode -ne 0) { throw "H: verify-data after upgrade rc=$($v2.ExitCode)" }
+          Write-Host "PASS H.7 Data preserved + verify-data OK ($(Get-Content $vf2))"
+
+          if (Test-Path (Join-Path $dir 'VISTORA\upgrade-state.txt')) { throw 'H: journal left after COMMIT' }
+          Write-Host 'PASS H.8 no upgrade journal left'
+
+          # پاک‌سازی
+          sc.exe stop VISTORA | Out-Null; Start-Sleep -Seconds 3
+          sc.exe delete VISTORA | Out-Null; Start-Sleep -Seconds 2
+          & $app --service-op remove --data "$data" | Out-Null
+          Start-Process -FilePath (Join-Path $dir 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
+          exit 0
+
+      - name: 'E2E-I: upgrade published v3.2.0 with service STOPPED (stays stopped)'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP 'vsI'
+          $prevVer = $env:PREV_STABLE_TAG.TrimStart('v')
+          $prevSetup = "$env:RUNNER_TEMP\VISTORA-Setup-win64-v$prevVer.exe"
+          $newSetup = "$PWD\dist\VISTORA-Setup-win64-v$env:APPVER.exe"
+          $app = Join-Path $dir 'VISTORA\VISTORA.exe'
+          $data = Join-Path $dir 'Data'
+
+          Start-Process -FilePath $prevSetup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER',"/DIR=`"$dir`"" -Wait
+          $srv = Start-Process -FilePath $app -ArgumentList "--server --data `"$data`"" -PassThru -WindowStyle Hidden
+          Start-Sleep -Seconds 6
+          if (-not $srv.HasExited) { Stop-Process -Id $srv.Id -Force }
+          Start-Sleep -Seconds 1
+          Set-Content -Path (Join-Path $data 'UPGRADE-CANARY.txt') -Value 'keep' -Encoding UTF8
+
+          & $app --service-op install --data "$data" | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "I: service-op install rc=$LASTEXITCODE" }
+          & $app --service-op set-startup --start-type manual --data "$data" | Out-Null
+          # سرویس عمداً شروع نمی‌شود — حالت متوقف
+          $st = (sc.exe query VISTORA | Out-String)
+          if ($st -notmatch 'STOPPED') { throw "I: service must start STOPPED: $st" }
+
+          $logI = "$env:RUNNER_TEMP\inno-upgrade-i.log"
+          $p = Start-Process -FilePath $newSetup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER',"/DIR=`"$dir`"",('/LOG=' + "`"$logI`"") -Wait -PassThru
+          if ($p.ExitCode -ne 0) {
+            if (Test-Path $logI) { Get-Content $logI | Select-String 'VISTORA:' | ForEach-Object { Write-Host $_ } }
+            throw "I: upgrade with stopped service exited $($p.ExitCode)"
+          }
+          $logTxt = Get-Content $logI -Raw
+          if ($logTxt -notmatch '\[SVC-KEPT-STOPPED\]') { throw 'I: [SVC-KEPT-STOPPED] not logged' }
+          $st2 = (sc.exe query VISTORA | Out-String)
+          if ($st2 -notmatch 'STOPPED') { throw "I: service must remain STOPPED after upgrade: $st2" }
+          Write-Host 'PASS I.1 upgrade with stopped service succeeded; state preserved'
+
+          if (-not (Test-Path (Join-Path $data 'UPGRADE-CANARY.txt'))) { throw 'I: canary lost' }
+          $vf = "$env:RUNNER_TEMP\vsI-verify.txt"
+          $v = Start-Process -FilePath $app -ArgumentList '--verify-data',"--data","$data" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $vf
+          if ($v.ExitCode -ne 0) { throw 'I: verify-data failed after upgrade' }
+          $vv = Start-Process -FilePath $app -ArgumentList '--version' -Wait -PassThru -NoNewWindow -RedirectStandardOutput "$env:RUNNER_TEMP\vsI-version.txt"
+          if ((Get-Content "$env:RUNNER_TEMP\vsI-version.txt") -notmatch [regex]::Escape($env:APPVER)) { throw 'I: new version identity wrong' }
+          Write-Host 'PASS I.2 data preserved + new engine identity verified'
+
+          & $app --service-op remove --data "$data" | Out-Null
+          Start-Process -FilePath (Join-Path $dir 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
+          exit 0
+
+      - name: 'Build corrupted-payload probe installer (staging rejection + rollback E2E)'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          $good = "$PWD\dist\payload-win64\VISTORA.exe"
+          $pkgPayload = "$PWD\installer-inno\payload\VISTORA.exe"
+          if (-not (Test-Path $pkgPayload)) { throw 'packaged payload missing' }
+          Copy-Item $pkgPayload "$env:RUNNER_TEMP\payload-good.exe" -Force
+          # پیلود خراب عمدی: EXE نامعتبر — استقرار باید پیش از هر تغییر فایل رد شود
+          $garbage = New-Object byte[] (256 * 1024)
+          [System.IO.File]::WriteAllBytes($pkgPayload, $garbage)
+          & $iscc /DVistoraVer=9.9.8 "$PWD\installer-inno\vistora.iss" | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw 'ISCC corrupted-probe build failed' }
+          Copy-Item "$env:RUNNER_TEMP\payload-good.exe" $pkgPayload -Force
+          if (-not (Test-Path "$PWD\dist\VISTORA-Setup-win64-v9.9.8.exe")) { throw 'corrupted probe setup missing' }
+          Write-Host 'PASS corrupted-payload probe built (v9.9.8); real payload restored'
+
+      - name: 'E2E-J: staging rejection + post-install rollback + restore-journal preflight'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP 'vsJ'
+          $prevVer = $env:PREV_STABLE_TAG.TrimStart('v')
+          $prevSetup = "$env:RUNNER_TEMP\VISTORA-Setup-win64-v$prevVer.exe"
+          $newSetup = "$PWD\dist\VISTORA-Setup-win64-v$env:APPVER.exe"
+          $badSetup = "$PWD\dist\VISTORA-Setup-win64-v9.9.8.exe"
+          $app = Join-Path $dir 'VISTORA\VISTORA.exe'
+          $data = Join-Path $dir 'Data'
+
+          Start-Process -FilePath $prevSetup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER',"/DIR=`"$dir`"" -Wait
+          $srv = Start-Process -FilePath $app -ArgumentList "--server --data `"$data`"" -PassThru -WindowStyle Hidden
+          Start-Sleep -Seconds 6
+          if (-not $srv.HasExited) { Stop-Process -Id $srv.Id -Force }
+          Start-Sleep -Seconds 1
+          Set-Content -Path (Join-Path $data 'J-CANARY.txt') -Value 'keep' -Encoding UTF8
+          $hashBefore = (Get-FileHash $app -Algorithm SHA256).Hash
+
+          # J.1 — پیلود خراب: نصب پیش از تعویض فایل‌ها رد می‌شود
+          $logJ1 = "$env:RUNNER_TEMP\inno-j1.log"
+          $p = Start-Process -FilePath $badSetup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER',"/DIR=`"$dir`"",('/LOG=' + "`"$logJ1`"") -Wait -PassThru
+          if ($p.ExitCode -eq 0) { throw 'J.1: corrupted payload was NOT rejected!' }
+          $t1 = Get-Content $logJ1 -Raw
+          if ($t1 -notmatch '\[STAGE-(FAIL|VER)\]') { throw 'J.1: staging rejection marker missing in log' }
+          if ((Get-FileHash $app -Algorithm SHA256).Hash -ne $hashBefore) { throw 'J.1: EXE changed during rejected staging!' }
+          Write-Host 'PASS J.1 corrupted payload rejected before file replacement (old install intact)'
+
+          # J.2 — دیتابیس خراب: نصب پیش از تعویض فایل‌ها متوقف می‌شود
+          # (پشتیبان معتبر ممکن نیست → SafetyBackupData رد می‌کند؛ هیچ فایلی تغییر نمی‌کند)
+          $db = Join-Path $data 'database\list-gheimat.db'
+          Copy-Item $db "$env:RUNNER_TEMP\j-db-good.db" -Force
+          $garbage = New-Object byte[] (64 * 1024)
+          [System.IO.File]::WriteAllBytes($db, $garbage)
+          $logJ2 = "$env:RUNNER_TEMP\inno-j2.log"
+          $p = Start-Process -FilePath $newSetup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER',"/DIR=`"$dir`"",('/LOG=' + "`"$logJ2`"") -Wait -PassThru
+          if ($p.ExitCode -eq 0) { throw 'J.2: install with corrupt DB must be refused!' }
+          $t2 = Get-Content $logJ2 -Raw
+          if ($t2 -notmatch '\[SBD:(4|5)\]') { throw 'J.2: safety-backup rejection marker missing in log' }
+          if ($t2 -notmatch 'VERIFY-FAIL') { throw 'J.2: engine verify failure not visible in log' }
+          if ((Get-FileHash $app -Algorithm SHA256).Hash -ne $hashBefore) { throw 'J.2: EXE changed despite refusal!' }
+          if (-not (Test-Path (Join-Path $data 'J-CANARY.txt'))) { throw 'J.2: canary lost' }
+          if (Test-Path (Join-Path $dir 'VISTORA\upgrade-state.txt')) { throw 'J.2: active journal left after refusal' }
+          Copy-Item "$env:RUNNER_TEMP\j-db-good.db" $db -Force
+          Write-Host 'PASS J.2 corrupt DB refuses upgrade before any file change (SBD guard; data intact, journal cleared)'
+
+          # J.3 — ژورنال Restore ناتمام: پیش‌پرواز نصب پیش از هر تغییری متوقف می‌کند
+          $jid = '0123456789abcdef0123456789abcdef'
+          $ops = Join-Path $data ".restore-ops\$jid"
+          New-Item -ItemType Directory -Force $ops | Out-Null
+          Set-Content -Path (Join-Path $ops 'journal.json') -Value ('{"id":"' + $jid + '","state":"validating","createdAt":"2026-11-02T10:00:00Z","updatedAt":"2026-11-02T10:00:05Z","mode":"upload","sourceSha256":"0","submitterPid":999999,"rollbackStatus":"not_needed"}') -Encoding UTF8
+          $logJ3 = "$env:RUNNER_TEMP\inno-j3.log"
+          $p = Start-Process -FilePath $newSetup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER',"/DIR=`"$dir`"",('/LOG=' + "`"$logJ3`"") -Wait -PassThru
+          if ($p.ExitCode -eq 0) { throw 'J.3: upgrade must be blocked while restore journal is active!' }
+          $t3 = Get-Content $logJ3 -Raw
+          if ($t3 -notmatch '\[VAL-RESTORE-JOURNAL\]') { throw 'J.3: preflight marker missing in log' }
+          if ((Get-FileHash $app -Algorithm SHA256).Hash -ne $hashBefore) { throw 'J.3: preflight must not touch files!' }
+          Write-Host 'PASS J.3 active restore journal blocks upgrade BEFORE any change (with explicit marker)'
+
+          # J.4 — حلقهٔ بن‌بست شکسته شده: پس از رفع ژورنال، همان Setup موفق می‌شود
+          Remove-Item -Recurse -Force $ops
+          $p = Start-Process -FilePath $newSetup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER',"/DIR=`"$dir`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "J.4: upgrade after journal remediation failed: $($p.ExitCode)" }
+          $vf = "$env:RUNNER_TEMP\vsJ-verify.txt"
+          $v = Start-Process -FilePath $app -ArgumentList '--verify-data',"--data","$data" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $vf
+          if ($v.ExitCode -ne 0) { throw 'J.4: verify-data after successful upgrade failed' }
+          Write-Host 'PASS J.4 after journal remediation the same installer upgrades successfully'
+
           Start-Process -FilePath (Join-Path $dir 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
           exit 0
 

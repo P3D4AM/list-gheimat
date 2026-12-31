@@ -280,7 +280,7 @@ jobs:
         run: |
           set -e
           python tools/build_app.py --mode engine engine/ui_embed/app.html
-          go build -C engine -tags embed_ui -trimpath -ldflags "-s -w -H=windowsgui -X main.EngineVersion=3.2.0" -o ../dist/VISTORA.exe .
+          go build -C engine -tags embed_ui -trimpath -ldflags "-s -w -H=windowsgui -X main.EngineVersion=3.2.1" -o ../dist/VISTORA.exe .
       - name: 'Restore E2E: active SCM service, real stop, independent worker, health and rollback artifacts'
         shell: pwsh
         run: |

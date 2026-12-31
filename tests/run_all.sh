@@ -101,6 +101,9 @@ python3 tests/server/test_theme_shared_e2e.py || FAIL=1
 step '۱۲.۱۱) (2.1.1 فاز ۱+۲) تست پذیرش UI ماتریس مجوزها'
 python3 tests/server/test_perm_matrix_ui.py || FAIL=1
 
+step '۱۲.۱۲) (3.2.1) قرارداد CLI گیت ارتقا/بازیابی (ژورنال Restore ناتمام → بدون Rollback همیشگی)'
+python3 tests/server/test_upgrade_gate_cli.py || FAIL=1
+
 echo
 if [ "$FAIL" = "0" ]; then
   echo '✅ همهٔ تست‌های محصول اصلی و موتور سرور سبز است.'

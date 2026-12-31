@@ -38,8 +38,8 @@ import (
 )
 
 const (
-        EngineVersion = "3.2.0"
-        AppVersion    = "3.2.0"
+        EngineVersion = "3.2.1"
+        AppVersion    = "3.2.1"
         APIVersion    = 1
         LockName      = "engine.lock"
         // نام برنامه در کلید Run قدیمی (۲.x) — در ۳.۰ سرویس ویندوز جایگزین آن است؛
@@ -213,9 +213,12 @@ func main() {
 		}
 		os.Exit(runRestoreWorker(root, strings.TrimSpace(*restoreWorkerFlg), workerApp.logg))
 	}
-	if guardInterruptedRestoreAtStartup(root) {
-		os.Exit(3)
-	}
+	/* (3.2.1) گیت ژورنال بازیابی فقط «شروع موتور» را می‌بندد؛ یک‌باراجراها
+	   (--version، --verify-data، --restore، --service-op، …) از آن عبور می‌کنند.
+	   ریشهٔ باگ ارتقا: این گیت پیش از --verify-data اجرا می‌شد و با هر ژورنالِ
+	   Restoreِ ناتمام، خروجِ ساکت ۳ می‌داد → نصاب هر ارتقا را Rollback می‌کرد و
+	   مسیر نجات --restore هم بسته بود. اکنون در دو نقطهٔ شروع موتور اعمال
+	   می‌شود: شاخهٔ --open-ui و مسیر اصلی سرور (پیش از runServer). */
 if err := ensureDataDirs(root); err != nil {
                 fatalStartup(fmt.Errorf("ساخت پوشه‌های Data ناموفق: %w\n(پوشهٔ داده‌ها باید قابل‌نوشتن باشد)", err))
         }
@@ -307,6 +310,11 @@ if err := ensureDataDirs(root); err != nil {
 
         /* بازکردن مرورگر روی نشانی سرور (میان‌بر دسکتاپ/Start Menu و [Run] نصاب) */
         if *openUiFlg {
+                /* (3.2.1) --open-ui ممکن است سرور را در همین فرایند بالا بیاورد →
+                   همان گیت ژورنال Restore شروع موتور اینجا هم اعمال می‌شود. */
+                if guardInterruptedRestoreAtStartup(root) {
+                        os.Exit(3)
+                }
                 url, err := serverUIURL(root)
                 if err != nil {
                         fatalStartup(fmt.Errorf("تعیین نشانی سرور: %w", err))
@@ -352,6 +360,17 @@ if err := ensureDataDirs(root); err != nil {
 
         /* حالت صحت‌سنجی (نصاب قبل از تعویض فایل‌ها/پس از مهاجرت مسیر صدا می‌زند) */
         if *verifyFlg {
+                /* (3.2.1) ژورنال Restore ناتمام، صحت‌سنجی را نمی‌بندد (دیتابیسِ
+                   فعلی سالم بودن خودش را نشان می‌دهد)؛ اما نصاب باید بداند —
+                   نشانهٔ ماشینی در stdout + توضیح فارسی در stderr چاپ می‌شود. */
+                if j, jerr := findActiveRestoreJournal(root); jerr != nil {
+                        fmt.Fprintf(os.Stderr, "خواندن Journal بازیابی نیمه‌تمام ناموفق: %v\n", jerr)
+                        fmt.Println("RESTORE-JOURNAL-ACTIVE unreadable -")
+                } else if j != nil {
+                        fmt.Printf("RESTORE-JOURNAL-ACTIVE %s %s\n", j.State, j.ID)
+                        fmt.Fprintln(os.Stderr, "ژورنال بازیابی نیمه‌تمام فعال است (وضعیت: "+j.State+
+                                "). سرویس را یک‌بار اجرا کنید تا بازیابی خودکار کامل شود؛ سپس ارتقا/راه‌اندازی را تکرار کنید.")
+                }
                 ok, detail := verifyDataIntegrity(root, app.logg)
                 if !ok {
                         fmt.Fprintln(os.Stderr, "VERIFY-FAIL", detail)
@@ -380,6 +399,13 @@ if err := ensureDataDirs(root); err != nil {
 
         /* درون‌ریزی امن دادهٔ نصب قبلی (پوشهٔ Data) */
         if *importFlg != "" {
+                /* (3.2.1) درون‌ریزی، Data را تغییر می‌دهد؛ با ژورنال Restore فعال
+                   یعنی درخت نیمه‌بازیابی — Worker بعدی دادهٔ تازه‌درون‌ریزی‌شده را
+                   بازمی‌نویسد. مانند شروع سرور مسدود می‌شود (یک‌باراجراهای فقط-
+                   خواندنی مثل --verify-data و خودِ --restore آزادند). */
+                if guardInterruptedRestoreAtStartup(root) {
+                        os.Exit(3)
+                }
                 if err := importDataFolder(root, *importFlg, app.logg); err != nil {
                         fmt.Fprintln(os.Stderr, "درون‌ریزی داده ناموفق:", err)
                         os.Exit(1)
@@ -412,6 +438,9 @@ if err := ensureDataDirs(root); err != nil {
         /* مسیر اصلی: سرور (پیش‌فرض). --server برای سازگاری ImagePath سرویس‌هاست؛
            پرچم‌های منسوخ ۲.x نیز به همین‌جا می‌رسند. */
         _ = *serverFlg
+        if guardInterruptedRestoreAtStartup(root) {
+                os.Exit(3)
+        }
         gateUpgradeInProgress(app) /* قفل ارتقا — شروع عادی سرور */
         os.Exit(runServer(app, root, *servePortFlg))
 }

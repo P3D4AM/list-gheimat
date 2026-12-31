@@ -482,6 +482,111 @@ begin
   DeleteFile(tmp);
 end;
 
+{ (3.2.1) ExecVerify — اجرای فرمان + جمع‌آوری کامل خروجی حتی در شکست.
+  برخلاف ExecCapture که با rc<>0 خروجی را دور می‌ریزد، همیشه کد خروج و متن
+  stdout+stderr را برمی‌گرداند — ابزار تشخیصی صحت‌سنجی پس از نصب.
+  نکتهٔ نقل‌قول: کل فرمان در یک جفت نقل‌قول بیرونی (الگوی رسمی cmd /C)
+  پیچیده می‌شود تا مسیرهای دارای فاصله (Program Files) سالم بمانند؛ از
+  3.2.1 موتور هم تغییرمسیر به‌ارث‌برده را حفظ می‌کند (console_windows.go). }
+function ExecVerify(prog, args, workdir: String; var rc: Integer; var outp: String): Boolean;
+var
+  tmp: String;
+  i: Integer;
+  lines: TArrayOfString;
+begin
+  ExecSeq := ExecSeq + 1;
+  tmp := ExpandConstant('{tmp}') + '\vistora-val-' + IntToStr(ExecSeq) + '.txt';
+  outp := '';
+  rc := -1;
+  Result := Exec(ExpandConstant('{cmd}'),
+    '/C "' + AddQuotes(prog) + ' ' + args + ' > "' + tmp + '" 2>&1"',
+    workdir, SW_HIDE, ewWaitUntilTerminated, rc);
+  if LoadStringsFromFile(tmp, lines) then begin
+    for i := 0 to GetArrayLength(lines) - 1 do
+      outp := outp + lines[i] + #13#10;
+  end;
+  DeleteFile(tmp);
+  outp := Trim(outp);
+end;
+
+{ (3.2.1) JsonStringValueOf — مقدار رشته‌ای یک کلید از JSON متن ساده }
+function JsonStringValueOf(body, key: String): String;
+var
+  p, i: Integer;
+  v: String;
+begin
+  Result := '';
+  if body = '' then Exit;
+  p := Pos('"' + key + '"', body);
+  if p = 0 then Exit;
+  p := PosFrom(':', body, p + Length(key) + 2);
+  if p = 0 then Exit;
+  i := p + 1;
+  while (i <= Length(body)) and ((Ch(body, i) = ' ') or (Ch(body, i) = #9)) do
+    i := i + 1;
+  if (i > Length(body)) or (Ch(body, i) <> '"') then Exit;
+  i := i + 1;
+  v := '';
+  while i <= Length(body) do begin
+    if Ch(body, i) = '"' then begin
+      Result := v;
+      Exit;
+    end;
+    if (Ch(body, i) = '\') and (i < Length(body)) then begin
+      v := v + Ch(body, i + 1);
+      i := i + 2;
+      Continue;
+    end;
+    v := v + Ch(body, i);
+    i := i + 1;
+  end;
+end;
+
+{ (3.2.1) ActiveRestoreJournalState — ژورنال بازیابیِ ناتمامِ فعال این Data؟
+  '' = مشکلی نیست؛ در غیر این صورت وضعیت Journal یا 'unreadable'.
+  ریشهٔ باگ «هر ارتقا Rollback می‌شود»: ژورنال Restore فعال، --verify-dataِ
+  موتور را با خروج ساکت ۳ می‌بست و نصاب آن را «خرابی نسخهٔ جدید» می‌دید و
+  چون ژورنال می‌ماند، هر تلاش دوباره هم شکست می‌خورد. }
+function ActiveRestoreJournalState(dataRoot: String): String;
+var
+  opsDir, sub, jpath, b, st: String;
+  FindRec: TFindRec;
+begin
+  Result := '';
+  if dataRoot = '' then Exit;
+  opsDir := AddBackslash(RemoveBackslash(dataRoot)) + '.restore-ops';
+  if not DirExists(opsDir) then Exit;
+  if FindFirst(AddBackslash(opsDir) + '*', FindRec) then begin
+    try
+      repeat
+        if (FindRec.Name <> '.') and (FindRec.Name <> '..') then begin
+          sub := AddBackslash(opsDir) + FindRec.Name;
+          if DirExists(sub) then begin
+            jpath := AddBackslash(sub) + 'journal.json';
+            if FileExists(jpath) then begin
+              b := ReadFileText(jpath);
+              st := JsonStringValueOf(b, 'state');
+              if (st = 'completed') or (st = 'failed') then begin
+                { خاتمه‌یافته — مانعی برای ارتقا نیست }
+              end
+              else if st = '' then begin
+                Result := 'unreadable';
+                Exit;
+              end
+              else begin
+                Result := st;
+                Exit;
+              end;
+            end;
+          end;
+        end;
+      until not FindNext(FindRec);
+    finally
+      FindClose(FindRec);
+    end;
+  end;
+end;
+
 { اجرای ساده بدون خروجی }
 function RunHidden(prog, args: String; wait: Boolean): Boolean;
 var
@@ -1303,6 +1408,7 @@ var
   i, n: Integer;
   dbok: Boolean;
   rc: Integer;
+  outv: String;
 begin
   Result := False;
   LogStep('[SBD:0] start');
@@ -1328,14 +1434,15 @@ begin
     dbok := RobocopyTree(AddBackslash(AppDataRoot()) + 'settings', dst + '\settings');
     if dbok then LogStep('[SBD:3] settings robocopy=OK') else LogStep('[SBD:3] settings robocopy=FAILED');
   end;
-  { راستی‌آزمایی پشتیبان با خود EXE جدید (پیلود استقراریافته در پوشهٔ موقت) }
+  { راستی‌آزمایی پشتیبان با خود EXE جدید (پیلود استقراریافته در پوشهٔ موقت)
+    — (3.2.1) با ExecVerify: کد خروج و خروجی واقعی موتور در لاگ ثبت می‌شود }
   if dbok and FileExists(ExpandConstant('{tmp}\VISTORA.exe')) then begin
-    if Exec(AddQuotes(ExpandConstant('{tmp}\VISTORA.exe')), '--verify-data --data "' + dst + '"',
-        ExpandConstant('{tmp}'), SW_HIDE, ewWaitUntilTerminated, rc) and (rc = 0) then
+    if ExecVerify(ExpandConstant('{tmp}\VISTORA.exe'), '--verify-data --data "' + dst + '"',
+        ExpandConstant('{tmp}'), rc, outv) and (rc = 0) then
       LogStep('[SBD:4] verify backup=OK (integrity_check)')
     else begin
       dbok := False;
-      LogStep('[SBD:4] verify backup=FAILED — پشتیبان ثبت نمی‌شود');
+      LogStep('[SBD:4] verify backup=FAILED rc=' + IntToStr(rc) + ' out="' + outv + '" — پشتیبان ثبت نمی‌شود');
     end;
   end;
   if not dbok then begin
@@ -1382,7 +1489,7 @@ end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
-  appData, legacyData, prevData, exe, r: String;
+  appData, legacyData, prevData, exe, r, jst: String;
 begin
   Result := '';
   appData := AppDataRoot();
@@ -1432,6 +1539,21 @@ begin
   PrevMarkerBody := '';
   if FileExists(ExpandConstant('{app}\VISTORA\install.marker')) then
     PrevMarkerBody := ReadFileText(ExpandConstant('{app}\VISTORA\install.marker'));
+
+  { (3.2.1) پیش‌پرواز ژورنال بازیابی ناتمام — پیش از توقف سرویس و هر تغییر
+    فایل. ژورنال فعال یعنی داده در میانهٔ بازیابی است؛ صحت‌سنجی پس از نصب
+    (--verify-data) روی چنین داده‌ای قابل‌اتکا نیست و ارتقا روی درخت دادهٔ
+    نیمه‌تعویض‌شده ناامن است. پیام، راه‌حل مشخص می‌دهد (تکمیل بازیابی)؛
+    هیچ فایلی تغییر نکرده است. }
+  jst := ActiveRestoreJournalState(appData);
+  if jst <> '' then begin
+    LogStep('خطا: ژورنال بازیابی ناتمام فعال است (وضعیت: ' + jst + ') — نصب پیش از هر تغییری متوقف شد [VAL-RESTORE-JOURNAL]');
+    Result := 'بازیابی پشتیبان ناتمام (وضعیت: ' + jst + ') در داده‌های VISTORA فعال است.' + #13#10 +
+      'برای ایمنی داده‌ها هیچ فایلی تغییر نکرد.' + #13#10#13#10 +
+      'سرویس VISTORA را یک‌بار اجرا کنید تا بازیابی خودکار تکمیل شود (یا از خط فرمان: VISTORA.exe --restore)؛' + #13#10 +
+      'سپس نصب را دوباره اجرا کنید.';
+    Exit;
+  end;
 
   { ---------- الحاقیه B: توقف ایمنِ همهٔ پردازش‌های این نصب ---------- }
   DetectServiceState();
@@ -1617,8 +1739,8 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   rc, fwPort: Integer;
-  exe, appData, r: String;
-  restartOK, valOK: Boolean;
+  exe, appData, r, outv: String;
+  restartOK, valOK, valJournal: Boolean;
 begin
   if CurStep = ssInstall then begin
     LogStep('کپی فایل‌های برنامه آغاز شد');
@@ -1638,8 +1760,12 @@ begin
 
   // صحت‌سنجی کپی Data با خود EXE جدید (§۱۴: هر حذفی فقط بعد از تأیید)
   if (CopiedLegacyData or CopiedPrevData) and HasRealData(ExpandConstant('{app}')) then begin
-    if not Exec(AddQuotes(exe), '--verify-data --data "' + appData + '"',
-        ExtractFilePath(exe), SW_HIDE, ewWaitUntilTerminated, rc) or (rc <> 0) then begin
+    LogStep('[VAL-MIG] cmd="' + AddQuotes(exe) + '" --verify-data --data "' + appData + '"');
+    if (not ExecVerify(exe, '--verify-data --data "' + appData + '"', ExtractFilePath(exe), rc, outv))
+       or (rc <> 0) or (Pos('RESTORE-JOURNAL-ACTIVE', outv) > 0) then begin
+      LogStep('[VAL-MIG] rc=' + IntToStr(rc) + ' out="' + outv + '"');
+      if Pos('RESTORE-JOURNAL-ACTIVE', outv) > 0 then
+        LogStep('خطا: دادهٔ مهاجرت‌شده در میانهٔ بازیابی ناتمام است [VAL-RESTORE-JOURNAL]');
       { شکست صحت‌سنجی مهاجرت: دادهٔ اصلی و نسخهٔ قدیمی دست‌نخورده‌اند؛
         نصب نیمه‌کاره نمی‌ماند — Rollback کامل + لغو نصب }
       RestoreExeBackup();
@@ -1653,35 +1779,71 @@ begin
       Log('Migration verify failed — install rolled back (old install intact).');
       Abort;
     end;
+    LogStep('[VAL-MIG] OK — دادهٔ منتقل‌شده سالم است');
   end;
   if valOK and (InstallKind <> 'fresh') then
     UpgradeStateWrite('MIGRATION_COMPLETED');
 
   { (2.1.2 PHASE 2) اعتبارسنجی نصب جدید: هویت EXE نصب‌شده (نسخه) + صحت
-    دیتابیس همین Data — پیش از راه‌اندازی سرویس و پیش از COMMIT }
+    دیتابیس همین Data — پیش از راه‌اندازی سرویس و پیش از COMMIT.
+    (3.2.1) هر دو فرمان با ExecVerify اجرا می‌شوند: فرمان کامل، کد خروج و
+    کل stdout/stderr در لاگ ثبت می‌شود — علت واقعی (مثل خروج ۳ از ژورنال
+    بازیابی ناتمام) دیگر پنهان نیست. }
   if InstallKind <> 'fresh' then begin
     valOK := False;
-    if Exec(AddQuotes(exe), '--version', ExtractFilePath(exe), SW_HIDE,
-        ewWaitUntilTerminated, rc) and (rc = 0) then
-      valOK := True
+    valJournal := False;
+    LogStep('[VAL-EXE] cmd="' + AddQuotes(exe) + '" --version  dir="' + ExtractFilePath(exe) + '"');
+    if ExecVerify(exe, '--version', ExtractFilePath(exe), rc, outv) then begin
+      LogStep('[VAL-EXE] rc=' + IntToStr(rc) + ' out="' + outv + '"');
+      if (rc = 0) and (Pos('VISTORA Engine', outv) > 0) then
+        valOK := True
+      else if rc = 0 then
+        LogStep('خطا: خروجی EXE جدید هویت موتور VISTORA را نشان نداد [VAL-EXE-IDENTITY]')
+      else
+        LogStep('خطا: EXE نصب‌شده جدید اجرا نمی‌شود [VAL-EXE]');
+      if valOK and (Pos('{#VistoraVer}', outv) = 0) then
+        LogStep('یادآوری [VAL-EXE-VERSION]: نسخهٔ گزارش‌شدهٔ EXE با نسخهٔ Build ({#VistoraVer}) یکی نیست — برای Buildهای آزمایشی Probe طبیعی است');
+    end
     else
-      LogStep('خطا: EXE نصب‌شده جدید اجرا نمی‌شود [VAL-EXE]');
+      LogStep('خطا: اجرای EXE جدید ناموفق بود (CreateProcess) [VAL-EXE] rc=' + IntToStr(rc));
     if valOK and HasRealData(ExpandConstant('{app}')) then begin
-      if not Exec(AddQuotes(exe), '--verify-data --data "' + appData + '"',
-          ExtractFilePath(exe), SW_HIDE, ewWaitUntilTerminated, rc) or (rc <> 0) then begin
+      LogStep('[VAL-DATA] cmd="' + AddQuotes(exe) + '" --verify-data --data "' + appData + '"');
+      if ExecVerify(exe, '--verify-data --data "' + appData + '"', ExtractFilePath(exe), rc, outv) then begin
+        LogStep('[VAL-DATA] rc=' + IntToStr(rc) + ' out="' + outv + '"');
+        if rc <> 0 then begin
+          valOK := False;
+          LogStep('خطا: صحت دیتابیس پس از نصب تأیید نشد [VAL-DATA]');
+        end;
+        if Pos('RESTORE-JOURNAL-ACTIVE', outv) > 0 then begin
+          { داده در میانهٔ بازیابی ناتمام است — تعویض نسخه روی آن ناامن است }
+          valOK := False;
+          valJournal := True;
+          LogStep('خطا: ژورنال بازیابی ناتمام در دادهٔ هدف فعال است [VAL-RESTORE-JOURNAL]');
+        end;
+      end
+      else begin
         valOK := False;
-        LogStep('خطا: صحت دیتابیس پس از نصب تأیید نشد [VAL-DATA]');
+        LogStep('خطا: اجرای صحت‌سنجی داده ناموفق بود (CreateProcess) [VAL-DATA] rc=' + IntToStr(rc));
       end;
     end;
     if not valOK then begin
       RestoreExeBackup();
       UpgradeStateDelete();
       RestartServiceBestEffort('شکست اعتبارسنجی نصب');
-      if not SetupIsSilent() then
-        MsgBox('فایل‌های نسخهٔ جدید پس از نصب، درستی خودشان را نشان ندادند.' + #13#10 +
-          'برای ایمنی داده‌ها، نصب به نسخهٔ قبلیِ سالم بازگردانده شد.' + #13#10 +
-          'هیچ داده‌ای حذف نشده است. لطفاً دوباره تلاش کنید یا فایل Setup تازه‌ای دانلود کنید.',
-          mbError, MB_OK);
+      if not SetupIsSilent() then begin
+        if valJournal then
+          MsgBox('ارتقا متوقف شد: بازیابی پشتیبان ناتمام در داده‌های VISTORA فعال است.' + #13#10 +
+            'برای ایمنی داده‌ها، نصب به نسخهٔ قبلیِ سالم بازگردانده شد و هیچ داده‌ای حذف نشده است.' + #13#10#13#10 +
+            'سرویس VISTORA را یک‌بار اجرا کنید تا بازیابی خودکار تکمیل شود (یا از خط فرمان: VISTORA.exe --restore)؛' + #13#10 +
+            'سپس نصب را دوباره اجرا کنید.',
+            mbError, MB_OK)
+        else
+          MsgBox('فایل‌های نسخهٔ جدید پس از نصب، درستی خودشان را نشان ندادند.' + #13#10 +
+            'برای ایمنی داده‌ها، نصب به نسخهٔ قبلیِ سالم بازگردانده شد.' + #13#10 +
+            'هیچ داده‌ای حذف نشده است. علت دقیق در لاگ نصب ([VAL-EXE]/[VAL-DATA]) ثبت شده است.' + #13#10 +
+            'لطفاً دوباره تلاش کنید یا فایل Setup تازه‌ای دانلود کنید.',
+            mbError, MB_OK);
+      end;
       Log('Post-install validation failed — rolled back to previous EXE.');
       Abort;
     end;
