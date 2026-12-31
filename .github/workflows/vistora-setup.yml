@@ -834,10 +834,17 @@ jobs:
 
           # J.2 — دیتابیس خراب: نصب پیش از تعویض فایل‌ها متوقف می‌شود
           # (پشتیبان معتبر ممکن نیست → SafetyBackupData رد می‌کند؛ هیچ فایلی تغییر نمی‌کند)
+          # (3.2.1) هر سه فایل را خراب می‌کنیم (.db، -wal، -shm): موتور WAL است و
+          # پس از خاموشیِ تمیز سرور seed، محتوای commit شده ممکن است در -wal باشد؛
+          # SQLite با .db خرابِ تنها، WAL سالم را بازیابی می‌کند و verify پاس می‌شود
+          # (درس دور چهارم: بازنویسی فقط .db، نصب را رد نکرد و exit 0 آمد).
           $db = Join-Path $data 'database\list-gheimat.db'
           Copy-Item $db "$env:RUNNER_TEMP\j-db-good.db" -Force
+          if (Test-Path "$db-wal") { Copy-Item "$db-wal" "$env:RUNNER_TEMP\j-db-good.db-wal" -Force }
           $garbage = New-Object byte[] (64 * 1024)
-          [System.IO.File]::WriteAllBytes($db, $garbage)
+          foreach ($f in @($db, "$db-wal", "$db-shm")) {
+            if (Test-Path $f) { [System.IO.File]::WriteAllBytes($f, $garbage) }
+          }
           $logJ2 = "$env:RUNNER_TEMP\inno-j2.log"
           $p = Start-Process -FilePath $newSetup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER',"/DIR=`"$dir`"",('/LOG=' + "`"$logJ2`"") -Wait -PassThru
           if ($p.ExitCode -eq 0) { throw 'J.2: install with corrupt DB must be refused!' }
@@ -847,7 +854,10 @@ jobs:
           if ((Get-FileHash $app -Algorithm SHA256).Hash -ne $hashBefore) { throw 'J.2: EXE changed despite refusal!' }
           if (-not (Test-Path (Join-Path $data 'J-CANARY.txt'))) { throw 'J.2: canary lost' }
           if (Test-Path (Join-Path $dir 'VISTORA\upgrade-state.txt')) { throw 'J.2: active journal left after refusal' }
+          # بازگردانی دیتای سالم برای ادامهٔ سناریوها (J.3/J.4)
           Copy-Item "$env:RUNNER_TEMP\j-db-good.db" $db -Force
+          if (Test-Path "$env:RUNNER_TEMP\j-db-good.db-wal") { Copy-Item "$env:RUNNER_TEMP\j-db-good.db-wal" "$db-wal" -Force }
+          Remove-Item "$db-shm" -Force -ErrorAction SilentlyContinue
           Write-Host 'PASS J.2 corrupt DB refuses upgrade before any file change (SBD guard; data intact, journal cleared)'
 
           # J.3 — ژورنال Restore ناتمام: پیش‌پرواز نصب پیش از هر تغییری متوقف می‌کند
