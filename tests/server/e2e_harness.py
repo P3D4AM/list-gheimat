@@ -30,8 +30,13 @@ import time
 import urllib.request
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-ENGINE_BIN = os.environ.get("LG_ENGINE_BIN") or os.path.join(
-    REPO, "dist", "payload-linux64", "VISTORA")
+# باینری موتور: در CI ویندوز هم همین هارنس اجرا می‌شود (نام/پسوند صحیح هر پلتفرم)
+if os.name == "nt":
+    ENGINE_BIN = os.environ.get("LG_ENGINE_BIN") or os.path.join(
+        REPO, "dist", "payload-win64", "VISTORA.exe")
+else:
+    ENGINE_BIN = os.environ.get("LG_ENGINE_BIN") or os.path.join(
+        REPO, "dist", "payload-linux64", "VISTORA")
 UI_EMBED = os.path.join(REPO, "engine", "ui_embed", "app.html")
 GO_BIN = os.environ.get("GO_BIN", "go")
 
@@ -60,6 +65,8 @@ def build_engine():
             src_newest = max(src_newest, os.path.getmtime(topics))
         if bin_t >= src_newest:
             return True
+    # Checkout تازهٔ CI پوشهٔ خروجی را ندارد؛ go build پدرِ -o را نمی‌سازد
+    os.makedirs(os.path.dirname(ENGINE_BIN), exist_ok=True)
     env = dict(os.environ, CGO_ENABLED="0")
     r = subprocess.run([GO_BIN, "build", "-C", os.path.join(REPO, "engine"), "-tags", "embed_ui",
                         "-trimpath", "-ldflags", "-s -w", "-o", ENGINE_BIN, "."],

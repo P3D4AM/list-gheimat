@@ -30,7 +30,34 @@ env:
   PYTHONIOENCODING: utf-8
 
 jobs:
+  # ── WhatsApp E2E پیش از انتشار: انتخاب گروه واقعی تا Payload ──
+  # بدون شماره تلفن/حساب واقعی/سرور شخصی (WAHAی ساختگی روی Loopback).
+  # شکست این Job انتشار را متوقف می‌کند (needs) — بدون continue-on-error.
+  whatsapp-e2e:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Pillow + Playwright (chromium)
+        run: |
+          pip install Pillow playwright
+          python -m playwright install chromium
+      - name: Build embedded UI
+        shell: bash
+        run: python tools/build_app.py --mode engine engine/ui_embed/app.html
+      - name: 'E2E: انتخاب گروه واقعی تا Payload (WAHAی ساختگی)'
+        shell: bash
+        run: python tests/server/test_whatsapp_e2e.py
+
   build-test-release:
+    needs: whatsapp-e2e
     runs-on: windows-latest
     env:
       CODESIGN_PFX_BASE64: ${{ secrets.CODESIGN_PFX_BASE64 }}

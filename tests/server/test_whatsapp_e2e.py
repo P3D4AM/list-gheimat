@@ -196,6 +196,21 @@ def main():
             ok(STATE.groups_path == "/api/vistora/groups",
                f"درخواست گروه‌ها دقیقاً به GET /api/vistora/groups رفت (آخرین: {STATE.groups_path})")
 
+            print("== ۳.۵) گروه با شناسهٔ خالی هرگز گزینهٔ قابل انتخاب نمی‌شود ==")
+            # علت محتمل گزارش کاربر (Payload با chatId خالی): پاسخ WAHA با فیلد id
+            # خالی/متفاوت → گزینه‌ای با value="" که اعتبارسنجی required آن را رد
+            # نمی‌کرد و Payload خالی ارسال می‌شد. اکنون چنین گزینه‌ای ساخته نمی‌شود.
+            WAHA_GROUPS.append({"id": "", "name": "گروه بدون شناسه"})
+            page.click("#waJobDlg #wj-refresh-groups")
+            page.wait_for_timeout(450)
+            ok(page.locator("#waJobDlg #wj-group").get_by_text("گروه بدون شناسه").count() == 0,
+               "گروه با شناسهٔ خالی از فهرست انتخاب حذف می‌شود (ارسال Payload خالی ناممکن شد)")
+            ok(page.locator("#waJobDlg #wj-group option").count() == 4,
+               "فقط گروه‌های دارای شناسهٔ معتبر گزینه می‌شوند (۳ گروه + Placeholder)")
+            WAHA_GROUPS.pop()
+            page.click("#waJobDlg #wj-refresh-groups")
+            page.wait_for_timeout(450)
+
             print("== ۴) انتخاب گروه + ذخیره زمان‌بندی ==")
             page.fill("#waJobDlg #wj-title", "کار بدون گروه")
             page.click('#waJobDlg #waJobForm button[type="submit"]')

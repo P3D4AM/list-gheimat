@@ -46,6 +46,30 @@ jobs:
         run: go test -count=1 ./...
         working-directory: installer
 
+  # ── WhatsApp: انتخاب گروه و ذخیرهٔ زمان‌بندی (مرورگر ← REST ← WAHAی ساختگی) ──
+  # بدون شماره تلفن/حساب واقعی/سرور شخصی: سرور WAHAی تقلبی روی Loopback +
+  # موتور واقعی + مرورگر Chromium. شکست تست = شکست واقعی CI (بدون continue-on-error).
+  whatsapp-e2e:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Pillow + Playwright (chromium)
+        run: |
+          pip install Pillow playwright
+          python -m playwright install chromium
+      - name: Build embedded UI
+        shell: bash
+        run: python tools/build_app.py --mode engine engine/ui_embed/app.html
+      - name: 'E2E: انتخاب گروه واقعی تا Payload (WAHAی ساختگی)'
+        shell: bash
+        run: python tests/server/test_whatsapp_e2e.py
+
   # ── سازگاری v1.x: قرارداد حذفِ روی دیسک کاربران قدیمی ──────────────────
   legacy-uninstaller-e2e:
     runs-on: windows-latest

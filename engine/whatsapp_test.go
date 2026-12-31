@@ -94,6 +94,12 @@ func newFakeWaha(t *testing.T) *fakeWaha {
                                 return
                         }
                         w.Header().Set("Content-Type", "application/json")
+                        /* نشست team2 فقط گروه‌های خودش را می‌دهد — برای آزمون رد
+                           مقصدِ متعلق به نشست دیگر در TestWhatsAppAdminAPIEndToEnd */
+                        if f.session == "team2" {
+                                fmt.Fprint(w, `[{"id":"7777@g.us","name":"گروه تیم دو"}]`)
+                                return
+                        }
                         fmt.Fprint(w, `[{"id":"1203@g.us","name":"گروه مشتریان"},{"id":"9876@g.us","name":"مدیران"}]`)
                 case len(parts) == 3 && parts[1] == "auth" && parts[2] == "qr": /* QR رسمی */
                         f.qrTried = append(f.qrTried, r.URL.Path)
@@ -637,6 +643,30 @@ func TestWhatsAppAdminAPIEndToEnd(t *testing.T) {
 	code, _ = get("/api/admin/whatsapp/groups")
 	if code != 200 || f.groupsPath != "/api/team2/groups" {
 		t.Fatalf("گروه‌ها باید با نشست جدید بیایند: code=%d path=%s", code, f.groupsPath)
+	}
+	/* ۷.۵) مقصد متعلق به نشست دیگر رد می‌شود؛ گروه همین نشست پذیرفته می‌شود
+	   و نام نمایشی از خود WAHA گرفته می‌شود (تفکیک شناسهٔ گروه از نام نمایشی). */
+	code, _ = postJob(`{"title":"از نشست دیگر","chatId":"1203@g.us","chatName":"گروه مشتریان","kind":"daily","time":"08:00","payloadMode":"text"}`)
+	if code != http.StatusBadRequest {
+		t.Fatalf("مقصد متعلق به نشست دیگر باید ۴۰۰ باشد؛ %d", code)
+	}
+	code, jr2 := postJob(`{"title":"گروه تیم دو","chatId":"7777@g.us","chatName":"نام نادرست","kind":"daily","time":"08:00","payloadMode":"text"}`)
+	if code != 200 || jr2["ok"] != true {
+		t.Fatalf("گروه همین نشست باید پذیرفته شود: %d %v", code, jr2)
+	}
+	_, jl2 := get("/api/admin/whatsapp/jobs")
+	found := false
+	for _, raw := range jl2["jobs"].([]interface{}) {
+		m, _ := raw.(map[string]interface{})
+		if m["chatId"] == "7777@g.us" {
+			found = true
+			if m["chatName"] != "گروه تیم دو" {
+				t.Fatalf("نام نمایشی باید از خود WAHA گرفته شود: %v", m["chatName"])
+			}
+		}
+	}
+	if !found {
+		t.Fatal("کار با گروه همین نشست ثبت نشد")
 	}
 
 	/* ۸) نشست نامعتبر → خطای دقیق 404 (نه «WORKING نبودن») */
