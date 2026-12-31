@@ -226,7 +226,7 @@ func (s *Store) CreateBackup() (name string, mf *Manifest, err error) {
                 os.Remove(zipPath + ".tmp")
                 return "", nil, err
         }
-        if err := os.Rename(zipPath+".tmp", zipPath); err != nil {
+        if err := renameRestoreAtomic(zipPath+".tmp", zipPath); err != nil {
                 return "", nil, err
         }
         _ = s.SetMeta("last_backup_at", time.Now().UTC().Format(time.RFC3339))
@@ -327,7 +327,7 @@ func (s *Store) RestoreBackup(zipBytes []byte) (*RestoreResult, error) {
 		return nil, fmt.Errorf("ساخت پشتیبان پیش از بازیابی ناموفق (عملیات متوقف شد): %w", preErr)
 	}
 	preRestore := "pre-restore-" + preName
-	if err := os.Rename(filepath.Join(s.root, "backups", preName), filepath.Join(s.root, "backups", preRestore)); err != nil {
+	if err := renameRestoreAtomic(filepath.Join(s.root, "backups", preName), filepath.Join(s.root, "backups", preRestore)); err != nil {
 		return nil, fmt.Errorf("ثبت نام پشتیبان پیش از بازیابی: %w", err)
 	}
 	if err := validateBackupBytes(filepath.Join(s.root, "backups", preRestore)); err != nil {
@@ -1028,7 +1028,7 @@ func (a *App) handleRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	preRestore := "pre-restore-" + preName
-	if opErr = os.Rename(filepath.Join(a.Root, "backups", preName), filepath.Join(a.Root, "backups", preRestore)); opErr != nil {
+	if opErr = renameRestoreAtomic(filepath.Join(a.Root, "backups", preName), filepath.Join(a.Root, "backups", preRestore)); opErr != nil {
 		writeErr(w, 500, "ثبت پشتیبان پیش از Restore ناموفق: "+opErr.Error())
 		return
 	}

@@ -9,7 +9,7 @@ import (
 )
 
 var (
-	restoreRename       = os.Rename
+	restoreRename       = renameRestoreAtomic
 	restoreRemoveAll    = os.RemoveAll
 	restoreCopyTree     = copyTree
 	restoreOpenStore    = openStore

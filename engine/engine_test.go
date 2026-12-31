@@ -10,6 +10,7 @@ import (
         "database/sql"
         "encoding/base64"
         "encoding/json"
+        "errors"
         "fmt"
         "io"
         "log"
@@ -1530,10 +1531,14 @@ func TestRestoreRollbackOnPartialCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer plan.cleanup()
-	if err := os.Chmod(filepath.Join(plan.stage, "images"), 0o000); err != nil {
-		t.Fatal(err)
+	originalCopy := restoreCopyTree
+	restoreCopyTree = func(src, dst string) error {
+		if filepath.Base(src) == "images" {
+			return errors.New("injected copy failure")
+		}
+		return originalCopy(src, dst)
 	}
-	defer os.Chmod(filepath.Join(plan.stage, "images"), 0o755)
+	defer func() { restoreCopyTree = originalCopy }()
 
 
         /* تزریق شکست وسط کپی: اجازهٔ خواندن دایرکتوری استیج‌شدهٔ images را
