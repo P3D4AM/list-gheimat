@@ -417,10 +417,23 @@ jobs:
           Write-Host 'PASS E.7 exactly one uninstall entry'
 
           # پاک‌سازی: توقف سرویس + حذف + حذف برنامه (Data حفظ می‌شود)
+          # (3.2.1) انتظار STOPPED واقعی پیش از delete + انتظار حذف کامل ورودی از
+          # SCM؛ sc.exe delete روی سرویس در STOP_PENDING ورودیِ «marked for
+          # deletion» می‌سازد که CreateService بعدی را می‌شکند (درس E2E-H)
           sc.exe stop VISTORA | Out-Null
-          Start-Sleep -Seconds 3
+          $deadline = (Get-Date).AddSeconds(15)
+          while (((Get-Date) -lt $deadline) -and ((sc.exe query VISTORA | Out-String) -notmatch 'STOPPED')) { Start-Sleep -Seconds 2 }
+          if ((sc.exe query VISTORA | Out-String) -notmatch 'STOPPED') {
+            Get-Process VISTORA -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 3
+          }
           sc.exe delete VISTORA | Out-Null
-          Start-Sleep -Seconds 2
+          $deadline = (Get-Date).AddSeconds(30)
+          while ((Get-Date) -lt $deadline) {
+            $null = sc.exe query VISTORA
+            if ($LASTEXITCODE -eq 1060) { break }
+            Start-Sleep -Seconds 2
+          }
           Start-Process -FilePath (Join-Path $dir 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
           Start-Sleep -Seconds 3
           if (-not (Test-Path (Join-Path $data 'UPGRADE-CANARY.txt'))) { throw 'E: Data lost in final uninstall' }
@@ -566,11 +579,22 @@ jobs:
           if ($st4 -notmatch 'RUNNING') { throw "G: foreign stop-setup must not touch the service: $st4" }
           Write-Host 'PASS G.4 ownership gate: foreign root rejected (ok:false), service untouched'
 
-          # پاک‌سازی
+          # پاک‌سازی — (3.2.1) انتظار STOPPED واقعی پیش از delete + انتظار حذف کامل
+          # ورودی از SCM (درس E2E-H: delete روی STOP_PENDING = marked for deletion)
           sc.exe stop VISTORA | Out-Null
-          Start-Sleep -Seconds 3
+          $deadline = (Get-Date).AddSeconds(15)
+          while (((Get-Date) -lt $deadline) -and ((sc.exe query VISTORA | Out-String) -notmatch 'STOPPED')) { Start-Sleep -Seconds 2 }
+          if ((sc.exe query VISTORA | Out-String) -notmatch 'STOPPED') {
+            Get-Process VISTORA -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 3
+          }
           sc.exe delete VISTORA | Out-Null
-          Start-Sleep -Seconds 2
+          $deadline = (Get-Date).AddSeconds(30)
+          while ((Get-Date) -lt $deadline) {
+            $null = sc.exe query VISTORA
+            if ($LASTEXITCODE -eq 1060) { break }
+            Start-Sleep -Seconds 2
+          }
           Start-Process -FilePath (Join-Path $dir 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
           exit 0
 
@@ -661,10 +685,27 @@ jobs:
           if (Test-Path (Join-Path $dir 'VISTORA\upgrade-state.txt')) { throw 'H: journal left after COMMIT' }
           Write-Host 'PASS H.8 no upgrade journal left'
 
-          # پاک‌سازی
-          sc.exe stop VISTORA | Out-Null; Start-Sleep -Seconds 3
-          sc.exe delete VISTORA | Out-Null; Start-Sleep -Seconds 2
+          # پاک‌سازی — با خود محصول: stop-setup (نرم + انتظار واقعی STOPPED تا ۳۵ث)،
+          # سپس حذف و «انتظار حذف کامل ورودی از SCM». درس نوبت قبل: sc.exe delete
+          # روی سرویس هنوز-در-STOP_PENDING ورودیِ «marked for deletion» می‌سازد که
+          # CreateService در step بعدی را با خطای 1072 می‌شکست.
+          & $app --service-op stop-setup --data "$data" --op-id ci-h-cleanup | Out-Null
+          $deadline = (Get-Date).AddSeconds(15)
+          while (((Get-Date) -lt $deadline) -and ((sc.exe query VISTORA | Out-String) -notmatch 'STOPPED')) { Start-Sleep -Seconds 2 }
+          if ((sc.exe query VISTORA | Out-String) -notmatch 'STOPPED') {
+            Write-Host 'H cleanup: graceful stop timed out — force-killing engine process'
+            Get-Process VISTORA -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 3
+          }
           & $app --service-op remove --data "$data" | Out-Null
+          sc.exe delete VISTORA | Out-Null
+          $deadline = (Get-Date).AddSeconds(30)
+          while ((Get-Date) -lt $deadline) {
+            $null = sc.exe query VISTORA
+            if ($LASTEXITCODE -eq 1060) { break }
+            Get-Process VISTORA -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 2
+          }
           Start-Process -FilePath (Join-Path $dir 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
           exit 0
 
@@ -678,6 +719,19 @@ jobs:
           $newSetup = "$PWD\dist\VISTORA-Setup-win64-v$env:APPVER.exe"
           $app = Join-Path $dir 'VISTORA\VISTORA.exe'
           $data = Join-Path $dir 'Data'
+
+          # (3.2.1) گارد دفاعی: ورودی سرویس VISTORA از stepهای قبلی باید کاملاً از
+          # SCM رفته باشد؛ «marked for deletion» باقی‌مانده CreateService را
+          # می‌شکند (درس نوبت قبل: خطای 1072 پس از پاک‌سازی E2E-H).
+          $deadline = (Get-Date).AddSeconds(60)
+          while ($true) {
+            $null = sc.exe query VISTORA
+            if ($LASTEXITCODE -eq 1060) { break }
+            if ((Get-Date) -gt $deadline) { throw 'I: stale VISTORA service entry stuck in SCM (marked for deletion?)' }
+            Get-Process VISTORA -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+            sc.exe delete VISTORA | Out-Null
+            Start-Sleep -Seconds 3
+          }
 
           Start-Process -FilePath $prevSetup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER',"/DIR=`"$dir`"" -Wait
           $srv = Start-Process -FilePath $app -ArgumentList "--server --data `"$data`"" -PassThru -WindowStyle Hidden
@@ -746,6 +800,9 @@ jobs:
           $badSetup = "$PWD\dist\VISTORA-Setup-win64-v9.9.8.exe"
           $app = Join-Path $dir 'VISTORA\VISTORA.exe'
           $data = Join-Path $dir 'Data'
+
+          # (3.2.1) بهداشت: فرایند VISTORA مانده از stepهای قبلی نباید پورت/قفل نگه دارد
+          Get-Process VISTORA -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 
           Start-Process -FilePath $prevSetup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER',"/DIR=`"$dir`"" -Wait
           $srv = Start-Process -FilePath $app -ArgumentList "--server --data `"$data`"" -PassThru -WindowStyle Hidden
