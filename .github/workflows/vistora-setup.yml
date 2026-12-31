@@ -651,7 +651,10 @@ jobs:
           # داده‌ها دست‌نخورده + صحت دیتابیس با EXE جدید
           if (-not (Test-Path (Join-Path $data 'UPGRADE-CANARY.txt'))) { throw 'H: canary lost' }
           $vf2 = "$env:RUNNER_TEMP\vsH-verify.txt"
-          $v2 = Start-Process -FilePath $app -ArgumentList '--verify-data',"--data","$data" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $vf2
+          # نقل‌قول تعبیه‌شده الزامی است: Start-Process آرایهٔ ArgumentList را با
+          # فاصله می‌چسباند و مسیرهای «دارای فاصله» را خودکار quote نمی‌کنند —
+          # وگرنه --data نصفه می‌شود و موتور در مسیر والد DB خالی می‌سازد.
+          $v2 = Start-Process -FilePath $app -ArgumentList "--verify-data --data `"$data`"" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $vf2
           if ($v2.ExitCode -ne 0) { throw "H: verify-data after upgrade rc=$($v2.ExitCode)" }
           Write-Host "PASS H.7 Data preserved + verify-data OK ($(Get-Content $vf2))"
 
@@ -704,7 +707,7 @@ jobs:
 
           if (-not (Test-Path (Join-Path $data 'UPGRADE-CANARY.txt'))) { throw 'I: canary lost' }
           $vf = "$env:RUNNER_TEMP\vsI-verify.txt"
-          $v = Start-Process -FilePath $app -ArgumentList '--verify-data',"--data","$data" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $vf
+          $v = Start-Process -FilePath $app -ArgumentList "--verify-data --data `"$data`"" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $vf
           if ($v.ExitCode -ne 0) { throw 'I: verify-data failed after upgrade' }
           $vv = Start-Process -FilePath $app -ArgumentList '--version' -Wait -PassThru -NoNewWindow -RedirectStandardOutput "$env:RUNNER_TEMP\vsI-version.txt"
           if ((Get-Content "$env:RUNNER_TEMP\vsI-version.txt") -notmatch [regex]::Escape($env:APPVER)) { throw 'I: new version identity wrong' }
@@ -797,7 +800,7 @@ jobs:
           $p = Start-Process -FilePath $newSetup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER',"/DIR=`"$dir`"" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "J.4: upgrade after journal remediation failed: $($p.ExitCode)" }
           $vf = "$env:RUNNER_TEMP\vsJ-verify.txt"
-          $v = Start-Process -FilePath $app -ArgumentList '--verify-data',"--data","$data" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $vf
+          $v = Start-Process -FilePath $app -ArgumentList "--verify-data --data `"$data`"" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $vf
           if ($v.ExitCode -ne 0) { throw 'J.4: verify-data after successful upgrade failed' }
           Write-Host 'PASS J.4 after journal remediation the same installer upgrades successfully'
 
