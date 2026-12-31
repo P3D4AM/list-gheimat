@@ -733,7 +733,11 @@ jobs:
             Start-Sleep -Seconds 3
           }
 
-          Start-Process -FilePath $prevSetup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER',"/DIR=`"$dir`"" -Wait
+          # (3.2.1) بدون تسک سرویس — مثل H؛ وگرنه نصاب v3.2.0 با پیش‌فرضِ تسک‌ها
+          # خودش سرویس را نصب و START می‌کند و بعد service-op install روی سرویسِ
+          # در حال اجرا، Delete+CreateService زودهنگام موتور را با خطای 1072
+          # می‌شکند (درس دور سوم)
+          Start-Process -FilePath $prevSetup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER','/TASKS=desktopicon,startmenuicon',"/DIR=`"$dir`"" -Wait
           $srv = Start-Process -FilePath $app -ArgumentList "--server --data `"$data`"" -PassThru -WindowStyle Hidden
           Start-Sleep -Seconds 6
           if (-not $srv.HasExited) { Stop-Process -Id $srv.Id -Force }
@@ -743,9 +747,13 @@ jobs:
           & $app --service-op install --data "$data" | Out-Null
           if ($LASTEXITCODE -ne 0) { throw "I: service-op install rc=$LASTEXITCODE" }
           & $app --service-op set-startup --start-type manual --data "$data" | Out-Null
-          # سرویس عمداً شروع نمی‌شود — حالت متوقف
+          if ($LASTEXITCODE -ne 0) { throw "I: set-startup manual rc=$LASTEXITCODE" }
+          # service-op install سرویس را START هم می‌کند؛ سناریوی I = «متوقف»:
+          # توقف با خود محصول (انتظار واقعی STOPPED تا ۲۵ث) — سپس ادعا
+          & $app --service-op stop --data "$data" | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "I: service-op stop rc=$LASTEXITCODE" }
           $st = (sc.exe query VISTORA | Out-String)
-          if ($st -notmatch 'STOPPED') { throw "I: service must start STOPPED: $st" }
+          if ($st -notmatch 'STOPPED') { throw "I: service must be STOPPED before upgrade: $st" }
 
           $logI = "$env:RUNNER_TEMP\inno-upgrade-i.log"
           $p = Start-Process -FilePath $newSetup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER',"/DIR=`"$dir`"",('/LOG=' + "`"$logI`"") -Wait -PassThru
@@ -804,7 +812,10 @@ jobs:
           # (3.2.1) بهداشت: فرایند VISTORA مانده از stepهای قبلی نباید پورت/قفل نگه دارد
           Get-Process VISTORA -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 
-          Start-Process -FilePath $prevSetup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER',"/DIR=`"$dir`"" -Wait
+          # (3.2.1) بدون تسک سرویس (مثل H) — سرویسِ ناخواستهٔ نصب v3.2.0 به
+          # سناریوهای ردِ این step (پیلود خراب/دیتابیس خراب/ژورنال Restore) نویز
+          # اضافه می‌کند و بعد از حذف نصب نهایی، یتیم می‌شود
+          Start-Process -FilePath $prevSetup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER','/TASKS=desktopicon,startmenuicon',"/DIR=`"$dir`"" -Wait
           $srv = Start-Process -FilePath $app -ArgumentList "--server --data `"$data`"" -PassThru -WindowStyle Hidden
           Start-Sleep -Seconds 6
           if (-not $srv.HasExited) { Stop-Process -Id $srv.Id -Force }
