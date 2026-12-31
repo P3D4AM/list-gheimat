@@ -16,10 +16,12 @@
 package main
 
 import (
+        "encoding/json"
         "io"
         "net/http"
         "os"
         "path/filepath"
+        "regexp"
         "strings"
         "time"
 )
@@ -133,6 +135,7 @@ func (a *App) handleWAGroups(w http.ResponseWriter, r *http.Request) {
                                 groups[i].Name = groups[i].DisplayName()
                         }
                 }
+                a.waRememberGroups(cfg, groups)
                 writeJSON(w, 200, map[string]interface{}{"groups": groups})
         }).ServeHTTP(w, r)
 }
@@ -228,6 +231,59 @@ func jobToOut(j waJob) waJobOut {
         }
 }
 
+var waGroupIDRe = regexp.MustCompile(`^[0-9]+(?:-[0-9]+)?$`)
+
+/* گروه WhatsApp فقط با JID گروه پذیرفته می‌شود؛ @ به‌تنهایی کافی نیست.
+   نمونهٔ معتبر: 120363123456789-123456789@g.us (یا شناسهٔ سادهٔ تست 1203@g.us). */
+func validWAGroupID(id string) bool {
+        if len(id) < 7 || len(id) > 128 || !strings.HasSuffix(id, "@g.us") {
+                return false
+        }
+        local := strings.TrimSuffix(id, "@g.us")
+        return waGroupIDRe.MatchString(local)
+}
+
+/* کش ۳۰ ثانیه‌ای: GET groups و ذخیره‌های پیاپی یک درخواست WAHA دارند.
+   تغییر BaseURL/Session/APIKey کش را بی‌اعتبار می‌کند. */
+func (a *App) waRememberGroups(cfg WhatsAppConfig, groups []wahaGroup) {
+        a.waGroupMu.Lock()
+        defer a.waGroupMu.Unlock()
+        a.waGroupCfg = cfg
+        a.waGroups = append([]wahaGroup(nil), groups...)
+        a.waGroupsAt = time.Now()
+        a.waGroupsReady = true
+}
+
+func (a *App) waValidateJobDestination(j *waJob) (int, string) {
+        cfg, _ := loadWhatsAppConfig(a.Root)
+        if !cfg.Enabled {
+                return 400, "برای ذخیرهٔ مقصد جدید، ابتدا WhatsApp را فعال کنید."
+        }
+        a.waGroupMu.Lock()
+        cached := a.waGroupsReady && a.waGroupCfg == cfg && time.Since(a.waGroupsAt) < 30*time.Second
+        groups := append([]wahaGroup(nil), a.waGroups...)
+        a.waGroupMu.Unlock()
+        if !cached {
+                cli := newWahaClient(cfg)
+                cli.lg = a.logg
+                fresh, err := cli.Groups(cfg.Session)
+                if err != nil {
+                        return 502, "تأیید گروه مقصد از WAHA ناموفق بود: " + err.Error()
+                }
+                a.waRememberGroups(cfg, fresh)
+                groups = fresh
+        }
+        for _, g := range groups {
+                if g.ID == j.ChatID {
+                        if name := strings.TrimSpace(g.DisplayName()); name != "" {
+                                j.ChatName = name
+                        }
+                        return 0, ""
+                }
+        }
+        return 400, "گروه انتخاب‌شده دیگر در فهرست گروه‌های واقعی حساب موجود نیست؛ فهرست را تازه کنید و گروه دیگری انتخاب کنید."
+}
+
 func (a *App) waValidateJobBody(j *waJob) string {
         switch j.Kind {
         case "daily":
@@ -245,8 +301,11 @@ func (a *App) waValidateJobBody(j *waJob) string {
         if _, _, ok := parseHHMM(j.TimeHHMM); !ok {
                 return "ساعت باید به شکل HH:MM باشد (مثلاً 08:30)."
         }
-        if j.ChatID == "" || !strings.Contains(j.ChatID, "@") {
+        if j.ChatID == "" {
                 return "گروه مقصد از فهرست گروه‌های واقعی انتخاب شود."
+        }
+        if !validWAGroupID(j.ChatID) {
+                return "شناسهٔ گروه مقصد معتبر نیست؛ گروه را از فهرست گروه‌های واقعی انتخاب کنید."
         }
         if j.PayloadMode == "attachment" && j.Attachment == "" {
                 return "برای پیوست، فایل PDF/PNG/JPG بارگذاری کنید."
@@ -271,6 +330,22 @@ type waJobInput struct {
         Caption     string   `json:"caption"`
         Header      string   `json:"header"`
         Enabled     *bool    `json:"enabled"`
+        ChatIDSet   bool     `json:"-"` /* برای ردکردن chatId خالی صریح در PATCH */
+}
+
+func (in *waJobInput) UnmarshalJSON(data []byte) error {
+        type plain waJobInput
+        var p plain
+        if err := json.Unmarshal(data, &p); err != nil {
+                return err
+        }
+        *in = waJobInput(p)
+        var keys map[string]json.RawMessage
+        if err := json.Unmarshal(data, &keys); err != nil {
+                return err
+        }
+        _, in.ChatIDSet = keys["chatId"]
+        return nil
 }
 
 func (in *waJobInput) weekdaysStr() string {
@@ -328,6 +403,10 @@ func (a *App) handleWAJobs(w http.ResponseWriter, r *http.Request) {
                         j := in.toJob()
                         if msg := a.waValidateJobBody(&j); msg != "" {
                                 writeErr(w, 400, msg)
+                                return
+                        }
+                        if status, msg := a.waValidateJobDestination(&j); status != 0 {
+                                writeErr(w, status, msg)
                                 return
                         }
                         j.ID = newID()
@@ -396,7 +475,13 @@ func (a *App) handleWAJobItem(w http.ResponseWriter, r *http.Request) {
                         if in.Title != "" {
                                 j.Title = in.Title
                         }
-                        if in.ChatID != "" {
+                        chatChanged := false
+                        if in.ChatIDSet {
+                                if in.ChatID == "" {
+                                        writeErr(w, 400, "گروه مقصد از فهرست گروه‌های واقعی انتخاب شود.")
+                                        return
+                                }
+                                chatChanged = in.ChatID != j.ChatID
                                 j.ChatID = in.ChatID
                                 j.ChatName = in.ChatName
                         }
@@ -430,6 +515,12 @@ func (a *App) handleWAJobItem(w http.ResponseWriter, r *http.Request) {
                         if msg := a.waValidateJobBody(&j); msg != "" {
                                 writeErr(w, 400, msg)
                                 return
+                        }
+                        if chatChanged {
+                                if status, msg := a.waValidateJobDestination(&j); status != 0 {
+                                        writeErr(w, status, msg)
+                                        return
+                                }
                         }
                         _, _ = a.Store.db.Exec(`UPDATE whatsapp_jobs SET title=?,chat_id=?,chat_name=?,kind=?,
                                 time_hhmm=?,weekdays=?,month_day=?,payload_mode=?,attachment=?,caption=?,header=?,

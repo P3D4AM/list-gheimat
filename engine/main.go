@@ -87,6 +87,13 @@ type App struct {
         waSchedMu      sync.Mutex
         waSchedStarted bool
 
+        /* کش کوتاه گروه‌های WAHA برای تأیید مقصد Job (بدون درخواست تکراری در هر ذخیره) */
+        waGroupMu     sync.Mutex
+        waGroupCfg    WhatsAppConfig
+        waGroups      []wahaGroup
+        waGroupsAt    time.Time
+        waGroupsReady bool
+
         stateRevMu sync.Mutex
         stateRev   int64 // نسخهٔ فعلی State (کنترل هم‌زمانی)
 

@@ -527,6 +527,30 @@ func TestWhatsAppAdminAPIEndToEnd(t *testing.T) {
 		t.Fatalf("گروه‌ها از مسیر نادرست خواسته شد: %s", f.groupsPath)
 	}
 
+	postJob := func(body string) (int, map[string]interface{}) {
+		req, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/admin/whatsapp/jobs", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		r, err := c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Body.Close()
+		var m map[string]interface{}
+		_ = json.NewDecoder(r.Body).Decode(&m)
+		return r.StatusCode, m
+	}
+	/* ساختار JID گروه: @ تنها کافی نیست؛ مقاصد شخصی/ساختگی رد می‌شوند. */
+	for _, bad := range []string{"", "not-a-group", "123@s.whatsapp.net", "@g.us", "12 34@g.us"} {
+		status, _ := postJob(`{"title":"invalid","chatId":"` + bad + `","chatName":"fake","kind":"daily","time":"08:00","payloadMode":"text"}`)
+		if status != http.StatusBadRequest {
+			t.Fatalf("chatId نامعتبر %q باید 400 باشد؛ %d", bad, status)
+		}
+	}
+	status, _ := postJob(`{"title":"unknown","chatId":"999999@g.us","chatName":"fake","kind":"daily","time":"08:00","payloadMode":"text"}`)
+	if status != http.StatusBadRequest {
+		t.Fatalf("گروه ساختگی باید با کش گروه‌های واقعی رد شود؛ %d", status)
+	}
+
 	/* ۴) ساخت کار زمان‌بندی با گروه واقعی (مثل فرم UI) */
 	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/admin/whatsapp/jobs", strings.NewReader(
 		`{"title":"لیست صبح","chatId":"1203@g.us","chatName":"گروه مشتریان","kind":"daily","time":"08:00",`+
@@ -557,6 +581,32 @@ func TestWhatsAppAdminAPIEndToEnd(t *testing.T) {
 		t.Fatalf("باید ۱ کار باشد؛ %d", len(jobs))
 	}
 
+	/* ویرایش مقصد: هر دو مقدار ویرایش می‌شوند و chatId خالی صریح رد می‌شود. */
+	patch := func(body string) (int, map[string]interface{}) {
+		req, _ := http.NewRequest(http.MethodPatch, srv.URL+"/api/admin/whatsapp/jobs/"+jobID, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		r, err := c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Body.Close()
+		var m map[string]interface{}
+		_ = json.NewDecoder(r.Body).Decode(&m)
+		return r.StatusCode, m
+	}
+	if code, _ := patch(`{"title":"empty destination","chatId":"","chatName":""}`); code != http.StatusBadRequest {
+		t.Fatalf("PATCH با chatId خالی باید 400 باشد؛ %d", code)
+	}
+	if code, _ := patch(`{"chatId":"9876@g.us","chatName":"old name"}`); code != http.StatusOK {
+		t.Fatalf("ویرایش گروه معتبر باید 200 باشد؛ %d", code)
+	}
+	code, jl = get("/api/admin/whatsapp/jobs")
+	jobs, _ = jl["jobs"].([]interface{})
+	first := jobs[0].(map[string]interface{})
+	if code != 200 || first["chatId"] != "9876@g.us" || first["chatName"] != "مدیران" {
+		t.Fatalf("گروه ویرایش‌شده ذخیره نشد: %v", first)
+	}
+
 	/* ۶) ارسال فوری: موفق + شناسهٔ پیام WAHA */
 	req, _ = http.NewRequest(http.MethodPost, srv.URL+"/api/admin/whatsapp/jobs/"+jobID+"/run", nil)
 	r, err = c.Do(req)
@@ -566,8 +616,8 @@ func TestWhatsAppAdminAPIEndToEnd(t *testing.T) {
 	var rr map[string]interface{}
 	_ = json.NewDecoder(r.Body).Decode(&rr)
 	r.Body.Close()
-	if r.StatusCode != 200 || rr["ok"] != true || rr["messageId"] != "true_9@WAHA-TEST" {
-		t.Fatalf("ارسال فوری: %d %v", r.StatusCode, rr)
+	if r.StatusCode != 200 || rr["ok"] != true || rr["messageId"] != "true_9@WAHA-TEST" || f.lastBody["chatId"] != "9876@g.us" {
+		t.Fatalf("ارسال فوری با مقصد ویرایش‌شده: %d %v body=%v", r.StatusCode, rr, f.lastBody)
 	}
 	if n := atomic.LoadInt64(&f.sendCalls); n != 1 {
 		t.Fatalf("باید یک ارسال ثبت شود؛ %d", n)
@@ -598,5 +648,13 @@ func TestWhatsAppAdminAPIEndToEnd(t *testing.T) {
 	}
 	if em, _ := g["error"].(string); !strings.Contains(em, "404") || !strings.Contains(em, "پیدا نشد") {
 		t.Fatalf("پیام خطا باید 404 دقیق باشد: %v", g["error"])
+	}
+	/* مقصد جدید در حالت نبود WAHA: خطای صریح 502، نه پذیرش ساختگی */
+	if code, _ := postJob(`{"title":"offline","chatId":"1203@g.us","kind":"daily","time":"08:00","payloadMode":"text"}`); code != http.StatusBadGateway {
+		t.Fatalf("عدم دسترسی WAHA باید 502 باشد؛ %d", code)
+	}
+	/* ویرایش فیلدهای غیرمقصدی نباید به WAHA وابسته شود */
+	if code, _ := patch(`{"title":"title without WAHA"}`); code != http.StatusOK {
+		t.Fatalf("ویرایش بدون تغییر مقصد نباید به WAHA وابسته باشد؛ %d", code)
 	}
 }

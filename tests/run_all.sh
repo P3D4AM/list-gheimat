@@ -83,6 +83,9 @@ else
   FAIL=1
 fi
 
+step '۱۲.۶) تست انتخاب گروه و ذخیرهٔ زمان‌بندی WhatsApp (UI → WAHA)'
+python3 tests/server/test_whatsapp_e2e.py || FAIL=1
+
 step '۱۲.۷) تست پذیرش حالت Server (موتور واقعی + ۱۰ کاربر هم‌زمان + ۲۵ مجازی)'
 python3 tests/server/test_server_multiuser.py || FAIL=1
 

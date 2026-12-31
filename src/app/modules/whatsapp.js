@@ -175,6 +175,7 @@ var LG_WA = (function () {
           '<td>' + statusLabel(jb.lastStatus) + (jb.lastRunAt ? '<div class="dim">' + esc(jb.lastRunAt.replace('T', ' ').slice(0, 16)) + '</div>' : '') + '</td>' +
           '<td class="act">' + (editable
             ? '<button class="btn-icon" data-act="runJob" title="ارسال آزمایشی همین حالا">' + icon('telegram', 14) + '</button> ' +
+              '<button class="btn-icon" data-act="editJob" title="ویرایش زمان‌بندی">' + icon('edit', 14) + '</button> ' +
               '<button class="btn-icon" data-act="toggleJob" title="' + (jb.enabled ? 'غیرفعال‌کردن' : 'فعال‌کردن') + '">' + icon(jb.enabled ? 'x' : 'check', 14) + '</button> ' +
               '<button class="btn-icon danger" data-act="delJob" title="حذف">' + icon('trash', 14) + '</button>'
             : '') + '</td></tr>';
@@ -214,6 +215,10 @@ var LG_WA = (function () {
           loadJobs(); loadLog();
         }).catch(function (er) { toast(er.message, true); });
       }
+      if (btn.dataset.act === 'editJob') {
+        jobEditor(id, payloads);
+        return;
+      }
       if (btn.dataset.act === 'toggleJob') {
         var enable = tr.dataset.enabled !== '1';
         api('PATCH', 'api/admin/whatsapp/jobs/' + id, { enabled: enable }).then(function () {
@@ -235,6 +240,51 @@ var LG_WA = (function () {
 
   /* ---------- ویرایشگر کار (گروه‌های واقعی + زمان‌بندی + محتوا) ---------- */
 
+  function waGroupIDValid(id) {
+    return typeof id === 'string' && id.length >= 7 && id.length <= 128 &&
+      /^[0-9]+(?:-[0-9]+)?@g\.us$/.test(id);
+  }
+  function waGroupById(groups, id) {
+    if (!waGroupIDValid(id)) return null;
+    for (var i = 0; i < groups.length; i++) {
+      var gr = groups[i];
+      if (gr && gr.id === id && waGroupIDValid(gr.id)) return gr;
+    }
+    return null;
+  }
+  function waGroupName(gr) {
+    return String((gr && (gr.name || gr.subject)) || (gr && gr.id) || '').trim();
+  }
+  /* انتخاب تنها منبع حقیقت Payload است؛ DOM همیشه از همین State ساخته می‌شود. */
+  function waSetGroupSelection(ed, id) {
+    var gr = waGroupById(ed.groups, id);
+    ed.chatId = gr ? gr.id : '';
+    ed.chatName = gr ? waGroupName(gr) : '';
+    ed.groupMissing = !!id && !gr;
+    return !!gr;
+  }
+  function waGroupOptionsHtml(ed) {
+    return ed.groups.filter(function (gr) {
+      return gr && waGroupIDValid(gr.id);
+    }).map(function (gr) {
+      return '<option value="' + esc(gr.id) + '" data-name="' + esc(waGroupName(gr)) + '"' +
+        (ed.chatId === gr.id ? ' selected' : '') + '>' + esc(waGroupName(gr)) + ' — ' + esc(gr.id) + '</option>';
+    }).join('');
+  }
+  function waSyncGroupUI(ed, root) {
+    var sel = root.querySelector('#wj-group');
+    if (!sel) return;
+    sel.innerHTML = '<option value="">— انتخاب گروه —</option>' + waGroupOptionsHtml(ed);
+    sel.value = ed.chatId;
+    var msg = root.querySelector('#wj-group-msg');
+    var text = '';
+    if (!waGroupOptionsHtml(ed)) text = 'گروهی یافت نشد — نشست WhatsApp را متصل (WORKING) کنید و فهرست را تازه کنید.';
+    else if (ed.groupMissing) text = 'گروه قبلی دیگر در فهرست حساب موجود نیست؛ گروه دیگری انتخاب کنید.';
+    else if (!ed.chatId) text = 'برای ذخیرهٔ زمان‌بندی، یک گروه را انتخاب کنید.';
+    if (msg) { msg.textContent = text; msg.hidden = !text; }
+    sel.setCustomValidity(ed.chatId ? '' : 'انتخاب یک گروه واقعی برای ذخیره لازم است.');
+  }
+
   function jobEditor(id, payloads) {
     api('GET', 'api/admin/whatsapp/groups').then(function (g) {
       var groups = (g && g.groups) || [];
@@ -242,10 +292,9 @@ var LG_WA = (function () {
         return (j.jobs || []).filter(function (x) { return x.id === id; })[0] || null;
       }) : Promise.resolve(null);
       return loadJob.then(function (jb) {
-        var groupOpts = groups.map(function (gr) {
-          return '<option value="' + esc(gr.id) + '"' + (jb && jb.chatId === gr.id ? ' selected' : '') + '>' +
-            esc(gr.name) + ' — ' + esc(gr.id) + '</option>';
-        }).join('');
+        var ed = { groups: groups, job: jb, chatId: '', chatName: '', groupMissing: false, saving: false };
+        waSetGroupSelection(ed, jb ? jb.chatId : '');
+        var groupOpts = waGroupOptionsHtml(ed);
         var wdOpts = ['6', '0', '1', '2', '3', '4', '5'].map(function (w) {
           return '<label class="perm-chip"><input type="checkbox" data-wd="' + w + '"' +
             (jb && (jb.weekdays || []).indexOf(w) >= 0 ? ' checked' : '') + '> ' + WD_LABELS[w] + '</label>';
@@ -258,7 +307,8 @@ var LG_WA = (function () {
           '<div class="field"><label>عنوان کار</label><input id="wj-title" required value="' + esc(jb ? jb.title : '') + '" placeholder="مثلاً: لیست صبحگاهی مشتریان"></div>' +
           '<div class="field"><label>گروه مقصد (فقط گروه‌های واقعی حساب متصل)</label>' +
           '<select id="wj-group" required><option value="">— انتخاب گروه —</option>' + groupOpts + '</select>' +
-          (groupOpts ? '' : '<div class="dim">گروهی یافت نشد — ابتدا نشست WhatsApp را متصل (WORKING) کنید.</div>') + '</div>' +
+          '<div class="dim" id="wj-group-msg" hidden></div>' +
+          '<button type="button" class="btn btn-outline btn-sm" id="wj-refresh-groups">تازه‌کردن فهرست گروه‌ها</button></div>' +
           '<div class="field"><label>نوع زمان‌بندی</label><select id="wj-kind">' +
           ['daily', 'weekly', 'monthly'].map(function (k) {
             return '<option value="' + k + '"' + (jb && jb.kind === k ? ' selected' : '') + '>' + kindLabel(k) + '</option>';
@@ -280,6 +330,7 @@ var LG_WA = (function () {
           '<div class="field"><label>زیرنویس پیوست (اختیاری)</label>' +
           '<input id="wj-caption" value="' + esc(jb ? (jb.caption || '') : '') + '" placeholder="مثلاً: PDF کامل محصولات"></div>' +
           '<div class="dlg-actions"><button class="btn btn-primary" type="submit">' + icon('save', 13) + ' ذخیره</button></div>' +
+          '<div class="dim" id="wj-save-error" role="alert" hidden></div>' +
           '</form>';
         var title = jb ? 'ویرایش کار: ' + jb.title : 'کار ارسال جدید';
         var mountDlg = function (root) {
@@ -291,6 +342,25 @@ var LG_WA = (function () {
           };
           kindSel.addEventListener('change', syncKind);
           root.querySelector('#wj-pmode').addEventListener('change', syncKind);
+          var groupSel = root.querySelector('#wj-group');
+          groupSel.addEventListener('change', function () {
+            waSetGroupSelection(ed, groupSel.value);
+            waSyncGroupUI(ed, root);
+          });
+          var refreshGroups = root.querySelector('#wj-refresh-groups');
+          refreshGroups.addEventListener('click', function () {
+            refreshGroups.disabled = true;
+            api('GET', 'api/admin/whatsapp/groups').then(function (g) {
+              ed.groups = (g && g.groups) || [];
+              waSetGroupSelection(ed, ed.chatId);
+              waSyncGroupUI(ed, root);
+              toast(ed.groupMissing ? 'گروه انتخاب‌شده حذف شده است؛ گروه دیگری انتخاب کنید.' : 'فهرست گروه‌ها تازه شد.');
+            }).catch(function (er) {
+              var msg = root.querySelector('#wj-group-msg');
+              if (msg) { msg.textContent = 'تازه‌کردن فهرست گروه‌ها ناموفق بود: ' + er.message; msg.hidden = false; }
+              toast('تازه‌کردن گروه‌ها ناموفق بود: ' + er.message, true);
+            }).finally(function () { refreshGroups.disabled = false; });
+          });
           var up = root.querySelector('#wj-upload');
           if (up) up.addEventListener('click', function () {
             var fi = root.querySelector('#wj-file');
@@ -311,15 +381,21 @@ var LG_WA = (function () {
           });
           root.querySelector('#waJobForm').addEventListener('submit', function (e) {
             e.preventDefault();
-            var gSel = root.querySelector('#wj-group');
-            var gOpt = (gSel && gSel.selectedOptions) ? gSel.selectedOptions[0] : null;
-            var chatId = root.querySelector('#wj-group').value;
-            /* نام خوانا گروه از گزینهٔ انتخابی (متن گزینه: «نام — شناسه») */
-            var chatName = (chatId && gOpt) ? String(gOpt.textContent || '').split(' — ')[0].trim() : '';
+            if (ed.saving) return;
+            waSetGroupSelection(ed, groupSel.value);
+            waSyncGroupUI(ed, root);
+            if (!ed.chatId || !waGroupIDValid(ed.chatId)) {
+              toast('برای ذخیرهٔ زمان‌بندی، ابتدا یک گروه واقعی را انتخاب کنید.', true);
+              groupSel.reportValidity();
+              groupSel.focus();
+              return;
+            }
+            var saveBtn = root.querySelector('#waJobForm button[type="submit"]');
+            var errorBox = root.querySelector('#wj-save-error');
             var body = {
               title: root.querySelector('#wj-title').value.trim(),
-              chatId: chatId,
-              chatName: chatName,
+              chatId: ed.chatId,
+              chatName: ed.chatName,
               kind: root.querySelector('#wj-kind').value,
               time: root.querySelector('#wj-time').value.trim(),
               weekdays: Array.prototype.map.call(root.querySelectorAll('input[data-wd]:checked'), function (c) { return c.dataset.wd; }),
@@ -330,13 +406,27 @@ var LG_WA = (function () {
               header: root.querySelector('#wj-header').value.trim(),
               enabled: jb ? jb.enabled : true,
             };
-            var done = function () { root.remove(); loadJobs(); };
-            if (jb) {
-              api('PATCH', 'api/admin/whatsapp/jobs/' + jb.id, body).then(done).catch(function (er) { toast(er.message, true); });
-            } else {
-              api('POST', 'api/admin/whatsapp/jobs', body).then(done).catch(function (er) { toast(er.message, true); });
-            }
+            ed.saving = true;
+            saveBtn.disabled = true;
+            saveBtn.textContent = 'در حال ذخیره…';
+            errorBox.hidden = true;
+            var request = jb ? api('PATCH', 'api/admin/whatsapp/jobs/' + jb.id, body)
+              : api('POST', 'api/admin/whatsapp/jobs', body);
+            request.then(function () {
+              toast('زمان‌بندی با موفقیت ذخیره شد.');
+              root.remove();
+              loadJobs();
+            }).catch(function (er) {
+              errorBox.textContent = er.message || 'ذخیرهٔ زمان‌بندی ناموفق بود.';
+              errorBox.hidden = false;
+              toast(errorBox.textContent, true);
+            }).finally(function () {
+              ed.saving = false;
+              saveBtn.disabled = false;
+              saveBtn.innerHTML = icon('save', 13) + ' ذخیره';
+            });
           });
+          waSyncGroupUI(ed, root);
           syncKind();
         };
         /* دیالوگ مستقل با الگوی مشترک برنامه (confirmDlg مخصوص «تأیید» است نه فرم) */

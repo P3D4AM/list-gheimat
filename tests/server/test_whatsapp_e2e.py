@@ -154,6 +154,13 @@ def main():
         with sync_playwright() as pw:
             browser = pw.chromium.launch()
             page, ctx = eng.new_page(browser)
+            job_requests = []
+
+            def record_job_request(req):
+                if "/api/admin/whatsapp/jobs" in req.url and req.method in ("POST", "PATCH"):
+                    job_requests.append((req.method, req.post_data_json))
+
+            page.on("request", record_job_request)
 
             print("== ۱) پنل WhatsApp و تنظیمات اتصال ==")
             page.click('button.tab-btn[data-tab="admin"]')
@@ -190,11 +197,34 @@ def main():
                f"درخواست گروه‌ها دقیقاً به GET /api/vistora/groups رفت (آخرین: {STATE.groups_path})")
 
             print("== ۴) انتخاب گروه + ذخیره زمان‌بندی ==")
+            page.fill("#waJobDlg #wj-title", "کار بدون گروه")
+            page.click('#waJobDlg #waJobForm button[type="submit"]')
+            ok(not any(m == "POST" for m, _ in job_requests) and page.locator("#waJobDlg #wj-group").evaluate("el => el.validationMessage.length > 0"),
+               "ذخیره بدون انتخاب گروه عملاً درخواست POST نمی‌فرستد")
+            ok(page.locator("#waJobDlg #wj-group-msg").is_visible(),
+               "پیام واضح «انتخاب گروه» در فرم نمایش داده می‌شود")
+
+            def delay_create(route):
+                if route.request.method == "POST":
+                    time.sleep(0.35)
+                route.continue_()
+
+            page.route("**/api/admin/whatsapp/jobs", delay_create)
             page.fill("#waJobDlg #wj-title", "لیست صبحگاهی مشتریان")
             page.select_option("#waJobDlg #wj-group", "1203@g.us")
             page.fill("#waJobDlg #wj-time", "23:59")  # دور از تیک زمان‌بند تا فقط ارسال فوری آزموده شود
-            page.click('#waJobDlg #waJobForm button[type="submit"]')
-            page.wait_for_timeout(1500)
+            page.evaluate("""() => {
+              document.querySelector('#waJobForm button[type="submit"]').click();
+              document.querySelector('#waJobForm').requestSubmit();
+            }""")
+            ok(page.locator('#waJobDlg #waJobForm button[type="submit"]').is_disabled(),
+               "دکمهٔ ذخیره تا پایان درخواست در حالت Loading است")
+            page.wait_for_selector("#waJobDlg", state="detached")
+            page.unroute("**/api/admin/whatsapp/jobs", delay_create)
+            creates = [b for m, b in job_requests if m == "POST"]
+            ok(len(creates) == 1, f"کلیک/Submit تکراری فقط یک درخواست ایجاد می‌کند ({len(creates)})")
+            ok(creates and creates[-1].get("chatId") == "1203@g.us" and creates[-1].get("chatName") == "گروه مشتریان",
+               f"Payload واقعی دارای chatId و chatName صحیح است: {creates[-1] if creates else None}")
             ok(page.locator("#waJobsBox").get_by_text("لیست صبحگاهی مشتریان").count() > 0,
                "کار زمان‌بندی ذخیره و در جدول دیده می‌شود")
             ok(page.locator("#waJobsBox").get_by_text("گروه مشتریان").count() > 0,
@@ -223,6 +253,37 @@ def main():
             page.wait_for_timeout(1200)
             ok(page.locator("#waJobsBox").get_by_text("لیست صبحگاهی مشتریان").count() > 0,
                "کار زمان‌بندی پس از Reload موجود است")
+
+            print("== ۶.۵) ویرایش Job و تغییر گروه ==")
+            page.click('#waJobsBox button[data-act="editJob"]')
+            page.wait_for_selector("#waJobDlg #wj-group")
+            ok(page.input_value("#waJobDlg #wj-group") == "1203@g.us",
+               "گروه ذخیره‌شده هنگام ویرایش در Select انتخاب شده است")
+            ok("گروه مشتریان" in page.locator("#waJobDlg #wj-group option:checked").text_content(),
+               "نام گروه ذخیره‌شده هنگام ویرایش نمایش داده می‌شود")
+            page.select_option("#waJobDlg #wj-group", "9876@g.us")
+            page.click('#waJobDlg #waJobForm button[type="submit"]')
+            page.wait_for_selector("#waJobDlg", state="detached")
+            patches = [b for m, b in job_requests if m == "PATCH"]
+            ok(patches and patches[-1].get("chatId") == "9876@g.us" and patches[-1].get("chatName") == "مدیران فروش",
+               f"گروه جدید در PATCH ارسال شد: {patches[-1] if patches else None}")
+            jobs = eng.api("GET", "/api/admin/whatsapp/jobs").get("jobs", [])
+            ok(jobs and jobs[0].get("chatId") == "9876@g.us" and jobs[0].get("chatName") == "مدیران فروش",
+               "گروه تغییر‌یافته در دیتابیس ذخیره شد")
+
+            # حذف گروه از WAHA ← تازه‌کردن فهرست، انتخاب نامعتبر را پاک می‌کند
+            page.click('#waJobsBox button[data-act="editJob"]')
+            page.wait_for_selector("#waJobDlg #wj-group")
+            WAHA_GROUPS.remove({"id": "9876@g.us", "name": "مدیران فروش"})
+            page.click("#waJobDlg #wj-refresh-groups")
+            page.wait_for_timeout(350)
+            ok(page.input_value("#waJobDlg #wj-group") == "" and page.locator("#waJobDlg #wj-group-msg").is_visible(),
+               "گروه حذف‌شده از انتخاب پاک و پیام نامعتبربودن نمایش داده می‌شود")
+            before_invalid = len(job_requests)
+            page.evaluate("document.querySelector('#waJobForm').requestSubmit()")
+            ok(len(job_requests) == before_invalid, "در حالت گروه ناموجود هیچ ذخیره‌ای ارسال نمی‌شود")
+            page.click("#waJobDlgX")
+            WAHA_GROUPS.append({"id": "9876@g.us", "name": "مدیران فروش"})
 
             print("== ۷) تغییر نام نشست → استفاده از نام جدید ==")
             STATE.session = "team2"
