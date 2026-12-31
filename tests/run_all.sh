@@ -54,6 +54,9 @@ python3 tests/e2e/test_security.py || FAIL=1
 step '۵) تست خروجی‌های واقعی (PDF/XLSX/PPTX) + ذخیره/بازیابی + کارایی'
 python3 tests/e2e/test_exports.py || FAIL=1
 
+step '۵.۵) جلد/پاصفحه/تاریخ/شمارهٔ صفحه/خطوط عمودی (3.2.0)'
+python3 tests/e2e/test_features320.py || FAIL=1
+
 step '۶) تست دودبین چندمرورگری (کروم + فایرفاکس)'
 python3 tests/e2e/test_browsers.py || FAIL=1
 

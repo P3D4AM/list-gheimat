@@ -631,5 +631,48 @@ console.log('\n== ۱۴) پنجرهٔ ناوبری صفحات (حداکثر ۲۰ 
 }
 
 
+/* ================= ۱۵) جلد/تاریخ/شماره صفحه/پاصفحه (3.2.0) ================= */
+console.log('\n== ۱۵) جلد، تاریخ صفحات بعد، شمارهٔ صفحه و پاصفحه ==');
+{
+  const pv = V.validateState({ company: { name: 'ت' }, products: [], settings: { preview: {
+    showCover: true, showPageNumbers: false, showDatePages: true, coverLayout: 'split',
+    coverTitle: '  جلد زمستانی  ', coverImage: 'data:text/html,bad',
+  } } }).state.settings.preview;
+  ok(pv.showCover === true && pv.showPageNumbers === false && pv.showDatePages === true,
+    'تنظیمات جلد/تاریخ/شمارهٔ صفحه ذخیره و بازیابی شد');
+  eq(pv.coverLayout, 'split', 'چیدمان جلد معتبر حفظ شد');
+  eq(pv.coverTitle, 'جلد زمستانی', 'عنوان جلد پاک‌سازی شد');
+  eq(pv.coverImage, '', 'تصویر جلد نامعتبر حذف شد');
+  const oldPv = V.validateState({ company: {}, products: [] }).state.settings.preview;
+  ok(oldPv.showCover === false && oldPv.showDatePages === false && oldPv.showPageNumbers === true,
+    'سازگاری: اسناد قدیمی بدون جلد/تاریخ تکراری و با شمارهٔ صفحه');
+
+  const fcfg = LGThemeCfg.effective({ settings: {} }, 'nowruz', 'a4l');
+  const fd = T.DEFAULT_REGIONS.a4l.footer;
+  ok(fcfg.footer && fcfg.footer.x === fd.x && fcfg.footer.y === fd.y && fcfg.footer.lh === 1.55,
+    'پاصفحهٔ قدیمی = موقعیت پیش‌فرض قالب');
+  LGThemeShared.setPath('a4l', 'footer', { x: 0.1, y: 0.9, w: 0.8, h: 0.07, lh: 2.1, gap: 0.8 });
+  const moved = LGThemeCfg.effective({ settings: {} }, 'nowruz', 'a4l').footer;
+  ok(moved.x === 0.1 && moved.y === 0.9 && moved.w === 0.8 && moved.h === 0.07,
+    'مختصات پاصفحه در لایهٔ اندازه ذخیره شد');
+  ok(moved.lh === 2.1 && moved.gap === 0.8, 'ارتفاع و فاصلهٔ خطوط پاصفحه مستقل اعمال شد');
+  LGThemeShared.removePath('a4l', 'footer');
+  ok(LGThemeCfg.effective({ settings: {} }, 'nowruz', 'a4l').footer.x === fd.x,
+    'بازگردانی جایگاه پاصفحه');
+  LGThemeShared.setPath('a4l', 'footer', { x: 0.9, y: 0.95, w: 0.9, h: 0.1 });
+  const guarded = LGThemeCfg.effective({ settings: {} }, 'nowruz', 'a4l').footer;
+  ok(guarded.x + guarded.w <= 0.991 && guarded.y + guarded.h <= 0.996,
+    'پاصفحه با اسلایدرها بیرون صفحه نمی‌رود');
+  LGThemeShared.removePath('a4l', 'footer');
+
+  ok(LGThemeCfg.FONTS.some(f => f.id === 'iransans'),
+    'ایران‌سنس در فهرست فونت‌های قابل انتخاب است');
+  ok(LGThemeCfg.fontStack('iransans').includes('IRANSans'), 'پشتهٔ ایران‌سنس با جایگزین امن');
+  LGThemeShared.setPath('a4l', 'fonts.family', 'iransans');
+  eq(LGThemeCfg.effective({ settings: {} }, 'nowruz', 'a4l').fonts.family, 'iransans',
+    'انتخاب ایران‌سنس در پیکربندی مؤثر اعمال شد');
+  LGThemeShared.removePath('a4l', 'fonts.family');
+}
+
 console.log('\n======== نتیجهٔ تست واحد: ' + pass + ' PASS / ' + fail + ' FAIL ========');
 process.exit(fail > 0 ? 1 : 0);

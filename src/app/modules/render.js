@@ -108,8 +108,17 @@ function newPage(ctx, first) {
   promo.style.cssText = regionCss(ctx.regions.promo, ctx, 0);
   var foot = document.createElement('div');
   foot.className = 'rg rg-foot';
-  foot.style.cssText = regionCss(ctx.regions.footer, ctx, 0);
+  var defaultFoot = ctx.regions.footer;
+  var footCfg = ctxCfg(ctx).footer || {};
+  foot.style.cssText = regionCss({
+    x: footCfg.x == null ? defaultFoot.x : footCfg.x,
+    y: footCfg.y == null ? defaultFoot.y : footCfg.y,
+    w: footCfg.w == null ? defaultFoot.w : footCfg.w,
+    h: footCfg.h == null ? defaultFoot.h : footCfg.h,
+  }, ctx, 0);
   foot.style.fontSize = Math.max(8, ctx.fs * ctxCfg(ctx).fonts.foot * 0.86) + 'px';
+  foot.style.lineHeight = String(footCfg.lh || 1.55);
+  foot.style.setProperty('--foot-gap', String(footCfg.gap == null ? 0.35 : footCfg.gap) + 'em');
   p.appendChild(head); p.appendChild(content); p.appendChild(promo); p.appendChild(foot);
   docRoot.appendChild(p);
   if (first) {
@@ -155,10 +164,12 @@ function headFirstHtml(ctx) {
 function headSlimHtml(ctx) {
   var c = state.company, P = ctx.palette;
   var logo = safeImg(c.logo) || '<span class="noimg sm" style="background:' + P.primary + ';color:' + P.onPrimary + '">' + esc(companyInitial()) + '</span>';
+  var date = ctx.pv.showDate !== false && ctx.pv.showDatePages === true ?
+    '<span class="chip hs-date">' + icon('calendar', 11) + U.jalaliLong() + '</span>' : '';
   return '<div class="hs-row">' +
     '<div class="hs-logo">' + logo + '</div>' +
     '<div class="hs-co">' + esc(c.name || '') + '<span class="hs-sep">·</span><span class="hs-doc">' + esc(state.settings.docTitle || '') + '</span></div>' +
-    '<span class="hs-cont">ادامهٔ لیست</span></div>';
+    date + '<span class="hs-cont">ادامهٔ لیست</span></div>';
 }
 
 /* ---------------- پاصفحه ---------------- */
@@ -174,8 +185,56 @@ function footHtml(ctx, pageNo, total) {
     l1 = '<span class="f-item">' + esc(state.settings.docTitle || 'لیست قیمت') + '</span>';
   }
   var l2 = c.address ? '<div class="l2">' + icon('pin', 10) + '<span>' + esc(c.address) + '</span></div>' : '';
-  return '<div class="p-foot"><div class="l1">' + l1 +
-    '<span class="f-page">صفحه ' + U.faDigits(pageNo) + ' از ' + U.faDigits(total) + '</span></div>' + l2 + '</div>';
+  var page = ctx.pv.showPageNumbers === false ? '' :
+    '<span class="f-page">صفحه ' + U.faDigits(pageNo) + ' از ' + U.faDigits(total) + '</span>';
+  /* ستون مستقل شماره: حتی با نشانی/تماس طولانی، شمارهٔ صفحه حذف یا کنار زده نمی‌شود */
+  return '<div class="p-foot"><div class="f-main"><div class="l1">' + l1 + '</div>' + l2 +
+    '</div>' + page + '</div>';
+}
+
+/* 3.2.0 — جلد: تصویر/پالت همان تم؛ متن، چیدمان و تصویر جلد قابل شخصی‌سازی */
+function coverHtml(ctx) {
+  var pv = ctx.pv, c = state.company, P = ctx.palette;
+  var title = pv.coverTitle || state.settings.docTitle || 'لیست قیمت';
+  var subtitle = pv.coverSubtitle || c.tagline || 'لیست قیمت محصولات';
+  var logo = pv.coverShowLogo === false ? '' :
+    '<div class="cover-logo">' + (safeImg(c.logo) || '<span style="background:' + P.primary + ';color:' + P.onPrimary + '">' + esc(companyInitial()) + '</span>') + '</div>';
+  var image = safeImg(pv.coverImage, 'cover-photo');
+  var date = pv.coverShowDate === false || pv.showDate === false ? '' :
+    '<div class="cover-date">' + icon('calendar', 14) + U.jalaliLong() + '</div>';
+  return '<div class="cover-shade"></div><div class="cover-frame"></div>' +
+    '<div class="cover-content">' + logo +
+    '<div class="cover-kicker">' + esc(c.name || 'لیست قیمت') + '</div>' +
+    '<h1 class="cover-title">' + esc(title) + '</h1>' +
+    (subtitle ? '<div class="cover-subtitle">' + esc(subtitle) + '</div>' : '') +
+    '<div class="cover-rule" style="background:' + P.accent + '"></div>' + date +
+    (image ? '<div class="cover-media">' + image + '</div>' : '') + '</div>';
+}
+
+function newCoverPage(ctx) {
+  var p = document.createElement('div');
+  p.className = 'page cover-page';
+  p.dataset.coverLayout = pvSafeLayout(ctx.pv.coverLayout);
+  p.style.width = ctx.f.w + 'px';
+  p.style.height = ctx.f.h + 'px';
+  p.innerHTML = T.bgLayersHtml(ctx.tpl, state, ctx.format) + coverHtml(ctx);
+  docRoot.appendChild(p);
+  return p;
+}
+function pvSafeLayout(v) { return v === 'split' || v === 'minimal' ? v : 'center'; }
+
+/* خطوط عمودی باید روی هر رنگ سطری دیده شوند؛ اگر رنگ خط با سطح هم‌کنتراست
+   باشد فقط برای خطوط عمودی یک تُن خواناتر مشتق می‌کنیم (رنگ خطوط افقی دست‌نخورده). */
+function vlinesColor(ctx) {
+  var su = ctxCfg(ctx).surface;
+  var c = LGThemeCfg.hexToRgb(su.line), b = LGThemeCfg.hexToRgb(su.fill);
+  function lum(x) {
+    function ch(v) { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
+    return 0.2126 * ch(x.r) + 0.7152 * ch(x.g) + 0.0722 * ch(x.b);
+  }
+  var ratio = (Math.max(lum(c), lum(b)) + 0.05) / (Math.min(lum(c), lum(b)) + 0.05);
+  if (ratio >= 1.45) return su.line;
+  return lum(b) > 0.3 ? 'rgba(35,45,55,.42)' : 'rgba(255,255,255,.42)';
 }
 
 /* ---------------- عنوان دسته ---------------- */
@@ -580,6 +639,7 @@ function renderDoc() {
   docRoot.style.setProperty('--tbl-text', su.text);
   docRoot.style.setProperty('--tbl-line', su.line);
   docRoot.style.setProperty('--tbl-linew', su.lineW + 'px');
+  docRoot.style.setProperty('--tbl-vline', vlinesColor(ctx));
   docRoot.style.setProperty('--tbl-zebra', zebraCss(su.zebraFill));
   docRoot.style.setProperty('--tbl-rowgap', su.rowGap + 'px');
   docRoot.style.setProperty('--tbl-rowh', String(su.rowH));
@@ -610,6 +670,8 @@ function renderDoc() {
 
   var groups = docGroups();
   var placedProducts = 0;
+  docRoot.dataset.cover = ctx.pv.showCover === true ? 'on' : 'off';
+  if (ctx.pv.showCover === true) newCoverPage(ctx);
   var shell = newPage(ctx, true);
   var content = shell.content;
   var pages = [shell];
@@ -661,7 +723,7 @@ function renderDoc() {
 
   syncPrintPageRule();
   updatePreviewScale();
-  if (typeof pageNavRefresh === 'function') pageNavRefresh(total);
+  if (typeof pageNavRefresh === 'function') pageNavRefresh(docRoot.querySelectorAll('.page').length);
 }
 
 /* اندازهٔ کاغذ چاپ = اندازهٔ صفحه‌های سند (سه قالب‌بندی مستقل) */

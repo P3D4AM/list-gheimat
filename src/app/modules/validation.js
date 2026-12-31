@@ -172,16 +172,23 @@
     var d = {
       fontScale: 1, density: 1, contentPad: 1,
       showBrand: true, showWarranty: true, showUnit: true, showCode: false,
-      showImages: true, showDate: true, currencyWord: true, promo: '',
+      showImages: true, showDate: true, showDatePages: false, currencyWord: true, promo: '',
+      showCover: false, coverTitle: '', coverSubtitle: '', coverImage: '', coverLayout: 'center',
+      coverShowLogo: true, coverShowDate: true, showPageNumbers: true,
     };
     if (!isObj(raw)) return d;
-    ['showBrand', 'showWarranty', 'showUnit', 'showCode', 'showImages', 'showDate', 'currencyWord']
+    ['showBrand', 'showWarranty', 'showUnit', 'showCode', 'showImages', 'showDate', 'showDatePages', 'currencyWord',
+      'showCover', 'coverShowLogo', 'coverShowDate', 'showPageNumbers']
       .forEach(function (k) { d[k] = boolOr(raw[k], d[k]); });
     Object.keys(PREVIEW_NUMS).forEach(function (k) {
       var lo = PREVIEW_NUMS[k][0], hi = PREVIEW_NUMS[k][1];
       d[k] = Math.round(num(raw[k], lo, hi, 1) * 100) / 100;
     });
     d.promo = cleanText(raw.promo, 200);
+    d.coverTitle = cleanText(raw.coverTitle, 120);
+    d.coverSubtitle = cleanText(raw.coverSubtitle, 200);
+    d.coverLayout = ['center', 'split', 'minimal'].indexOf(raw.coverLayout) >= 0 ? raw.coverLayout : 'center';
+    d.coverImage = isImage(raw.coverImage) ? raw.coverImage : '';
     return d;
   }
 

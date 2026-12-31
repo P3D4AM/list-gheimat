@@ -13,6 +13,12 @@
    مجوز: SIL Open Font License 1.1 (OFL)
    منبع: https://github.com/rastikerdar/sahel-font
 
+۴) IRANSans — دارای مجوز مستقل (FontIran) است و بخشی از فونت‌های
+   OFL این مجموعه نیست. VISTORA فقط در صورت نصب قانونی این فونت روی
+   سیستم کاربر، آن را با نام IRANSans/IranSans فراخوانی می‌کند؛ هیچ
+   فایل IRANSans در Build یا نصاب توزیع نمی‌شود. در نبود فونت، Vazirmatn
+   جایگزین می‌شود تا متن همیشه خوانا بماند.
+
 مجوز OFL نسخهٔ ۱٫۱ (متن رسمی)
 --------------------------------------------------
 Copyright (c) [year], [Copyright Holder] (https://ofl.rustikerdar...).

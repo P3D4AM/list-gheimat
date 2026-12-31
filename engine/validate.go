@@ -365,13 +365,15 @@ func validPreviewOpts(raw interface{}) map[string]interface{} {
         d := map[string]interface{}{
                 "fontScale": 1.0, "density": 1.0, "contentPad": 1.0,
                 "showBrand": true, "showWarranty": true, "showUnit": true, "showCode": false,
-                "showImages": true, "showDate": true, "currencyWord": true, "promo": "",
+                "showImages": true, "showDate": true, "showDatePages": false, "currencyWord": true, "promo": "",
+                "showCover": false, "coverTitle": "", "coverSubtitle": "", "coverImage": "", "coverLayout": "center",
+                "coverShowLogo": true, "coverShowDate": true, "showPageNumbers": true,
         }
         m, ok := raw.(map[string]interface{})
         if !ok {
                 return d
         }
-        for _, k := range []string{"showBrand", "showWarranty", "showUnit", "showCode", "showImages", "showDate", "currencyWord"} {
+        for _, k := range []string{"showBrand", "showWarranty", "showUnit", "showCode", "showImages", "showDate", "showDatePages", "currencyWord", "showCover", "coverShowLogo", "coverShowDate", "showPageNumbers"} {
                 if v, ok := m[k].(bool); ok {
                         d[k] = v
                 }
@@ -390,6 +392,18 @@ func validPreviewOpts(raw interface{}) map[string]interface{} {
         }
         if v, ok := m["promo"].(string); ok {
                 d["promo"] = cleanText(v, 200)
+        }
+        if v, ok := m["coverTitle"].(string); ok {
+                d["coverTitle"] = cleanText(v, 120)
+        }
+        if v, ok := m["coverSubtitle"].(string); ok {
+                d["coverSubtitle"] = cleanText(v, 200)
+        }
+        if v, ok := m["coverImage"].(string); ok && isImageValid(v) {
+                d["coverImage"] = v
+        }
+        if v, ok := m["coverLayout"].(string); ok && (v == "center" || v == "split" || v == "minimal") {
+                d["coverLayout"] = v
         }
         return d
 }

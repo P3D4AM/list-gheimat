@@ -28,7 +28,7 @@ function renderPageImage(pageEl, formatKey, type, quality) {
       width: f.w + 'px', height: f.h + 'px',
     },
   };
-  if (type === 'jpeg') { opts.quality = quality || 0.92; opts.bgcolor = '#ffffff'; return domtoimage.toJpeg(pageEl, opts); }
+  if (type === 'jpeg') { opts.quality = quality || 0.82; opts.bgcolor = '#ffffff'; return domtoimage.toJpeg(pageEl, opts); }
   return domtoimage.toPng(pageEl, opts);
 }
 
@@ -52,7 +52,7 @@ async function exportPDF() {
     var pages = docRoot.querySelectorAll('.page');
     var imgs = [];
     for (var i = 0; i < pages.length; i++) {
-      imgs.push(await renderPageImage(pages[i], formatKey, 'jpeg', 0.92));
+      imgs.push(await renderPageImage(pages[i], formatKey, 'jpeg', 0.82));
       overlayEl.querySelector('.msg').textContent = 'در حال ساخت PDF… صفحهٔ ' + U.faDigits(i + 1) + ' از ' + U.faDigits(pages.length);
     }
     if (wasHidden) wrap.style.visibility = '';
@@ -228,6 +228,30 @@ function fetchAsDataUrl(u) {
     });
   });
 }
+/* خروجی PPTX: عکس فقط در نسخهٔ موقت خروجی و در ابعاد واقعی نمایش کوچک می‌شود.
+   عکس ذخیره‌شده و خروجی‌های PDF/PNG (که صفحه را در 300dpi می‌سازند) دست نمی‌خورند. */
+function optimizeProductImage(dataUrl) {
+  if (!/^data:image\/(png|jpe?g);base64,/i.test(dataUrl)) return Promise.resolve(dataUrl);
+  return new Promise(function (resolve) {
+    var img = new Image();
+    img.onload = function () {
+      try {
+        var maxDim = 720, sc = Math.min(1, maxDim / Math.max(img.width, img.height));
+        if (sc === 1 && /^data:image\/jpe?g/i.test(dataUrl) && dataUrl.length < 180000) return resolve(dataUrl);
+        var canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.width * sc));
+        canvas.height = Math.max(1, Math.round(img.height * sc));
+        var cx = canvas.getContext('2d');
+        var isPng = /^data:image\/png/i.test(dataUrl);
+        if (!isPng) { cx.fillStyle = '#ffffff'; cx.fillRect(0, 0, canvas.width, canvas.height); }
+        cx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(isPng ? canvas.toDataURL('image/png') : canvas.toDataURL('image/jpeg', 0.8));
+      } catch (e) { resolve(dataUrl); }
+    };
+    img.onerror = function () { resolve(dataUrl); };
+    img.src = dataUrl;
+  });
+}
 async function stateForExport() {
   var st = JSON.parse(JSON.stringify(state));
   var tasks = [];
@@ -236,7 +260,9 @@ async function stateForExport() {
   }
   (st.products || []).forEach(function (p) {
     if (p && /^\/files\//.test(p.photo || '')) {
-      tasks.push(fetchAsDataUrl(p.photo).then(function (d) { p.photo = d; }));
+      tasks.push(fetchAsDataUrl(p.photo).then(optimizeProductImage).then(function (d) { p.photo = d; }));
+    } else if (p && /^data:image\//.test(p.photo || '')) {
+      tasks.push(optimizeProductImage(p.photo).then(function (d) { p.photo = d; }));
     }
   });
   /* پس‌زمینه‌های /files/ هم برای خروجی مستقل عادی می‌شوند */
@@ -282,7 +308,7 @@ async function exportPPTX() {
       promo: (state.settings.preview && state.settings.preview.promo) || '',
       cardGapH: cardGapHin, cardGapV: cardGapVin,
     });
-    var buf = await pptx.write({ outputType: 'arraybuffer' });
+    var buf = await pptx.write({ outputType: 'arraybuffer', compression: true });
     downloadBlob(new Uint8Array(buf), 'application/vnd.openxmlformats-officedocument.presentationml.presentation', exportBaseName('pptx'));
     hideOverlay();
     toast('فایل PowerPoint دانلود شد');

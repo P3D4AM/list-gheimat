@@ -239,6 +239,7 @@ __APP_CSS__
             <button data-drag="off" class="active" title="حالت عادی — درگ غیرفعال">__I_X__ خاموش</button>
             <button data-drag="bg" title="کشیدن تصویر پس‌زمینه روی صفحهٔ پیش‌نمایش">__I_IMAGE__ پس‌زمینه</button>
             <button data-drag="content" title="کشیدن بلوک جدول/محتوا روی صفحهٔ پیش‌نمایش">__I_LAYERS__ بلوک محتوا</button>
+            <button data-drag="footer" title="کشیدن پاصفحه روی صفحهٔ پیش‌نمایش">__I_LAYERS__ پاصفحه</button>
           </div>
           <span class="drag-hint" id="dragHint"></span>
           <div class="export-actions">
@@ -288,7 +289,27 @@ __APP_CSS__
             <span class="adv-check"><label class="switch"><input type="checkbox" id="a-showCode"><span class="sl"></span></label>کد کالا</span>
             <span class="adv-check"><label class="switch"><input type="checkbox" id="a-showImages" checked><span class="sl"></span></label>تصویر محصولات</span>
             <span class="adv-check"><label class="switch"><input type="checkbox" id="a-showDate" checked><span class="sl"></span></label>تاریخ سرصفحه</span>
+            <span class="adv-check"><label class="switch"><input type="checkbox" id="a-showDatePages"><span class="sl"></span></label>تاریخ در صفحات بعد</span>
+            <span class="adv-check"><label class="switch"><input type="checkbox" id="a-showPageNumbers" checked><span class="sl"></span></label>شمارهٔ صفحه</span>
             <span class="adv-check"><label class="switch"><input type="checkbox" id="a-currencyWord" checked><span class="sl"></span></label>کلمهٔ واحد پول</span>
+          </div>
+          <div class="adv-f">
+            <label>جلد صفحهٔ اول</label>
+            <span class="adv-check"><label class="switch"><input type="checkbox" id="a-showCover"><span class="sl"></span></label>افزودن جلد با تم فعلی</span>
+            <span class="adv-check cover-setting"><label class="switch"><input type="checkbox" id="a-coverShowLogo" checked><span class="sl"></span></label>نمایش لوگو</span>
+            <span class="adv-check cover-setting"><label class="switch"><input type="checkbox" id="a-coverShowDate" checked><span class="sl"></span></label>نمایش تاریخ</span>
+            <input class="cover-setting" type="text" id="a-coverTitle" maxlength="120" placeholder="عنوان جلد (خالی = عنوان سند)">
+            <input class="cover-setting" type="text" id="a-coverSubtitle" maxlength="200" placeholder="زیرعنوان جلد (خالی = شعار شرکت)">
+            <select class="cover-setting" id="a-coverLayout">
+              <option value="center">چیدمان مرکزی</option>
+              <option value="split">چیدمان کناری</option>
+              <option value="minimal">چیدمان مینیمال</option>
+            </select>
+            <span class="adv-check">
+              <button type="button" class="btn btn-outline btn-sm cover-setting" id="a-coverImageBtn">انتخاب تصویر جلد</button>
+              <button type="button" class="btn btn-ghost btn-sm cover-setting" id="a-coverImageRemove">حذف تصویر</button>
+            </span>
+            <span class="hint">جلد شمارهٔ صفحه نمی‌گیرد و شمارش صفحات از اولین صفحهٔ فهرست شروع می‌شود.</span>
           </div>
           <div class="adv-f">
             <label>اندازهٔ متن <span class="val" id="v-fontScale"></span></label>

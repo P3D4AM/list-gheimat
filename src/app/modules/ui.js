@@ -121,7 +121,7 @@ function bindCompanyForm() {
     var isImg = /^image\//.test(file.type) || /\.svg$/i.test(file.name || '');
     if (!isImg) { toast('فقط فایل تصویری (PNG، JPG یا SVG)', 'err'); return; }
     try {
-      state.company.logo = await processImage(file, { maxDim: 420, quality: 0.9, keepPng: true });
+      state.company.logo = await processImage(file, { maxDim: 420, quality: 0.88, keepPng: true });
       persist(); renderCompanyForm(); scheduleDocRender();
       toast('لوگو ذخیره شد');
     } catch (e) {
@@ -404,7 +404,7 @@ function bindProductModal() {
     if (!file) return;
     if (!/^image\//.test(file.type)) { toast('فقط فایل تصویری', 'err'); return; }
     try {
-      productPhotoData = await processImage(file, { maxDim: 900, quality: 0.84 });
+      productPhotoData = await processImage(file, { maxDim: 900, quality: 0.80 });
       renderPhotoPreview();
       toast('عکس محصول اضافه شد');
     } catch (e) { toast('خواندن عکس ناموفق بود', 'err'); }
@@ -492,10 +492,17 @@ function syncAdvancedInputs() {
   };
   set('a-docTitle', state.settings.docTitle || '');
   set('a-promo', pv.promo || '');
-  ['showBrand', 'showWarranty', 'showUnit', 'showCode', 'showImages', 'showDate', 'currencyWord'].forEach(function (k) {
+  set('a-coverTitle', pv.coverTitle || '');
+  set('a-coverSubtitle', pv.coverSubtitle || '');
+  set('a-coverLayout', pv.coverLayout || 'center');
+  ['showBrand', 'showWarranty', 'showUnit', 'showCode', 'showImages', 'showDate', 'showDatePages', 'showPageNumbers', 'currencyWord', 'showCover', 'coverShowLogo', 'coverShowDate'].forEach(function (k) {
     var el = $('a-' + k);
-    if (el) el.checked = k === 'showCode' ? pv[k] === true : pv[k] !== false;
+    var defaultOff = k === 'showCode' || k === 'showDatePages' || k === 'showCover';
+    if (el) el.checked = defaultOff ? pv[k] === true : pv[k] !== false;
   });
+  qa('.cover-setting').forEach(function (el) { el.disabled = pv.showCover !== true; });
+  var coverRemove = $('a-coverImageRemove');
+  if (coverRemove) coverRemove.hidden = !pv.coverImage;
   ['fontScale', 'density', 'contentPad'].forEach(function (k) {
     var v0 = pv[k] == null ? 1 : pv[k];
     set('a-' + k, v0);
@@ -617,7 +624,7 @@ function renderThemeStudio() {
   html += stColor({ path: 'surface.text', label: 'رنگ متن سطرها' }, su.text);
   html += stColor({ path: 'surface.line', label: 'رنگ خطوط' }, su.line);
   html += stRange({ path: 'surface.lineW', label: 'ضخامت خطوط', min: R.lineW[0], max: R.lineW[1], step: 0.25, fmtKey: 'px' }, su.lineW);
-  html += stCheck({ path: 'surface.vlines', label: 'خطوط عمودی بین ستون‌ها', na: !isTbl, naText: 'فقط چیدمان جدولی' }, su.vlines);
+  html += stCheck({ path: 'surface.vlines', label: 'خطوط عمودی بین ستون‌ها', na: !isTbl || isMob, naText: 'فقط جدول‌های ستوندار A4' }, su.vlines);
   html += stCheck({ path: 'surface.zebra', label: 'سطرهای یک‌درمیان (راه‌راه)', na: !isTbl, naText: 'فقط چیدمان جدولی' }, su.zebra);
   html += stColor({ path: 'surface.zebraFill', label: 'رنگ سطر راه‌راه', na: !isTbl, naText: 'فقط چیدمان جدولی' }, su.zebraFill);
   html += stRange({ path: 'surface.radius', label: 'گردی گوشه‌ها', min: R.radius[0], max: R.radius[1], step: 1, fmtKey: 'px' }, su.radius);
@@ -658,6 +665,18 @@ function renderThemeStudio() {
   html += stCheck({ path: 'table.price.showOff', label: 'نمایش درصد تخفیف' }, tb.price.showOff);
   html += stCheck({ path: 'table.price.separator', label: 'جداکنندهٔ هزارگان' }, tb.price.separator);
   html += '</div>';
+
+  /* --- پاصفحهٔ قابل جابه‌جایی (3.2.0) --- */
+  var ft = cfg.footer || {}, fd = T.DEFAULT_REGIONS[fk].footer;
+  html += '<div class="st-group"><h4>' + icon('file', 12) + ' جایگاه و فاصلهٔ خطوط پاصفحه</h4>';
+  html += stRange({ path: 'footer.y', label: 'موقعیت عمودی پاصفحه', min: R.footPos[0], max: R.footPos[1], step: 0.005, fmtKey: 'pct' }, ft.y == null ? fd.y : ft.y);
+  html += stRange({ path: 'footer.x', label: 'موقعیت افقی پاصفحه', min: R.footPos[0], max: R.footPos[1], step: 0.005, fmtKey: 'pct' }, ft.x == null ? fd.x : ft.x);
+  html += stRange({ path: 'footer.w', label: 'عرض پاصفحه', min: R.footW[0], max: R.footW[1], step: 0.005, fmtKey: 'pct' }, ft.w == null ? fd.w : ft.w);
+  html += stRange({ path: 'footer.h', label: 'ارتفاع پاصفحه', min: R.footH[0], max: R.footH[1], step: 0.005, fmtKey: 'pct' }, ft.h == null ? fd.h : ft.h);
+  html += stRange({ path: 'footer.lh', label: 'ارتفاع خطوط پاصفحه', min: R.footLh[0], max: R.footLh[1], step: 0.05, fmtKey: 'n' }, ft.lh);
+  html += stRange({ path: 'footer.gap', label: 'فاصلهٔ بین خطوط پاصفحه', min: R.footGap[0], max: R.footGap[1], step: 0.05, fmtKey: 'x' }, ft.gap);
+  html += '<button class="btn btn-outline btn-sm" data-st="reset-footer">بازگردانی جایگاه پاصفحه</button>';
+  html += '<div class="st-hint">همچنین با ابزار «جابه‌جایی ← پاصفحه» می‌توانید آن را مستقیم روی پیش‌نمایش بکشید. شمارهٔ صفحه از تنظیمات محتوا خاموش/روشن می‌شود.</div></div>';
 
   /* --- فونت --- */
   html += '<div class="st-group"><h4>' + icon('file', 12) + ' فونت و اندازه‌ها</h4>';
@@ -872,12 +891,45 @@ function bindPreview() {
     state.settings.preview.promo = this.value;
     persist(); scheduleDocRender();
   });
-  ['showBrand', 'showWarranty', 'showUnit', 'showCode', 'showImages', 'showDate', 'currencyWord'].forEach(function (k) {
+  ['showBrand', 'showWarranty', 'showUnit', 'showCode', 'showImages', 'showDate', 'showDatePages', 'showPageNumbers', 'currencyWord', 'showCover', 'coverShowLogo', 'coverShowDate'].forEach(function (k) {
     $('a-' + k).addEventListener('change', function () {
       ensurePreviewSettings();
       state.settings.preview[k] = this.checked;
+      persist(); scheduleDocRender(); syncAdvancedInputs();
+    });
+  });
+  ['coverTitle', 'coverSubtitle'].forEach(function (k) {
+    $('a-' + k).addEventListener('input', function () {
+      ensurePreviewSettings();
+      state.settings.preview[k] = this.value;
       persist(); scheduleDocRender();
     });
+  });
+  $('a-coverLayout').addEventListener('change', function () {
+    ensurePreviewSettings();
+    state.settings.preview.coverLayout = this.value;
+    persist(); scheduleDocRender();
+  });
+  var coverFile = document.createElement('input');
+  coverFile.type = 'file'; coverFile.accept = 'image/*'; coverFile.style.display = 'none';
+  document.body.appendChild(coverFile);
+  $('a-coverImageBtn').addEventListener('click', function () { coverFile.click(); });
+  coverFile.addEventListener('change', function () {
+    var f = this.files && this.files[0]; this.value = '';
+    if (!f) return;
+    if (!/^image\//i.test(f.type)) { toast('فقط فایل تصویری مجاز است', 'err'); return; }
+    showOverlay('در حال بهینه‌سازی تصویر جلد…');
+    processImage(f, { maxDim: 1600, quality: 0.82, keepPng: true }).then(function (d) {
+      ensurePreviewSettings();
+      state.settings.preview.coverImage = d;
+      persist(); hideOverlay(); renderAll();
+      toast('تصویر جلد ثبت شد');
+    }).catch(function () { hideOverlay(); toast('خواندن تصویر جلد ناموفق بود', 'err'); });
+  });
+  $('a-coverImageRemove').addEventListener('click', function () {
+    ensurePreviewSettings();
+    state.settings.preview.coverImage = '';
+    persist(); renderAll();
   });
   ['fontScale', 'density', 'contentPad'].forEach(function (k) {
     $('a-' + k).addEventListener('input', function () {
@@ -950,7 +1002,8 @@ function bindPreview() {
       if (hint) hint.textContent = dragMode === 'bg'
         ? 'روی صفحهٔ پیش‌نمایش بکشید تا موقعیت تصویر پس‌زمینه جابه‌جا شود. برای جابه‌جایی افقی/عمودی اول بزرگ‌نمایی یا حالت تصویر را تغییر دهید.'
         : dragMode === 'content'
-          ? 'روی صفحهٔ پیش‌نمایش بکشید تا بلوک جدول/محتوا جابه‌جا شود.' : '';
+          ? 'روی صفحهٔ پیش‌نمایش بکشید تا بلوک جدول/محتوا جابه‌جا شود.'
+          : 'روی صفحهٔ پیش‌نمایش بکشید تا پاصفحه جابه‌جا شود.';
     });
   });
   bindDocDrag();
@@ -1072,6 +1125,9 @@ function bindThemeStudio() {
       persist(); renderAll(); toast('موقعیت تصویر این تم در همهٔ قالب‌بندی‌ها بازگردانی شد');
     } else if (btn.dataset.st === 'reset-region') {
       LGThemeShared.removePath(fk, 'region');
+      renderDoc(); renderThemeStudio();
+    } else if (btn.dataset.st === 'reset-footer') {
+      LGThemeShared.removePath(fk, 'footer');
       renderDoc(); renderThemeStudio();
     } else if (btn.dataset.st === 'layer-history') {
       showThemeLayerHistory(fk);
@@ -1205,6 +1261,19 @@ function applyDrag(d, dxPx, dyPx) {
       el.style.left = Math.round(bw2 * reg.x) + 'px';
       el.style.top = Math.round(bh2 * reg.y) + 'px';
     }
+  } else if (d.mode === 'footer') {
+    var cfgF = LGThemeCfg.effective(state, tpl.id, fk);
+    var fr = cfgF.footer || {}, baseF = T.DEFAULT_REGIONS[fk].footer;
+    var oldX = fr.x == null ? baseF.x : fr.x, oldY = fr.y == null ? baseF.y : fr.y;
+    var fw = fr.w == null ? baseF.w : fr.w, fh = fr.h == null ? baseF.h : fr.h;
+    var nextF = {
+      x: Math.round(LGThemeCfg.clamp(oldX + dx / ctx.f.w, 0.02, Math.max(0.02, 0.99 - fw), oldX) * 100) / 100,
+      y: Math.round(LGThemeCfg.clamp(oldY + dy / ctx.f.h, 0.02, Math.max(0.02, 0.995 - fh), oldY) * 100) / 100,
+      w: fw, h: fh, lh: fr.lh, gap: fr.gap,
+    };
+    LGThemeShared.setPath(fk, 'footer', nextF);
+    var footEl = page.querySelector('.rg-foot');
+    if (footEl) { footEl.style.left = Math.round(ctx.f.w * nextF.x) + 'px'; footEl.style.top = Math.round(ctx.f.h * nextF.y) + 'px'; }
   }
 }
 

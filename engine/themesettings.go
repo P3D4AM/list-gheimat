@@ -80,7 +80,7 @@ func cleanHex(v interface{}) (string, bool) {
         return strings.ToLower(s), true
 }
 
-var sharedFonts = []string{"vazirmatn", "shabnam", "sahel", "tahoma", "segoe", "arial"}
+var sharedFonts = []string{"vazirmatn", "shabnam", "sahel", "iransans", "tahoma", "segoe", "arial"}
 var sharedAligns = []string{"auto", "right", "center", "left"}
 var sharedValigns = []string{"top", "middle", "bottom"}
 var sharedWraps = []string{"wrap", "truncate"}
@@ -174,6 +174,23 @@ func cleanSharedLayer(raw map[string]interface{}) (map[string]interface{}, int) 
                         } else if _, exists := su[k]; exists {
                                 drop()
                         }
+                }
+        }
+        /* --- footer (3.2.0: مختصات اختیاری + فاصلهٔ خطوط؛ خالی = پیش‌فرض قالب) --- */
+        if ft, ok := raw["footer"].(map[string]interface{}); ok {
+                g := group("footer")
+                ranges := map[string][2]float64{"x": {0.02, 0.98}, "y": {0.02, 0.98}, "w": {0.3, 0.96}, "h": {0.025, 0.18}, "lh": {1.1, 2.5}, "gap": {0, 1.5}}
+                fallback := map[string]float64{"x": 0.02, "y": 0.02, "w": 0.3, "h": 0.025, "lh": 1.55, "gap": 0.35}
+                for _, k := range []string{"x", "y", "w", "h", "lh", "gap"} {
+                        if v, ok2 := asFloat(ft[k]); ok2 {
+                                rg := ranges[k]
+                                g[k] = round2(clampF(v, rg[0], rg[1], fallback[k]))
+                        } else if _, exists := ft[k]; exists && ft[k] != nil {
+                                drop()
+                        }
+                }
+                if len(g) == 0 {
+                        delete(clean, "footer")
                 }
         }
         /* --- table --- */

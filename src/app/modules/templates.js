@@ -140,6 +140,8 @@ function defBase(o) {
       price: { highlight: true, color: null, showOld: true, showOff: true, separator: true },
     },
     region: null,
+    /* 3.2.0: پاصفحهٔ قابل جابه‌جایی؛ مختصات خالی = منطقهٔ امن پیش‌فرض قالب */
+    footer: { x: null, y: null, w: null, h: null, lh: 1.55, gap: 0.35 },
     fonts: {
       family: 'vazirmatn', lh: 1.55, title: 1, head: 1, product: 1, price: 1, desc: 1, foot: 1,
       colorTitle: null, colorText: null, colorPrice: null, align: 'auto',

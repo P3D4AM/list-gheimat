@@ -27,6 +27,9 @@ var ThemeCfg = (function () {
     { id: 'vazirmatn', name: 'وزیرمتن (پیش‌فرض)', stack: "'Vazirmatn',Tahoma,sans-serif", bundled: true },
     { id: 'shabnam', name: 'شبنم', stack: "'Shabnam','Vazirmatn',Tahoma,sans-serif", bundled: true },
     { id: 'sahel', name: 'ساحل', stack: "'Sahel','Vazirmatn',Tahoma,sans-serif", bundled: true },
+    /* IRANSans دارای مجوز مستقل است؛ فقط نسخهٔ نصب‌شدهٔ قانونی کاربر استفاده
+       می‌شود و هیچ فایل فونت غیرمجاز در Build توزیع نمی‌شود. */
+    { id: 'iransans', name: 'ایران‌سنس (نصب‌شده روی سیستم)', stack: "'IRANSans','IranSans','Vazirmatn',Tahoma,sans-serif", bundled: false, systemOnly: true },
     { id: 'tahoma', name: 'تاهوما (سیستمی)', stack: "Tahoma,Segoe UI,sans-serif", bundled: false },
     { id: 'segoe', name: 'سیگو یو‌آی (سیستمی)', stack: "'Segoe UI',Tahoma,sans-serif", bundled: false },
     { id: 'arial', name: 'آریال (سیستمی)', stack: "Arial,'Segoe UI',Tahoma,sans-serif", bundled: false },
@@ -60,6 +63,7 @@ var ThemeCfg = (function () {
     fillAlpha: [0, 1], lineW: [0, 4], radius: [0, 28], rowGap: [0, 8], rowH: [0.7, 1.6], padX: [0.5, 2],
     cardGapH: [0, 40], cardGapV: [0, 40],
     scale: [0.7, 1.5], lh: [1.1, 2.2], region: [0.02, 0.98], sizeW: [0.3, 0.96], sizeH: [0.2, 0.92],
+    footPos: [0.02, 0.98], footW: [0.3, 0.96], footH: [0.025, 0.18], footLh: [1.1, 2.5], footGap: [0, 1.5],
   };
   var FITS = ['cover', 'contain'];
   var ALIGNS = ['auto', 'right', 'center', 'left'];
@@ -245,6 +249,19 @@ var ThemeCfg = (function () {
       fo[k] = r2(clamp(fo[k], R.scale[0], R.scale[1], 1));
     });
     if (ALIGNS.indexOf(fo.align) < 0) fo.align = 'auto';
+    /* 3.2.0 — پاصفحه: مختصات اختیاری (خالی = منطقهٔ امن قالب) و فاصلهٔ خطوط مستقل */
+    var ft = d.footer || (d.footer = {});
+    var Tpl = LG_G.LGTemplates;
+    var fd = (Tpl && Tpl.DEFAULT_REGIONS && Tpl.DEFAULT_REGIONS[fmtKey] && Tpl.DEFAULT_REGIONS[fmtKey].footer) || { x: 0.06, y: 0.948, w: 0.88, h: 0.048 };
+    [['x', R.footPos, fd.x], ['y', R.footPos, fd.y], ['w', R.footW, fd.w], ['h', R.footH, fd.h]].forEach(function (spec) {
+      var k = spec[0], rg = spec[1];
+      ft[k] = (typeof ft[k] === 'number' && isFinite(ft[k])) ? r2(clamp(ft[k], rg[0], rg[1], spec[2])) : spec[2];
+    });
+    /* اسلایدرها هرگز پاصفحه را بیرون صفحه نمی‌برند (درگ همین قاعده را دارد) */
+    if (ft.x + ft.w > 0.99) ft.x = Math.max(R.footPos[0], 0.99 - ft.w);
+    if (ft.y + ft.h > 0.995) ft.y = Math.max(R.footPos[0], 0.995 - ft.h);
+    ft.lh = r2(clamp(ft.lh, R.footLh[0], R.footLh[1], 1.55));
+    ft.gap = r2(clamp(ft.gap, R.footGap[0], R.footGap[1], 0.35));
     /* (3.1.2) فونت/تراز مستقل عناصر سرصفحه و پاصفحه — خانوادهٔ خالی = تبعیت از فونت کلی */
     var FONT_IDS = FONTS.map(function (x) { return x.id; });
     ['familyTitle', 'familyCo', 'familyFoot'].forEach(function (k) {
@@ -310,7 +327,7 @@ var ThemeCfg = (function () {
     FONTS: FONTS, COLS: COLS, COL_IDS: COL_IDS, RANGES: R,
     FITS: FITS, ALIGNS: ALIGNS, VALIGNS: VALIGNS, WRAPS: WRAPS,
     fontStack: fontStack, colName: colName,
-    rgba: rgba, hexColor: hexColor, clamp: clamp,
+    rgba: rgba, hexColor: hexColor, hexToRgb: hexToRgb, clamp: clamp,
     migrateTemplateId: migrateTemplateId, OLD_TPL_MAP: OLD_TPL_MAP,
     defaultsFor: defaultsFor, effective: effective,
     setVal: setVal, resetFormat: resetFormat, resetTheme: resetTheme,
