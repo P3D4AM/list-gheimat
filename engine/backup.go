@@ -116,8 +116,10 @@ func (s *Store) CreateBackup() (name string, mf *Manifest, err error) {
         }
         m.DB.Path = "database/" + DBFileName
 
-        /* نام یکتا برای پشتیبان‌های هم‌زمان: timestamp + pid + نانوثانیه (مأموریت ۷.۴) */
-        uniq := fmt.Sprintf("%s-%d", stamp, os.Getpid())
+        /* نام یکتا برای پشتیبان‌های هم‌زمان: timestamp + pid + نانوثانیه.
+           بدون نانوثانیه، بکاپ اصلی و pre-restore در یک فرایند/ثانیه هم‌نام
+           می‌شوند و Rename روی ویندوز به فایل باز قبلی شکست می‌خورد. */
+        uniq := fmt.Sprintf("%s-%d-%d", stamp, os.Getpid(), time.Now().UnixNano())
         zipName := fmt.Sprintf("listgheimat-backup-%s.zip", uniq)
         zipPath := filepath.Join(s.root, "backups", zipName)
         out, err := os.Create(zipPath + ".tmp")
